@@ -28,9 +28,11 @@ services:
     # Keep browser crashes/backlogs from consuming the host. Override these
     # defaults with WEB2API_MEM_LIMIT / WEB2API_CPUS / WEB2API_PIDS_LIMIT
     # after measuring the target machine under its expected concurrency.
-    mem_limit: ${WEB2API_MEM_LIMIT:-768m}
+    # 2026-11-29 升级 e917399 后：浏览器启动移出池互斥锁，4 引擎并发时 128 个 PID
+    # 会被迅速打满（实测 newosproc errno=11 导致进程退出）。放宽到 512 PID / 1536MB。
+    mem_limit: ${WEB2API_MEM_LIMIT:-1536m}
     cpus: ${WEB2API_CPUS:-2.0}
-    pids_limit: ${WEB2API_PIDS_LIMIT:-128}
+    pids_limit: ${WEB2API_PIDS_LIMIT:-512}
     image: web2api:local
     build:
       context: ..
