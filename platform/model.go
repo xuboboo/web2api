@@ -1,7 +1,6 @@
 package platform
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"slices"
@@ -152,7 +151,7 @@ func sha256Hex(s string) string {
 // its lookup hash.
 func generateAPIKeyMaterial() (full string, hash string) {
 	buf := make([]byte, 16)
-	_, _ = rand.Read(buf)
+	mustRandomBytes(buf)
 	full = KeyPrefix + hex.EncodeToString(buf)
 	return full, sha256Hex(full)
 }
@@ -160,7 +159,7 @@ func generateAPIKeyMaterial() (full string, hash string) {
 // newKeyID returns a random hex record id.
 func newKeyID() string {
 	buf := make([]byte, 8)
-	_, _ = rand.Read(buf)
+	mustRandomBytes(buf)
 	return hex.EncodeToString(buf)
 }
 
