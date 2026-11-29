@@ -7,8 +7,8 @@
 避免一次压 40+ 条触发验证码后被动冷却 30 分钟。
 
 用法：
-  python3 baidu-batch.py --urls urls.txt                 # 默认每批 8 条、批间隔 300s、日上限 200
-  python3 baidu-batch.py --urls urls.txt --batch 5 --gap 600
+  python3 baidu-batch.py --urls urls.txt                 # 默认每批 8 条、批间隔 300s、不限日量
+  python3 baidu-batch.py --urls urls.txt --batch 2 --gap 420   # 保守：2 条/次，间隔 7 分钟
   python3 baidu-batch.py --url https://a.com --url https://b.com --batch 2 --gap 5
 
 接口：POST /web-tool/v1/index/check（engines=["baidu"]，同步 ≤20 条）

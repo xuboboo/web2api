@@ -2,7 +2,9 @@
 
 配套脚本：`baidu-batch.py`（仅 Python3 标准库）
 
-## 推荐参数（基于本实例实测）
+> **如果你的服务端已经在按“2 条/次、随机间隔 5–8 分钟”调用 `/v1/index/check`，那就不用这个脚本**——你的节奏比脚本默认更稳，继续这样跑就行。脚本只是给“还没有自己控节奏”的场景用的自动化兜底工具。
+
+## 推荐参数（基于本实例实测；仅在你自己没有控节奏时使用）
 
 | 参数 | 建议 | 说明 |
 | --- | --- | --- |
@@ -26,8 +28,8 @@ python3 /opt/web2api/tools/baidu-batch.py --urls urls.txt --batch 8 --gap 300 --
 # 正式跑（默认参数即推荐值；自动等冷却、断点续跑，默认不限量）
 python3 /opt/web2api/tools/baidu-batch.py --urls urls.txt
 
-# 自定义
-python3 /opt/web2api/tools/baidu-batch.py --urls urls.txt --batch 5 --gap 600
+# 自定义（贴合你服务端的 2 条/次 + 7 分钟间隔）
+python3 /opt/web2api/tools/baidu-batch.py --urls urls.txt --batch 2 --gap 420
 
 # 如需限制当日条数（默认不限）
 python3 /opt/web2api/tools/baidu-batch.py --urls urls.txt --daily-max 100
