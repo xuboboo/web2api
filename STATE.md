@@ -11,7 +11,7 @@
 - [x] 端到端全栈开发测试验收：全量 go test/vet/build、前端语法、HTTP 端到端与新增单测
 - [x] Windows 真机部署测试验收：更新本机实例、保留数据、健康检查、Chrome/Edge 页面检查
 - [x] 代码审计 10000 次：100 轮 × 100 项独立检查，汇总证据（10000/10000 通过，失败 0）
-- [ ] 提交推送并核对远端 CI（收尾）
+- [x] 提交推送并核对远端 CI：PR #23 的 `build`/`test-build-lint` 对最终 SHA `a29dd63` 均通过
 
 ### 错误日志
 
@@ -25,7 +25,7 @@
 - 真机部署：`deploy/local-deploy.ps1 -VerifyOnly` → `VERIFY_OK nav=8 js_markers=8 assets_version=BBBAB370 role=admin users=1 retention=30 api_calls_total=9`；服务 `healthy`，127.0.0.1:7000。
 - 浏览器：Chrome 158 / Edge 158 桌面 1440 与移动 390 视口通过，无脚本错误与资源 4xx/5xx；截图在 `qa/api-calls-audit/`。
 - 完整报告：[2026-11-30 API 调用日志与 10000 次审计](docs/audit/2026-11-30_api-call-log-10000-audit.md)。
-- 交付：提交 `248b7c7` 已推送到 `feat/api-call-log-10000`，PR [#23](https://github.com/xuboboo/web2api/pull/23) 已创建；远端 CI `build` 2m13s 通过、`test-build-lint` 4m25s 通过（race/lint/vet/build 全绿），无需返工。
+- 交付：提交 `248b7c7` 已推送到 `feat/api-call-log-10000`，PR [#23](https://github.com/xuboboo/web2api/pull/23) 已创建；远端 CI `build`、`test-build-lint` 对提交 `248b7c7` 与最终 SHA `a29dd63` 均通过（race/lint/vet/build 全绿），无需返工。
 
 ## 扩展功能与上线计划（历史）
 
