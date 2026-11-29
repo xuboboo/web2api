@@ -879,7 +879,7 @@ paths:
                     result:
                       protocolVersion: "2025-06-18"
                       capabilities: { tools: { listChanged: false } }
-                      serverInfo: { name: web2api, version: "1.0" }  # B-07 版本中性化: 示例同样不带真实版本号
+                      serverInfo: { name: web2api, version: "0.8.19" }  # 与实际响应一致(cmd/root.go 版本号),随版本更新
                 invalidParams:
                   value:
                     jsonrpc: "2.0"

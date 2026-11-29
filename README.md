@@ -101,8 +101,8 @@ A local Chrome/Chromium/Edge is required (browser mode is the default).
 ```bash
 go build -o web2api .
 ./web2api serve          # reads ./config.yaml by default, listens on 127.0.0.1:7000
-# Website:        https://radar.ydsdoa.cn/web-tool/
-# Admin console:  https://radar.ydsdoa.cn/web-tool/console/
+# Website:        http://127.0.0.1:7000/web-tool/
+# Admin console:  http://127.0.0.1:7000/web-tool/console/
 ```
 
 Or Docker Compose (see [deploy/README.md](deploy/README.md)):
@@ -118,7 +118,7 @@ curl http://127.0.0.1:7000/web-tool/health
 
 `docker compose ps/logs/down` also parses that variable; put a 0600 `.env` next to the compose file to avoid repeating it (see DEPLOYMENT.md §3).
 
-> `{BASE}` below stands for your service root: `https://radar.ydsdoa.cn/web-tool` locally, or e.g. `https://your-domain.com/web-tool` once deployed. **Every endpoint lives under the fixed `/web-tool` prefix.**
+> `{BASE}` below stands for your service root: `http://127.0.0.1:7000/web-tool` locally, or e.g. `https://your-domain.com/web-tool` once deployed. **Every endpoint lives under the fixed `/web-tool` prefix.**
 
 The default admin is **`admin` / `admin123`** — change the password right after the first deployment, either in the console (`/web-tool/console/`, Settings page) or via `config.yaml`'s `platform.admin_password`. When bound to a non-loopback address (including `0.0.0.0` and container networks) with the default `admin123` password, the service **refuses to start and exits with code 1** — set `WEB2API_PLATFORM_ADMIN_PASSWORD` or `platform.admin_password` first. Only loopback-only deployments allow the default password. Console login has no CAPTCHA — never expose the admin endpoints to the public internet.
 
@@ -249,7 +249,7 @@ Per-platform screenshot-level steps, JSON-RPC payloads and common pitfalls: **[d
 Chinese engines are extremely sensitive to high-frequency access from a single egress IP. The platform ships four escalating layers of protection:
 
 1. **Per-engine rate limiting** (`rate_requests/rate_burst`, conservative by default) — the first gate.
-2. **CAPTCHA gating + dual channel** — after a block, the engine prefers the pure-HTTP channel for 10 minutes (`core/captcha_gate.go`); optional 2captcha auto-solving (see config.yaml comments).
+2. **CAPTCHA gating + dual channel** — after a block, the engine prefers the pure-HTTP channel for 10 minutes (`core/captcha_gate.go`).
 3. **Circuit breaker** — 8 consecutive failures open the circuit, half-open after 20 s (`circuit_breaker` section). Targets **technical failures**.
 4. **Engine cooldown state machine** (`stability.engine_cooldown` section) — targets **anti-scraping blocks**, independent per engine:
    - **Trigger**: the engine returns blocked (403) / 429 / captcha. **Behavioral note: the moment a browser CAPTCHA page appears, the cooldown starts** — even if that request is eventually solved, a 10-minute cooldown applies at minimum. This is deliberate: a CAPTCHA means the IP is flagged; hammering on only deepens the ban.
@@ -339,7 +339,7 @@ security:                 # control-plane hardening
   blacklist: []              # first-start IP/CIDR seed; one-shot marker, then manage via console/API
 ```
 
-Engine and anti-scraping parameters (rate limits, fingerprints, circuit breakers, proxies, 2captcha) are documented in [docs/CONFIGURATION.md](docs/CONFIGURATION.md) and the config.yaml comments.
+Engine and anti-scraping parameters (rate limits, fingerprints, circuit breakers, proxies) are documented in [docs/CONFIGURATION.md](docs/CONFIGURATION.md) and the config.yaml comments.
 
 ---
 

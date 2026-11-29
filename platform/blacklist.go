@@ -79,15 +79,17 @@ func parseBlacklistValue(kind, value string) (canonical string, normalizedKind s
 }
 
 // blacklistMatch reports the matching rule for one client IP, ignoring rules
-// whose expiry has passed. Entries are few (tens), so a linear scan is enough
-// and needs no in-memory cache to invalidate on edits.
+// whose expiry has passed. Entries are few (tens), so matching is a linear
+// scan over an in-memory snapshot: the guard runs before every rate limiter,
+// and a bbolt read per request (including static assets and health probes) was
+// measurable overhead. The snapshot refreshes on a short TTL and is
+// invalidated by every admin mutation, so edits take effect immediately.
 func (p *Platform) blacklistMatch(ip string, now time.Time) (*BlacklistEntry, bool) {
 	if p.store == nil {
 		return nil, false
 	}
-	entries, err := p.store.ListBlacklist()
-	if err != nil {
-		logrus.WithError(err).Warn("platform: 读取黑名单失败,本次放行")
+	entries, ok := p.blacklistSnapshot()
+	if !ok {
 		return nil, false
 	}
 	parsed := net.ParseIP(strings.TrimSpace(ip))
@@ -111,6 +113,48 @@ func (p *Platform) blacklistMatch(ip string, now time.Time) (*BlacklistEntry, bo
 		}
 	}
 	return nil, false
+}
+
+// blacklistSnapshot returns the cached entries, refreshing from the store when
+// the TTL elapsed. On a store read failure the last known snapshot is served
+// (stale rules keep protecting; a broken store must not open the gate) and a
+// cold failure fails open exactly as before.
+func (p *Platform) blacklistSnapshot() ([]BlacklistEntry, bool) {
+	p.blacklistMu.RLock()
+	fresh := !p.blacklistLoaded.IsZero() && time.Since(p.blacklistLoaded) < blacklistCacheTTL
+	if fresh {
+		entries := p.blacklistCache
+		p.blacklistMu.RUnlock()
+		return entries, true
+	}
+	p.blacklistMu.RUnlock()
+
+	entries, err := p.store.ListBlacklist()
+	if err != nil {
+		logrus.WithError(err).Warn("platform: 读取黑名单失败,沿用最近快照或本次放行")
+		p.blacklistMu.RLock()
+		stale := p.blacklistCache
+		p.blacklistMu.RUnlock()
+		if stale != nil {
+			return stale, true
+		}
+		return nil, false
+	}
+	p.blacklistMu.Lock()
+	p.blacklistCache = entries
+	p.blacklistLoaded = time.Now()
+	p.blacklistMu.Unlock()
+	return entries, true
+}
+
+// invalidateBlacklistCache drops the snapshot so the next guard request
+// reloads from the store. Called by every admin blacklist mutation and by the
+// one-time config seed.
+func (p *Platform) invalidateBlacklistCache() {
+	p.blacklistMu.Lock()
+	p.blacklistCache = nil
+	p.blacklistLoaded = time.Time{}
+	p.blacklistMu.Unlock()
 }
 
 // blacklistHitSampleWindow caps how often one entry writes an audit row plus a
@@ -226,6 +270,7 @@ func (p *Platform) SeedBlacklist(entries []string, actor string) error {
 		}
 		known[kind+":"+value] = true
 	}
+	p.invalidateBlacklistCache()
 	return p.store.PutSetting(settingBlacklistSeeded, []byte("1"))
 }
 

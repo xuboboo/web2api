@@ -1,0 +1,26 @@
+# Normalize line endings: Go sources (and the go toolchain) are LF-only.
+# gofmt -l in CI checks out fresh via this attribute, so a CRLF working copy
+# can never produce phantom "unformatted file" reports.
+*.go text eol=lf
+*.md text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.json text eol=lf
+*.sql text eol=lf
+*.sh text eol=lf
+*.svg text eol=lf
+
+# Windows scripts keep CRLF; shell scripts keep LF (enforced above).
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets must never be normalized.
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.exe binary
+*.db binary

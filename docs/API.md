@@ -514,7 +514,9 @@ curl "{BASE}/baidu/search?text=golang%20%E5%B9%B6%E5%8F%91%E6%A8%A1%E5%9E%8B&lim
 | `filter` / `features` | 搜索结果过滤和 SERP 特性解析开关。默认开启，可用 `true` / `false` 或 `1` / `0` |
 | `resolve_urls` | `true` 解析全部跳转链接，`false` 或 `0` 不解析，正整数 N 仅处理前 N 条自然结果。省略时使用服务端配置 |
 
-**鉴权与计费**：该组端点由核心管道直接挂载，**不计费**。鉴权随 `security.data_plane_auth` 开关：本仓库 config.yaml 模板默认 `true`，`/{engine}/search` 与 `/stats/*` 需要 `X-API-Key`（兼容 `Authorization: Bearer <密钥本体>`），缺失或无效返回 401；置 `false` 时匿名可用（启动日志会给出安全告警）。无论开关如何，都受引擎限速、熔断、冷却（见 §8）与 CORS 保护，请不要将其当作公网匿名接口暴露。
+**鉴权与计费**：该组端点由核心管道直接挂载，鉴权随 `security.data_plane_auth` 开关：本仓库 config.yaml 模板默认 `true`，`/{engine}/search` 与 `/stats/*` 需要 `X-API-Key`（兼容 `Authorization: Bearer <密钥本体>`），缺失或无效返回 401；置 `false` 时匿名可用（启动日志会给出安全告警）。
+
+**计费与限流**（与 MCP `web_search` 同价）：开启数据面鉴权时，每次 `/{engine}/search` 受每密钥限速（`security.api_rate_per_minute`），并预留 1 单元日配额——HTTP 200 完成后计 1 单元（`outcome=billed`），任何 4xx/5xx 不计费（`outcome=engine_failed/rejected`），与 `POST /mcp` 的 `web_search`（每次调用计 1 次）一致。`/stats/*` 仅鉴权，不计量。无论开关如何，都受引擎限速、熔断、冷却（见 §8）与 CORS 保护，请不要将其当作公网匿名接口暴露。
 
 **引擎级错误**（HTTP 状态随错误类型，核心信封 §1.1，完整表见 §7.2）：
 
@@ -541,7 +543,7 @@ curl "{BASE}/baidu/search?text=golang%20%E5%B9%B6%E5%8F%91%E6%A8%A1%E5%9E%8B&lim
 | `GET /web-tool/health` | 公开 | `healthy` 或 `degraded` 返回 200，所有引擎不可用时返回 `503 unhealthy`。包含 `uptime` 和 `engines[].{name,initialized,status}`。平台开启时附 `storage`（`bbolt` 或 `json`） |
 | `GET /web-tool/ready` | 公开 | `200 {"status":"ready"}`，停机排水时返回 `503 {"status":"draining"}` |
 | `GET /web-tool/engines/status` | 公开 | 引擎冷却、结束时间和熔断快照。适合发批次前检查，缓存 5 秒 |
-| `GET /web-tool/stats` | 随 `security.data_plane_auth`，配置模板默认需要 API Key | `cache`、`proxy`、`circuit_breakers`、`captcha` |
+| `GET /web-tool/stats` | 随 `security.data_plane_auth`，配置模板默认需要 API Key | `cache`、`proxy`、`circuit_breakers` |
 | `GET /web-tool/stats/cache` | 同 `/stats` | 响应缓存统计 |
 | `GET /web-tool/stats/proxy` | 同 `/stats` | 代理池统计 |
 | `GET /web-tool/stats/cb` | 同 `/stats` | `{"circuit_breakers":[…]}` |
@@ -594,7 +596,7 @@ curl -X POST {BASE}/mcp \
   "result": {
     "protocolVersion": "2025-06-18",
     "capabilities": { "tools": { "listChanged": false } },
-    "serverInfo": { "name": "web2api", "version": "0.8.19" }
+    "serverInfo": { "name": "web2api", "version": "0.8.19" }  # 与实际响应一致
   }
 }
 ```
@@ -1169,7 +1171,7 @@ curl -s -X POST "$BASE/api/logs/cleanup" -H "Authorization: Bearer $TOKEN"
   GET  /web-tool/v1/quota               当前 key 配额
   GET  /web-tool/v1/engines             引擎与熔断状态
 
-搜索（鉴权随 `security.data_plane_auth`：模板默认需 X-API-Key；不计费）
+搜索（鉴权随 `security.data_plane_auth`：模板默认需 X-API-Key；与 MCP web_search 同价——每密钥限速，成功 1 次 = 1 单元，失败不计费）
   GET  /web-tool/{baidu|sogou|so360|bing|360}/search?text=&limit=&format=
 
 Agent 平面
@@ -1214,6 +1216,9 @@ Agent 平面
   GET    /web-tool/api/logs?level=&q=&since=&limit=&offset=           服务日志查询（viewer+，limit≤200）
   GET    /web-tool/api/logs/config                                    日志轮转/保留配置（viewer+）
   POST   /web-tool/api/logs/cleanup                                   手动清理过期滚动日志（admin）
+  GET    /web-tool/api/notices                                        站内通知列表（viewer+，仅本人可见项）
+  POST   /web-tool/api/notices/:id/ack                                确认通知（viewer+ 只能确认本人通知；admin 可确认全部）
+  POST   /web-tool/api/index/check/jobs/:id/retry                     重跑失败任务（operator+；admin 可重跑任意任务）
 
 健康与观测
   GET  /web-tool/health  /web-tool/ready  /web-tool/stats

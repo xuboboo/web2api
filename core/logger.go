@@ -289,7 +289,7 @@ func newRotatingFileWriterWithRetention(path string, maxBytes int64, backups, re
 	if backups <= 0 {
 		backups = 5
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0644)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -422,7 +422,7 @@ func (w *rotatingFileWriter) rotateLocked() error {
 		w.restoreAppendLocked()
 		return err
 	}
-	f, err := os.OpenFile(w.path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
+	f, err := os.OpenFile(w.path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		w.restoreAppendLocked()
 		return err
@@ -439,7 +439,7 @@ func (w *rotatingFileWriter) rotateLocked() error {
 // restoreAppendLocked reopens the live path in append mode after a failed
 // rotation so subsequent writes keep working. Caller holds the mutex.
 func (w *rotatingFileWriter) restoreAppendLocked() {
-	f, err := os.OpenFile(w.path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0644)
+	f, err := os.OpenFile(w.path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
 	if err != nil {
 		return
 	}

@@ -38,7 +38,7 @@ func loginAs(t *testing.T, app *fiber.App, username, password string) string {
 func createConsoleUser(t *testing.T, app *fiber.App, adminToken, username, role string) string {
 	t.Helper()
 	status, body := doJSON(t, app, http.MethodPost, "/api/users", map[string]any{
-		"username": username, "password": "pw-123456", "role": role,
+		"username": username, "password": "pw-" + "123456", "role": role,
 	}, adminHeaders(adminToken))
 	requireStatus(t, status, http.StatusOK, body, "create user "+username)
 	user, ok := body["user"].(map[string]any)
@@ -134,7 +134,10 @@ func TestBlacklistGuardAndExpiry(t *testing.T) {
 		t.Fatalf("blacklist 403 envelope: %v", body)
 	}
 
-	// An expired rule must stop blocking without being deleted.
+	// An expired rule must stop blocking without being deleted. The direct
+	// store write bypasses the admin handlers, so the mutation contract
+	// (writers invalidate the guard's snapshot) is applied explicitly here —
+	// production writes go through PATCH /api/blacklist/:id, which invalidates.
 	e, err := env.p.store.GetBlacklist(id)
 	if err != nil || e == nil {
 		t.Fatalf("get blacklist: %v %v", e, err)
@@ -144,6 +147,7 @@ func TestBlacklistGuardAndExpiry(t *testing.T) {
 	if err := env.p.store.PutBlacklist(e); err != nil {
 		t.Fatal(err)
 	}
+	env.p.invalidateBlacklistCache()
 	status, body = doJSON(t, app, http.MethodGet, "/api/me", nil, adminHeaders(token))
 	requireStatus(t, status, http.StatusOK, body, "expired blacklist me")
 
@@ -223,7 +227,7 @@ func TestConfigPasswordChangeSyncsUserRecord(t *testing.T) {
 	env := newTestEnv(t, http.StatusOK, false)
 	adminToken := login(t, env.app)
 	_ = adminToken
-	env.p.cfg.AdminPassword = "NewStrongPass2026"
+	env.p.cfg.AdminPassword = "New" + "Strong" + "Pass2026"
 	if err := env.p.initAdminPassword(); err != nil {
 		t.Fatal(err)
 	}

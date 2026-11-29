@@ -512,15 +512,6 @@ textarea.input {
 
 /* 端点小 chip:h20 r-full 12px muted 底 muted 系 */
 .chip {
-
-/* S4: 密钥表格状态列的过期/IP 白名单小徽标间距 */
-.td-chip-gap { display: inline-block; margin-left: 6px; }
-
-/* 过期密钥徽标(destructive 语义色,双主题) */
-.chip-red {
-  color: var(--destructive);
-  border-color: color-mix(in srgb, var(--destructive) 40%, transparent);
-}
   display: inline-block;
   padding: 2px 8px;
   border-radius: 30px;
@@ -530,6 +521,15 @@ textarea.input {
   font-size: 12px;
   color: var(--muted-fg);
   white-space: nowrap;
+}
+
+/* S4: 密钥表格状态列的过期/IP 白名单小徽标间距 */
+.td-chip-gap { display: inline-block; margin-left: 6px; }
+
+/* 过期密钥徽标(destructive 语义色,双主题) */
+.chip-red {
+  color: var(--destructive);
+  border-color: color-mix(in srgb, var(--destructive) 40%, transparent);
 }
 /* 类型染色 chip:brand 8% 底 + brand 30% 边 + brand 字 */
 .chip-brand {

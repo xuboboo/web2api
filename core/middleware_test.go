@@ -1,7 +1,9 @@
 package core
 
 import (
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -24,7 +26,7 @@ func TestConcurrencyLimitMiddleware(t *testing.T) {
 	var inFlight, maxInFlight int32
 	app2 := fiber.New()
 	app2.Use(ConcurrencyLimitMiddleware(1))
-	app2.Get("/", func(c *fiber.Ctx) error {
+	app2.Get("/web-tool/baidu/search", func(c *fiber.Ctx) error {
 		cur := atomic.AddInt32(&inFlight, 1)
 		for {
 			old := atomic.LoadInt32(&maxInFlight)
@@ -41,7 +43,7 @@ func TestConcurrencyLimitMiddleware(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			r, e := app2.Test(httptest.NewRequest("GET", "/", nil))
+			r, e := app2.Test(httptest.NewRequest("GET", "/web-tool/baidu/search", nil))
 			if e == nil {
 				closeTestResource(t, r.Body)
 			}
@@ -51,6 +53,114 @@ func TestConcurrencyLimitMiddleware(t *testing.T) {
 	if maxInFlight != 1 {
 		t.Fatalf("max in-flight = %d, want 1", maxInFlight)
 	}
+}
+
+// The gate must cover only engine-backed paths. A global gate queued /health
+// and static assets behind slow engine requests: with the shipped
+// max_concurrent_requests=2, one index batch (minutes) stalled orchestrator
+// health probes until they failed (live-measured 18ms → 4s+). This test runs
+// a real listener (app.Test serialises handlers): while an engine request
+// holds the single slot, /health and a static asset must still answer
+// immediately, and the second engine request must wait for the slot.
+func TestConcurrencyLimitScopedToEnginePaths(t *testing.T) {
+	releaseCh := make(chan chan struct{}, 4)
+	app := fiber.New()
+	app.Use(ConcurrencyLimitMiddleware(1))
+	app.Get("/web-tool/health", func(c *fiber.Ctx) error { return c.SendString("ok") })
+	app.Get("/web-tool/console/assets/style.css", func(c *fiber.Ctx) error { return c.SendString("ok") })
+	engineHandler := func(c *fiber.Ctx) error {
+		rel := make(chan struct{})
+		releaseCh <- rel
+		<-rel
+		return c.SendString("ok")
+	}
+	app.Get("/web-tool/baidu/search", engineHandler)
+	app.Get("/web-tool/v1/index/check", engineHandler)
+
+	addr := fmt.Sprintf("127.0.0.1:%d", freePort())
+	go func() { _ = app.Listen(addr) }()
+	waitListening(t, addr)
+	base := "http://" + addr
+	client := &http.Client{Timeout: 5 * time.Second}
+	probe := func(path, what string) {
+		t.Helper()
+		start := time.Now()
+		resp, err := client.Get(base + path)
+		latency := time.Since(start)
+		if err != nil || resp.StatusCode != 200 {
+			t.Fatalf("%s blocked while engine slot held: err=%v status=%v", what, err, resp)
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+		if latency > 500*time.Millisecond {
+			t.Fatalf("%s latency %v behind in-flight engine request; gate leaked onto non-engine paths", what, latency)
+		}
+	}
+	fireEngine := func(path string) <-chan error {
+		done := make(chan error, 1)
+		go func() {
+			resp, err := client.Get(base + path)
+			if err == nil {
+				_, _ = io.Copy(io.Discard, resp.Body)
+				_ = resp.Body.Close()
+			}
+			done <- err
+		}()
+		return done
+	}
+
+	// Request 1 holds the gate slot inside the handler.
+	done1 := fireEngine("/web-tool/baidu/search")
+	var rel1 chan struct{}
+	select {
+	case rel1 = <-releaseCh:
+	case <-time.After(2 * time.Second):
+		t.Fatal("engine request never reached the gate")
+	}
+	probe("/web-tool/health", "/health")
+	probe("/web-tool/console/assets/style.css", "static asset")
+	close(rel1)
+	if err := <-done1; err != nil {
+		t.Fatalf("engine request 1: %v", err)
+	}
+
+	// Request 2 (a different engine-backed path) holds the slot the same way.
+	done2 := fireEngine("/web-tool/v1/index/check")
+	var rel2 chan struct{}
+	select {
+	case rel2 = <-releaseCh:
+	case <-time.After(2 * time.Second):
+		t.Fatal("second engine request never reached the gate (slot not released?)")
+	}
+	probe("/web-tool/health", "/health (second round)")
+	close(rel2)
+	if err := <-done2; err != nil {
+		t.Fatalf("engine request 2: %v", err)
+	}
+}
+
+func freePort() int {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	_ = l.Close()
+	return port
+}
+
+func waitListening(t *testing.T, addr string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		c, err := net.DialTimeout("tcp", addr, 200*time.Millisecond)
+		if err == nil {
+			_ = c.Close()
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("test server on %s never listened", addr)
 }
 func TestStatusText(t *testing.T) {
 	tests := []struct {

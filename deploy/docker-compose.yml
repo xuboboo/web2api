@@ -16,11 +16,7 @@
 # Engine stability (stability.engine_cooldown) and control-plane security
 # (security.login_lockout / security.admin_rate_per_minute) are read from the
 # mounted ../config.yaml — keys and defaults are documented in its comment
-# block and docs/CONFIGURATION.md. No compose-level overrides are needed; to
-# inject the 2captcha solver key without editing config.yaml, add:
-#   environment:
-#     WEB2API_2CAPTCHA_APIKEY: "<key>"
-# (only effective when the 2captcha: block exists in config.yaml — see its comment).
+# block and docs/CONFIGURATION.md. No compose-level overrides are needed.
 name: web2api-local
 
 services:

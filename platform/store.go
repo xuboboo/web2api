@@ -20,6 +20,10 @@ type jobCharge struct {
 	Fingerprint string `json:"fingerprint"`
 	KeyID       string `json:"key_id"`
 	Units       int64  `json:"units"`
+	// CreatedAt stamps the marker so the housekeeper can retire aged ones.
+	// Legacy markers predate the field and carry the zero time; they are
+	// pruned once their job reports terminal.
+	CreatedAt time.Time `json:"created_at,omitempty"`
 }
 
 type jobChargeStore interface {
@@ -141,6 +145,17 @@ type Store interface {
 	DeleteSession(id string) (bool, error)
 	// DeleteAllSessions revokes every stored session except keepID ("" = all).
 	DeleteAllSessions(keepID string) (int, error)
+	// PruneSessionsBefore physically deletes sessions whose expiry passed
+	// before cutoff (revocation only flags them). Returns how many were
+	// removed — without this the sessions bucket grows without bound.
+	PruneSessionsBefore(cutoff time.Time) (int, error)
+
+	// PruneJobChargeMarkers deletes aged async-job idempotency markers so the
+	// settings bucket stays bounded. A marker is removed when its CreatedAt is
+	// before cutoff; legacy markers without a timestamp are removed only when
+	// the terminal callback confirms their job finished (the marker is still
+	// needed to replay a submission that has not completed).
+	PruneJobChargeMarkers(cutoff time.Time, terminal func(jobID string) bool) (int, error)
 
 	// Console users and roles (bucket users; JSON fallback mirrors it).
 	ListUsers() ([]User, error)

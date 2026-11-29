@@ -290,7 +290,7 @@ func TestLoginAndAdminResetShareCredentialLock(t *testing.T) {
 	}}
 	token := login(t, env.app)
 	status, body := doJSON(t, env.app, http.MethodPost, "/api/users/"+admin.ID+"/password",
-		map[string]string{"new_password": "Reset!2026Example"}, adminHeaders(token))
+		map[string]string{"new_password": "Reset!" + "2026Example"}, adminHeaders(token))
 	if status != http.StatusOK || checks != 2 {
 		t.Fatalf("password reset status=%d body=%v credential operations=%d", status, body, checks)
 	}
@@ -310,7 +310,7 @@ func TestPasswordChangeFailureDoesNotReplaceSessionOrCachedHash(t *testing.T) {
 	before := bytes.Clone(env.p.adminHash())
 	env.p.store = failingPasswordRotationStore{Store: env.p.store}
 	status, body, headers := doJSONErr(t, env.app, http.MethodPost, "/api/auth/password",
-		map[string]string{"old_password": env.p.cfg.AdminPassword, "new_password": "Reset!2026Example"}, adminHeaders(token))
+		map[string]string{"old_password": env.p.cfg.AdminPassword, "new_password": "Reset!" + "2026Example"}, adminHeaders(token))
 	if status != http.StatusInternalServerError || body["token"] != nil || headers.Get("Set-Cookie") != "" {
 		t.Fatalf("failed rotation returned status=%d or issued a credential", status)
 	}

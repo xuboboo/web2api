@@ -116,11 +116,22 @@ func (j *IndexJob) ETA(interval time.Duration) time.Duration {
 type IndexJobStore struct {
 	dir string
 	mu  sync.Mutex
+	// summaries caches parsed job.json by directory with its stat stamp, so
+	// listMeta does not re-read and re-parse every historical job per request.
+	// With thousands of retained jobs a full scan cost ~750ms; the cache turns
+	// repeated list calls into stat calls. SaveMeta/Delete keep it coherent.
+	summaries map[string]jobSummaryEntry
+}
+
+type jobSummaryEntry struct {
+	modTime time.Time
+	size    int64
+	job     *IndexJob
 }
 
 // NewIndexJobStore returns a store rooted at dir (created on first save).
 func NewIndexJobStore(dir string) *IndexJobStore {
-	return &IndexJobStore{dir: dir}
+	return &IndexJobStore{dir: dir, summaries: map[string]jobSummaryEntry{}}
 }
 
 // Dir reports the store root.
@@ -189,7 +200,19 @@ func (s *IndexJobStore) SaveMeta(job *IndexJob) error {
 	if err := os.WriteFile(tmp, payload, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, filepath.Join(dir, "job.json"))
+	if err := os.Rename(tmp, filepath.Join(dir, "job.json")); err != nil {
+		return err
+	}
+	// Keep the list cache coherent with the new content.
+	if s.summaries != nil {
+		if st, statErr := os.Stat(filepath.Join(dir, "job.json")); statErr == nil {
+			cachedCopy := *job
+			s.summaries[job.ID] = jobSummaryEntry{modTime: st.ModTime(), size: st.Size(), job: &cachedCopy}
+		} else {
+			delete(s.summaries, job.ID)
+		}
+	}
+	return nil
 }
 
 // AppendResult appends one finished row.
@@ -397,21 +420,47 @@ func (s *IndexJobStore) listMeta(includeURLs bool) ([]*IndexJob, error) {
 		if !entry.IsDir() {
 			continue
 		}
-		payload, err := os.ReadFile(filepath.Join(s.dir, entry.Name(), "job.json"))
+		metaPath := filepath.Join(s.dir, entry.Name(), "job.json")
+		st, statErr := os.Stat(metaPath)
+		var job *IndexJob
+		if statErr == nil {
+			if cached, ok := s.summaries[entry.Name()]; ok &&
+				cached.modTime.Equal(st.ModTime()) && cached.size == st.Size() {
+				clone := *cached.job
+				if !includeURLs {
+					clone.URLs = nil
+				} else if clone.URLs != nil {
+					clone.URLs = append([]string(nil), clone.URLs...)
+				}
+				jobs = append(jobs, &clone)
+				continue
+			}
+		}
+		payload, err := os.ReadFile(metaPath)
 		if err != nil {
 			continue
 		}
-		var job IndexJob
-		if err := json.Unmarshal(payload, &job); err != nil {
+		var parsed IndexJob
+		if err := json.Unmarshal(payload, &parsed); err != nil {
 			continue
 		}
-		if job.ID != entry.Name() || sanitizeJobID(job.ID) != job.ID {
+		if parsed.ID != entry.Name() || sanitizeJobID(parsed.ID) != parsed.ID {
 			continue
 		}
+		// Cache a full copy (URLs included); the returned value strips them
+		// per the caller's contract. SaveMeta/Delete keep the cache coherent.
+		cachedCopy := parsed
+		modTime := time.Time{}
+		size := int64(len(payload))
+		if statErr == nil {
+			modTime, size = st.ModTime(), st.Size()
+		}
+		s.summaries[entry.Name()] = jobSummaryEntry{modTime: modTime, size: size, job: &cachedCopy}
+		job = &parsed
 		if !includeURLs {
 			job.URLs = nil
 		}
-		jobs = append(jobs, &job)
+		jobs = append(jobs, job)
 	}
 	sort.Slice(jobs, func(i, j int) bool { return jobs[i].CreatedAt.After(jobs[j].CreatedAt) })
 	return jobs, nil
@@ -421,6 +470,7 @@ func (s *IndexJobStore) listMeta(includeURLs bool) ([]*IndexJob, error) {
 func (s *IndexJobStore) Delete(jobID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	delete(s.summaries, sanitizeJobID(jobID))
 	return os.RemoveAll(s.jobDir(jobID))
 }
 

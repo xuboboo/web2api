@@ -163,7 +163,7 @@ app.log_max_mb/log_backups 同轮转机制)。
 | --- | --- | --- | --- |
 | `engine_cooldown.steps_minutes` | `[10, 30, 120]` | 同默认 | 连续第 1/2/3+ 次被拦截（blocked 403 / 429 / captcha）的冷却分钟数（最后一个值向后延续） |
 | `engine_cooldown.reset_after_minutes` | `240` | 同默认 | 连续无拦截达此时长后连续计数归零，重新从第 1 档起算 |
-| `engine_cooldown.per_engine.<engine>.steps_minutes` | 空 | `baidu: [2,10,30]` | 按引擎覆盖档位；本仓库给 `baidu` 配 `[2, 10, 30]`（实测停 2 分钟即可恢复） |
+| `engine_cooldown.per_engine.<engine>.steps_minutes` | `baidu: [2,10,30]`（内置默认） | 同内置 | 按引擎覆盖档位；代码内置即给 `baidu` 配 `[2, 10, 30]`（实测停 2 分钟即可恢复） |
 | `index_check.max_retries` | `1` | `1` | 收录单元的重试次数；被拦即失败，避免把请求量放大 4 倍喂同一出口 IP |
 
 冷却期内该引擎所有 search/check 快速失败（503 `engine_cooldown` 信封 + `Retry-After`），不发真实请求；到期放行一个探测请求——成功即恢复，再次被拦截进下一档，其他失败（如超时）按当前档时长顺延重试。运维干预：`POST /web-tool/api/engines/{name}/cooldown/reset` 强制恢复、`cooldown/force {"minutes":N}` 强制冷却（维护窗口）。
@@ -193,15 +193,6 @@ serve 收到首个停止信号后进入排水（30 秒上限），随后关闭�
   台以 `Ctrl+C` 停止时，进程显式 `os.Exit(0)` 收尾，避免旧版以 0xC000013A
   （STATUS_CONTROL_C_EXIT）作为退出码。
 
-## captcha / 2captcha
-
-| 键 | 默认值 | 说明 |
-| --- | --- | --- |
-| `captcha.solver_enabled` | `false` | 全局验证码求解开关 |
-| `2captcha.apikey` | 空 | 2captcha key，配合上一项使用 |
-
-被拦截时服务会返回 429 `captcha_detected`；开启求解后部分引擎会尝试自动过验证码。
-
 ## 引擎通用配置
 
 每个引擎（`baidu` `sogou` `so360` `bing`）都支持：
@@ -212,13 +203,14 @@ serve 收到首个停止信号后进入排水（30 秒上限），随后关闭�
 | `rate_seconds` | `60` | 限速窗口（秒） |
 | `rate_burst` | `1` | 突发令牌数 |
 | `selector_timeout` | `5` | 等待页面元素的秒数（搜狗/360 内部下限 8s） |
-| `captcha` | `false` | 引擎级验证码求解开关 |
 | `profile` | 空（自动选） | 固定浏览器指纹，如 `chrome-win-uhd620` |
 | `proxy` | 空 | 绑定 `proxies.entries` 中的 tag |
 | `disabled` | `false` | 关闭后不注册端点 |
-| `index_title_probe` | `false` | 收录查询用页面标题而不是 URL 当检索词（百度建议开启，见下） |
-| `cookie_rotate_every` | `0` | 每 N 次导航清一次 Cookie 罐并可选预热首页，`0`=不轮换 |
-| `homepage_warm_on_rotate` | `false` | 轮换后访问引擎首页，模拟回访用户 |
+| `index_title_probe` | `false`（baidu 内置 `true`） | 收录查询用页面标题而不是 URL 当检索词 |
+| `cookie_rotate_every` | `0`（baidu 内置 `8`） | 每 N 次导航清一次 Cookie 罐并可选预热首页，`0`=不轮换 |
+| `homepage_warm_on_rotate` | `false`（baidu 内置 `true`） | 轮换后访问引擎首页，模拟回访用户 |
+
+> 注：`默认值` 列指代码内置默认（cmd/root.go 的 setConfigDefaults）。baidu 三个键另有内置覆盖（index_title_probe=true / cookie_rotate_every=8 / homepage_warm_on_rotate=true），与其余引擎不同。历史键 `captcha` / `captcha.solver_enabled` / `2captcha.apikey` 已随打码功能下架移除，启动会明确告警。
 
 ### 百度收录查询（index_title_probe / 节奏）
 

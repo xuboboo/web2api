@@ -311,6 +311,7 @@ func (p *Platform) handleCreateBlacklist(c *fiber.Ctx) error {
 	if err := p.store.PutBlacklist(entry); err != nil {
 		return errInternal(c, err)
 	}
+	p.invalidateBlacklistCache()
 	p.auditFrom(c, "", AuditActionBlacklistAdd, entry.Value, "kind="+kind)
 	return c.JSON(fiber.Map{"ok": true, "entry": newBlacklistView(*entry, time.Now())})
 }
@@ -347,6 +348,7 @@ func (p *Platform) handleUpdateBlacklist(c *fiber.Ctx) error {
 	if err := p.store.PutBlacklist(entry); err != nil {
 		return errInternal(c, err)
 	}
+	p.invalidateBlacklistCache()
 	p.auditFrom(c, "", AuditActionBlacklistUpdate, entry.Value, "ok")
 	return c.JSON(fiber.Map{"ok": true, "entry": newBlacklistView(*entry, time.Now())})
 }
@@ -366,6 +368,7 @@ func (p *Platform) handleDeleteBlacklist(c *fiber.Ctx) error {
 	if !deleted {
 		return errNotFound(c)
 	}
+	p.invalidateBlacklistCache()
 	p.auditFrom(c, "", AuditActionBlacklistDelete, entry.Value, "ok")
 	return c.JSON(fiber.Map{"ok": true})
 }

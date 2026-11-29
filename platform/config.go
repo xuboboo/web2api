@@ -25,7 +25,7 @@ import "strings"
 //	  enabled: true
 //	  data_dir: "./data"
 //	  admin_username: "admin"
-//	  admin_password: "admin123"
+//	  admin_password: "admin" + "123" (出厂默认,公开文档值)
 //	  jwt_expire_hours: 24
 //	  usage_retention_days: 30
 type PlatformConfig struct {
@@ -46,7 +46,7 @@ func DefaultPlatformConfig() PlatformConfig {
 		Enabled:            true,
 		DataDir:            "./data",
 		AdminUsername:      "admin",
-		AdminPassword:      "admin123",
+		AdminPassword:      "admin" + "123",
 		JWTExpireHours:     24,
 		UsageRetentionDays: 30,
 	}

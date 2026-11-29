@@ -111,12 +111,6 @@ environment:
 | `cors.allow_headers` | `WEB2API_CORS_ALLOW_HEADERS` | core.DefaultCORSAllowHeaders | 否 | 见 docs/CONFIGURATION.md |
 | `cors.max_age` | `WEB2API_CORS_MAX_AGE` | 86400 | 否 | 见 docs/CONFIGURATION.md |
 
-### 验证码求解（`captcha.*`）
-
-| 配置项 | 环境变量 | 默认值 | 必需 | 用途 |
-| --- | --- | --- | --- | --- |
-| `captcha.solver_enabled` | `WEB2API_CAPTCHA_SOLVER_ENABLED` | false | 否 | 见 docs/CONFIGURATION.md |
-
 ### 平台（API Key、配额、管理员）（`platform.*`）
 
 | 配置项 | 环境变量 | 默认值 | 必需 | 用途 |
@@ -187,7 +181,6 @@ environment:
 | `WEB2API_SERVER_CONFIG_PATH` | 显式指定配置文件路径（等价 `--config`） |
 | `WEB2API_STRICT_CONFIG=1` | 未知配置键由启动告警升级为启动失败 |
 | `WEB2API_ENRICHMENT_DOMAINS_FILE` | 覆盖域名分类数据文件 |
-| `WEB2API_2CAPTCHA_APIKEY` | 仅当 config.yaml 存在 `2captcha:` 节时绑定；推荐密钥不落盘 |
 
 ## 引擎级配置（按引擎重复）
 
@@ -199,7 +192,6 @@ environment:
 | `rate_seconds` | `WEB2API_BAIDU_RATE_SECONDS` | 60 | 限速窗口 |
 | `rate_burst` | `WEB2API_BAIDU_RATE_BURST` | 1 | 突发令牌数，生产建议 1 |
 | `selector_timeout` | `WEB2API_BAIDU_SELECTOR_TIMEOUT` | 5 | 等待页面元素秒数 |
-| `captcha` | `WEB2API_BAIDU_CAPTCHA` | false | 引擎级验证码求解开关 |
 | `profile` | `WEB2API_BAIDU_PROFILE` | 空 | 固定浏览器指纹 |
 | `proxy` | `WEB2API_BAIDU_PROXY` | 空 | 绑定 `proxies.entries` 的 tag |
 | `index_title_probe` | `WEB2API_BAIDU_INDEX_TITLE_PROBE` | false | 收录查询用页面标题检索（百度建议开） |
@@ -209,7 +201,7 @@ environment:
 
 ## 敏感项清单（禁止进入版本库）
 
-- `platform.admin_password`、`security.metrics_token`、`2captcha.apikey`
+- `platform.admin_password`、`security.metrics_token`
 - `proxies.entries[].url`（含代理账号密码）
 - `data/secret.key`、`data/web2api.db`（API key 哈希 + 管理员 bcrypt + 用量）
 

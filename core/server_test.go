@@ -336,19 +336,11 @@ func TestStatsEndpointStructure(t *testing.T) {
 	if _, ok := first["failure_count"].(float64); !ok {
 		t.Fatalf("expected circuit_breakers[0].failure_count number, got %T", first["failure_count"])
 	}
-
-	captchaSolver, ok := payload["captcha"].(map[string]interface{})
-	if !ok {
-		t.Fatalf("expected captcha object, got %T", payload["captcha"])
-	}
-	if _, ok := captchaSolver["solver_attempts"].(float64); !ok {
-		t.Fatalf("expected captcha.solver_attempts number, got %T", captchaSolver["solver_attempts"])
-	}
-	if _, ok := captchaSolver["solver_successes"].(float64); !ok {
-		t.Fatalf("expected captcha.solver_successes number, got %T", captchaSolver["solver_successes"])
-	}
-	if _, ok := captchaSolver["solver_failures"].(float64); !ok {
-		t.Fatalf("expected captcha.solver_failures number, got %T", captchaSolver["solver_failures"])
+	// The captcha solver was delisted (no engine ever invoked it), so /stats
+	// no longer carries a "captcha" block — assert its absence to pin the
+	// smaller response contract.
+	if _, exists := payload["captcha"]; exists {
+		t.Fatalf("stats payload still contains the delisted captcha block: %v", payload["captcha"])
 	}
 }
 

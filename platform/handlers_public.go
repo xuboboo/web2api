@@ -20,6 +20,19 @@ type quotaResponse struct {
 	UsedTotal  int64  `json:"used_total"`
 }
 
+// errJobsUnavailable answers 503 when the async-job queue was not wired into
+// this assembly (legacy builds without engineControl). It carries the contract
+// Retry-After instead of a bare status line so retrying clients back off.
+func errJobsUnavailable() error {
+	return &core.APIError{
+		HTTPStatus:        fiber.StatusServiceUnavailable,
+		ErrorCode:         "jobs_unavailable",
+		Reason:            "JOBS_UNAVAILABLE",
+		Message:           "异步任务队列未启用",
+		RetryAfterSeconds: 60,
+	}
+}
+
 // RegisterConsoleJobs gives console users access to their own jobs and admins
 // access to all jobs. JWT authorization is evaluated on every request.
 func (p *Platform) RegisterConsoleJobs(app fiber.Router, h IndexJobHandlers) {
@@ -43,7 +56,7 @@ func (p *Platform) RegisterConsoleJobs(app fiber.Router, h IndexJobHandlers) {
 			IndexJobRetentionPreview(int) (int, int64, error)
 		})
 		if !ok {
-			return c.SendStatus(fiber.StatusServiceUnavailable)
+			return errJobsUnavailable()
 		}
 		count, bytes, err := preview.IndexJobRetentionPreview(days)
 		if err != nil {
@@ -69,14 +82,14 @@ func (p *Platform) RegisterConsoleJobs(app fiber.Router, h IndexJobHandlers) {
 				RetryFailedIndexJob(context.Context, string) (*core.IndexJob, error)
 			})
 			if !ok {
-				return c.SendStatus(503)
+				return errJobsUnavailable()
 			}
 			userID, _ := c.Locals(localAdminUserID).(string)
 			role, _ := c.Locals(localAdminRole).(string)
 			if role != RoleAdmin {
 				owner, ok := p.engineControl.(interface{ ConsoleJobOwned(string, string) bool })
 				if !ok {
-					return c.SendStatus(503)
+					return errJobsUnavailable()
 				}
 				if !owner.ConsoleJobOwned(c.Params("id"), userID) {
 					return errNotFound(c)

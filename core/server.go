@@ -73,6 +73,24 @@ func (s *Server) SetIndexJobFinishedHook(hook func(IndexJob)) {
 	}
 }
 
+// IndexJobTerminal reports whether the async index job reached a terminal
+// state (done/cancelled/failed), checking the resident table first and the
+// on-disk metadata second. The platform housekeeper uses it to retire legacy
+// idempotency markers only once their job can no longer be replayed.
+func (s *Server) IndexJobTerminal(id string) bool {
+	if s == nil || s.jobs == nil {
+		return false
+	}
+	if job, ok := s.jobs.Get(id, ""); ok && job.Status.Terminal() {
+		return true
+	}
+	meta, err := s.jobs.Store().LoadMeta(id)
+	if err != nil || meta == nil {
+		return false
+	}
+	return meta.Status.Terminal()
+}
+
 // ServerOptions configures HTTP server middleware and resilience behavior.
 type ServerOptions struct {
 	// CacheTTL controls response cache entry lifetime. Zero disables caching.
@@ -117,6 +135,18 @@ type ServerOptions struct {
 	// 面可选鉴权开关). It is a validator: return nil to allow, an error to
 	// reject; it must NOT call c.Next().
 	RequestAuth fiber.Handler
+	// DataPlaneSearchAuth, when set, replaces RequestAuth on the METERED
+	// data-plane routes (dedicated /{engine}/search): it authenticates the key
+	// and additionally applies per-key rate limiting plus a 1-unit quota
+	// reservation, so REST search and the MCP web_search tool price the same
+	// capability identically (previously REST search was unmetered and
+	// unlimited while MCP billed 1 unit/call — quota could be bypassed by
+	// switching planes).
+	DataPlaneSearchAuth fiber.Handler
+	// DataPlaneMeter runs after a metered data-plane handler returns. It
+	// records the usage row and releases the quota reservation; its return
+	// value never overrides the handler's.
+	DataPlaneMeter func(c *fiber.Ctx, handlerErr error) error
 	// ExtraMiddleware runs at the very front of the chain (right after panic
 	// recovery, before every route registration). The serve command uses it
 	// for site-wide security headers (审计 A-19) so even the API routes core
@@ -279,10 +309,10 @@ func NewServerWithOptions(host string, port int, opts ServerOptions, searchEngin
 	app.Get(BasePath+"/health", serv.handleHealthCheck)
 	app.Get(BasePath+"/ready", serv.handleReadinessCheck)
 	app.Get(BasePath+"/metrics", serv.handleMetrics)
-	serv.registerDataPlaneRoute(app, BasePath+"/stats", serv.handleStats)
-	serv.registerDataPlaneRoute(app, BasePath+"/stats/cache", serv.handleCacheStats)
-	serv.registerDataPlaneRoute(app, BasePath+"/stats/proxy", serv.handleProxyStats)
-	serv.registerDataPlaneRoute(app, BasePath+"/stats/cb", serv.handleCircuitBreakerStats)
+	serv.registerDataPlaneRoute(app, BasePath+"/stats", serv.handleStats, false)
+	serv.registerDataPlaneRoute(app, BasePath+"/stats/cache", serv.handleCacheStats, false)
+	serv.registerDataPlaneRoute(app, BasePath+"/stats/proxy", serv.handleProxyStats, false)
+	serv.registerDataPlaneRoute(app, BasePath+"/stats/cb", serv.handleCircuitBreakerStats, false)
 
 	for _, engine := range searchEngines {
 		locEngine := engine
@@ -293,9 +323,9 @@ func NewServerWithOptions(host string, port int, opts ServerOptions, searchEngin
 			return serv.handleDedicatedEndpoint(c, locEngine)
 		}
 
-		serv.registerDataPlaneRoute(app, fmt.Sprintf("%s/%s/search", BasePath, endpointName), searchHandler)
+		serv.registerDataPlaneRoute(app, fmt.Sprintf("%s/%s/search", BasePath, endpointName), searchHandler, true)
 		if canonicalName := strings.ToLower(locEngine.Name()); canonicalName != endpointName {
-			serv.registerDataPlaneRoute(app, fmt.Sprintf("%s/%s/search", BasePath, canonicalName), searchHandler)
+			serv.registerDataPlaneRoute(app, fmt.Sprintf("%s/%s/search", BasePath, canonicalName), searchHandler, true)
 		}
 	}
 
@@ -304,18 +334,33 @@ func NewServerWithOptions(host string, port int, opts ServerOptions, searchEngin
 
 // registerDataPlaneRoute mounts one data-plane route, applying the optional
 // RequestAuth validator (数据面可选鉴权) when configured. Health/ready stay
-// public for orchestrator probes.
-func (s *Server) registerDataPlaneRoute(app *fiber.App, path string, handler fiber.Handler) {
-	if s.opts.RequestAuth == nil {
+// public for orchestrator probes. Metered routes (the dedicated search
+// endpoints) use DataPlaneSearchAuth instead of the plain validator and run
+// DataPlaneMeter after the handler, so search calls are rate-limited and
+// billed like the MCP web_search tool.
+func (s *Server) registerDataPlaneRoute(app *fiber.App, path string, handler fiber.Handler, metered bool) {
+	auth := s.opts.RequestAuth
+	if metered && s.opts.DataPlaneSearchAuth != nil {
+		auth = s.opts.DataPlaneSearchAuth
+	}
+	if auth == nil {
 		app.Get(path, handler)
 		return
 	}
-	auth := s.opts.RequestAuth
 	app.Get(path, func(c *fiber.Ctx) error {
 		if err := auth(c); err != nil {
 			return err
 		}
-		return handler(c)
+		// Deferred so a handler panic still releases the quota reservation
+		// before the panic propagates to the recover middleware.
+		var hErr error
+		defer func() {
+			if metered && s.opts.DataPlaneMeter != nil {
+				_ = s.opts.DataPlaneMeter(c, hErr)
+			}
+		}()
+		hErr = handler(c)
+		return hErr
 	})
 }
 
@@ -603,10 +648,17 @@ func (s *Server) cacheEnvelopeIfEligible(engineName, usedEngine, action string, 
 		}
 	}
 	cacheKey := BuildCacheKey(engineName, action, q)
-	if s.cacheJSON(cacheKey, payload) {
-		return "MISS"
+	data, err := json.Marshal(payload)
+	if err != nil {
+		s.cache.RecordBypass()
+		return "BYPASS"
 	}
-	return "BYPASS"
+	if typed, ok := payload.(*Envelope); ok {
+		s.cache.SetEnvelope(cacheKey, data, typed)
+	} else {
+		s.cache.Set(cacheKey, data)
+	}
+	return "MISS"
 }
 
 // HealthStatus is returned by /health and summarizes service state.
@@ -733,7 +785,6 @@ func (s *Server) handleStats(c *fiber.Ctx) error {
 		"cache":            s.cacheStatsPayload(),
 		"proxy":            s.resilient.GetProxyStats(),
 		"circuit_breakers": s.resilient.GetCircuitBreakerStats(),
-		"captcha":          CaptchaSolverMetrics(),
 	})
 }
 
@@ -782,12 +833,25 @@ func (s *Server) tryServeCacheHit(c *fiber.Ctx, startedAt time.Time, candidates 
 	if s.cache == nil {
 		return false, nil
 	}
+	requestID := RequestIDFromContext(c.UserContext())
 	for _, candidate := range candidates {
-		cached, ok := s.cache.Get(candidate.key)
+		cached, env, ok := s.cache.GetEnvelope(candidate.key)
 		if !ok {
 			continue
 		}
-		cached = refreshCachedMeta(cached, RequestIDFromContext(c.UserContext()), startedAt)
+		if env != nil {
+			// Typed hit: refresh per-request meta on the struct and re-serialise.
+			// Far cheaper than the old unmarshal→map→marshal round trip, which
+			// made cache hits measurably slower than misses.
+			env.Meta.RequestID = requestID
+			env.Meta.RequestedAt = startedAt.UTC().Format(time.RFC3339)
+			env.Meta.TookMs = time.Since(startedAt).Milliseconds()
+			if fresh, err := json.Marshal(env); err == nil {
+				cached = fresh
+			}
+		} else {
+			cached = refreshCachedMeta(cached, requestID, startedAt)
+		}
 		c.Set("Content-Type", "application/json")
 		c.Set("X-Cache", "HIT")
 		WithRequest(c.UserContext()).Debug(candidate.logMessage)
@@ -815,19 +879,6 @@ func refreshCachedMeta(data []byte, requestID string, startedAt time.Time) []byt
 		return data
 	}
 	return refreshed
-}
-
-func (s *Server) cacheJSON(cacheKey string, payload interface{}) bool {
-	if s.cache == nil {
-		return false
-	}
-	data, err := json.Marshal(payload)
-	if err != nil {
-		s.cache.RecordBypass()
-		return false
-	}
-	s.cache.Set(cacheKey, data)
-	return true
 }
 
 func (s *Server) cacheStatsPayload() interface{} {
@@ -1414,6 +1465,9 @@ func (s *Server) EnginesStatusWithCooldown() any {
 			"reason":             reason,
 			"consecutive_blocks": cooldown.ConsecutiveBlocks,
 			"last_error_at":      lastErrorAt,
+			// Effective cooldown tier ladder (minutes) so console progress bars
+			// use the per-engine span instead of assuming global tiers.
+			"tiers": cooldown.StepsMinutes,
 		})
 	}
 	return snapshot
@@ -1442,10 +1496,17 @@ func (s *Server) ForceCooldown(name string, minutes int) error {
 	if minutes <= 0 {
 		return errInvalidParam(fmt.Sprintf("minutes must be > 0, got %d", minutes))
 	}
+	if minutes > MaxForcedCooldownMinutes {
+		return errInvalidParam(fmt.Sprintf("minutes must be <= %d, got %d", MaxForcedCooldownMinutes, minutes))
+	}
 	s.resilient.ForceCooldown(engine.Name(), minutes)
 	logrus.WithFields(logrus.Fields{"engine": engine.Name(), "minutes": minutes}).Info("Engine forced into cooldown by admin")
 	return nil
 }
+
+// MaxForcedCooldownMinutes caps the maintenance-window cooldown so an operator
+// typo cannot park an engine for days (契约 A 文档口径: 1–720 分钟).
+const MaxForcedCooldownMinutes = 720
 
 // SetDraining controls readiness state exposed by /ready.
 func (s *Server) SetDraining(draining bool) {

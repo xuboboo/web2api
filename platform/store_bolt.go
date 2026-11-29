@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -262,6 +263,7 @@ func (s *boltStore) CommitJobCharge(marker string, charge jobCharge, rec *UsageR
 		if err := s.recordUsageTx(tx, rec, keyID, units, true, at); err != nil {
 			return err
 		}
+		charge.CreatedAt = at
 		data, err := json.Marshal(charge)
 		if err != nil {
 			return err
@@ -704,6 +706,76 @@ func (s *boltStore) DeleteAllSessions(keepID string) (int, error) {
 		}
 		for _, id := range ids {
 			if err := b.Delete(id); err != nil {
+				return err
+			}
+			deleted++
+		}
+		return nil
+	})
+	return deleted, err
+}
+
+// PruneSessionsBefore physically deletes sessions whose expiry passed before
+// cutoff (revocation only flags a session; without this sweep the bucket
+// grows without bound).
+func (s *boltStore) PruneSessionsBefore(cutoff time.Time) (int, error) {
+	deleted := 0
+	err := s.db.Update(func(tx *bolt.Tx) error {
+		b := tx.Bucket(boltBucketName(bucketSessions))
+		var expired [][]byte
+		if err := b.ForEach(func(k, v []byte) error {
+			if v == nil {
+				return nil
+			}
+			var sess AdminSession
+			if err := json.Unmarshal(v, &sess); err != nil {
+				return nil // corrupt rows are not this sweep's concern
+			}
+			if sess.ExpiresAt.Before(cutoff) {
+				expired = append(expired, append([]byte(nil), k...))
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		for _, id := range expired {
+			if err := b.Delete(id); err != nil {
+				return err
+			}
+			deleted++
+		}
+		return nil
+	})
+	return deleted, err
+}
+
+// PruneJobChargeMarkers deletes aged idempotency markers: stamped ones past
+// cutoff, and legacy zero-time ones once the terminal callback confirms the
+// job finished (an unfinished job still needs its marker for replay safety).
+func (s *boltStore) PruneJobChargeMarkers(cutoff time.Time, terminal func(jobID string) bool) (int, error) {
+	deleted := 0
+	err := s.db.Update(func(tx *bolt.Tx) error {
+		b := tx.Bucket(boltBucketName(bucketSettings))
+		var stale [][]byte
+		if err := b.ForEach(func(k, v []byte) error {
+			if v == nil || !strings.HasPrefix(string(k), "job_charge_") {
+				return nil
+			}
+			var charge jobCharge
+			if err := json.Unmarshal(v, &charge); err != nil {
+				return nil
+			}
+			aged := !charge.CreatedAt.IsZero() && charge.CreatedAt.Before(cutoff)
+			legacyFinished := charge.CreatedAt.IsZero() && terminal != nil && terminal(charge.JobID)
+			if aged || legacyFinished {
+				stale = append(stale, append([]byte(nil), k...))
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		for _, key := range stale {
+			if err := b.Delete(key); err != nil {
 				return err
 			}
 			deleted++

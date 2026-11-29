@@ -43,17 +43,15 @@
     '#/jobs': { title: '批量任务', desc: '提交批次、查看进度与结果，并管理定时巡检计划。' },
     '#/playground': { title: '在线调试', desc: '在面板内发起一次真实收录查询,结果与 POST /v1/index/check 完全一致。' },
     '#/agents': { title: 'Agent 集成', desc: 'MCP 端点与 Claude / Dify / n8n / LangChain 的接入配置。' },
-    '#/docs': { title: 'API 文档', desc: '全部 REST 端点、MCP 工具与错误码的完整说明。' },
     '#/settings': { title: '系统设置', desc: '管理员密码修改与平台安全机制说明。' },
     '#/users': { title: '用户管理', desc: '管理员与运维账号的角色、启停、密码重置与删除。' },
     '#/logs': { title: '系统日志', desc: '服务与审计日志检索、日志配置查看及过期日志清理。' },
     '#/blacklist': { title: '黑名单', desc: '按 IP / CIDR 屏蔽来源,支持到期时间与命中统计。' }
   };
-  var ROUTE_RE = /^#\/(overview|engines|keys|usage|jobs|playground|agents|docs|settings|users|logs|blacklist)$/;
+  var ROUTE_RE = /^#\/(overview|engines|keys|usage|jobs|playground|agents|settings|users|logs|blacklist)$/;
 
   var ENGINE_LABEL = { baidu: '百度', sogou: '搜狗', so360: '360 搜索', bing: '必应' };
   var ENGINE_ORDER = ['baidu', 'sogou', 'so360', 'bing'];
-  var BREAKER_LABEL = { closed: '熔断正常', open: '熔断中', 'half-open': '恢复中', halfopen: '恢复中', half_open: '恢复中' };
 
   var ICONS = {
     plus: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>',
@@ -64,18 +62,37 @@
     toastOk: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>',
     toastErr: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>',
     toastInfo: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>',
-    statToday: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>',
-    statTotal: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>',
-    statKey: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"></path></svg>',
-    statRate: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg>',
+
+
+
+
     empty24: '<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>',
     alert24: '<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>',
-    cpu24: '<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"></rect><rect x="9" y="9" width="6" height="6" rx="1"></rect><line x1="9" y1="1" x2="9" y2="4"></line><line x1="15" y1="1" x2="15" y2="4"></line><line x1="9" y1="20" x2="9" y2="23"></line><line x1="15" y1="20" x2="15" y2="23"></line><line x1="20" y1="9" x2="23" y2="9"></line><line x1="20" y1="14" x2="23" y2="14"></line><line x1="1" y1="9" x2="4" y2="9"></line><line x1="1" y1="14" x2="4" y2="14"></line></svg>'
+
   };
 
+  /* 幂等键/客户端标识:crypto.randomUUID 仅在安全上下文(HTTPS/localhost)可用,
+     明文 http://<LAN-IP> 部署点击提交会抛 TypeError —— 退化实现用
+     crypto.getRandomValues(所有上下文可用,非 Math.random)。 */
+  function uuid4() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+      try { return window.crypto.randomUUID(); } catch (e) { /* fall through */ }
+    }
+    var buf = new Uint8Array(16);
+    if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+      window.crypto.getRandomValues(buf);
+    } else {
+      for (var i = 0; i < 16; i++) buf[i] = Math.floor(Math.random() * 256);
+    }
+    buf[6] = (buf[6] & 0x0f) | 0x40;
+    buf[8] = (buf[8] & 0x3f) | 0x80;
+    var hex = '';
+    for (var j = 0; j < 16; j++) hex += (buf[j] + 0x100).toString(16).slice(1);
+    return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20);
+  }
+
   var state = {
-    username: '',
-    /* 角色来自 /api/me;缺失或未知角色一律按 viewer 处理(最小权限) */
+    username: '',    /* 角色来自 /api/me;缺失或未知角色一律按 viewer 处理(最小权限) */
     role: 'viewer',
     userId: '',
     keysCache: [],
@@ -186,12 +203,13 @@
     return n.toLocaleString('en-US');
   }
 
-  /* 成功率:兼容 0..1 比例与 0..100 百分比两种口径 */
+  /* 成功率:后端固定 0..100 口径(platform/handlers_admin.go 四舍五入到两位小数)。
+     旧版在 n<=1 时乘 100,把真实的 1% 渲染成 100% —— 已移除双口径。 */
   function fmtPercent(v) {
     if (v === null || v === undefined || v === '') return '—';
     var n = Number(v);
     if (isNaN(n)) return String(v);
-    var pct = n <= 1 ? n * 100 : n;
+    var pct = n;
     if (pct < 0) pct = 0;
     if (pct > 100) pct = 100;
     return (Math.round(pct * 10) / 10) + '%';
@@ -978,7 +996,7 @@
     else if (hash === '#/playground') pagePlayground(root);
     else if (hash === '#/agents') pageAgents(root);
     else if (hash === '#/settings') pageSettings(root);
-    else pageDocs(root);
+    else { hash = '#/overview'; pageOverview(root, actions); }
     animatePage(root);
     window.scrollTo(0, 0); // P-06:切页滚动复位(移动端不再落在页底)
   }
@@ -1099,7 +1117,7 @@
       if (submitting || !keySelect.value || !v.urls.length || v.invalid.length || v.count > 5000) return;
       var payload = { key_id: keySelect.value, urls: v.urls, engines: v.engines };
       var signature = JSON.stringify(payload);
-      if (!pending || pending.signature !== signature) pending = { signature: signature, key: crypto.randomUUID() };
+      if (!pending || pending.signature !== signature) pending = { signature: signature, key: uuid4() };
       submitting = true;
       setBtnLoading(submit, true, '提交中…');
       api('POST', '/api/index/check/jobs', payload, { headers: { 'Idempotency-Key': pending.key } }).then(function (data) {
@@ -1293,7 +1311,7 @@
       var attempt = retryRequests.get(id);
       if (attempt && attempt.busy) return;
       if (!attempt) {
-        attempt = { key: crypto.randomUUID(), busy: false };
+        attempt = { key: uuid4(), busy: false };
         retryRequests.set(id, attempt);
       }
       attempt.busy = true;
@@ -1366,6 +1384,7 @@
     root.appendChild(recentCard);
 
     var firstStatsLoad = true;
+    var overviewStatsSeq = 0;
     function loadAll() {
       /* 首进骨架;此后旧内容原位降透明,避免「清空→骨架→重建」白浪 */
       if (firstStatsLoad) {
@@ -1375,11 +1394,13 @@
       } else {
         wrap.classList.add('is-busy');
       }
+      var statsSeq = ++overviewStatsSeq; // 防竞态:轮询/手动刷新/切页并发时旧响应不得覆盖新状态
       Promise.all([
         api('GET', '/api/stats/overview'),
         api('GET', '/api/stats/timeseries?days=14'),
         api('GET', '/api/engines')
       ]).then(function (res) {
+        if (statsSeq !== overviewStatsSeq) return;
         wrap.classList.remove('is-busy');
         wrap.innerHTML = '';
         var stats = (res[0] && typeof res[0] === 'object') ? res[0] : {};
@@ -1410,6 +1431,7 @@
     }
 
     var recentBody = null;
+    var recentSeq = 0;
     function loadRecent() {
       /* 卡头只建一次;重载时仅表体降透明 */
       recentBody = recentCard.querySelector('.card-body');
@@ -1426,7 +1448,9 @@
         recentBody.classList.add('is-busy');
       }
       var body = recentBody;
+      var seq = ++recentSeq; // 防竞态:与 loadAll 并发时旧响应不得覆盖新状态
       api('GET', '/api/usage?limit=5').then(function (data) {
+        if (seq !== recentSeq) return;
         data = data || {};
         var items = Array.isArray(data.items) ? data.items : [];
         body.classList.remove('is-busy');
@@ -1676,7 +1700,10 @@
         lastErrorAt: parseWhen(e.last_error_at),
         endpoint: e.endpoint ? String(e.endpoint) : '',
         calls: (typeof e.calls === 'number') ? e.calls : null,
-        ok: (typeof e.ok === 'number') ? e.ok : null
+        ok: (typeof e.ok === 'number') ? e.ok : null,
+        // 冷却档位(分钟):后端按 per-engine 配置下发;缺省回退全局 10/30/120。
+        tiers: (Array.isArray(e.tiers) && e.tiers.length && e.tiers.every(function (t) { return typeof t === 'number' && t > 0; }))
+          ? e.tiers : null
       });
     });
     out.sort(function (a, b) {
@@ -1739,20 +1766,23 @@
     return bar;
   }
 
-  /* 冷却档位与 core/engine_cooldown.go 一致:10/30/120 分钟;真值始终 until */
+  /* 冷却档位兜底:真实档位随 /api/engines 的 tiers 按引擎下发(per-engine
+   * 配置可为 baidu 2/10/30),仅在后端未提供时使用全局默认 10/30/120;
+   * 冷却真值始终是 until。 */
   var CD_TIERS = [10, 30, 120];
-  function estimateCdSpan(untilMs, now) {
+  function estimateCdSpan(untilMs, now, tiers) {
+    var ladder = (Array.isArray(tiers) && tiers.length) ? tiers : CD_TIERS;
     var left = untilMs - now;
     if (left <= 0) return 60000;
-    for (var i = 0; i < CD_TIERS.length; i++) {
-      var t = CD_TIERS[i] * 60000;
+    for (var i = 0; i < ladder.length; i++) {
+      var t = ladder[i] * 60000;
       if (left <= t) return t;
     }
     return left;
   }
 
   function cdBlockNode(eng, size) {
-    var untilMs = eng.until.getTime(), now = Date.now(), left = untilMs - now, total = estimateCdSpan(untilMs, now);
+    var untilMs = eng.until.getTime(), now = Date.now(), left = untilMs - now, total = estimateCdSpan(untilMs, now, eng.tiers);
     var block = el('div', { class: 'cd-block' + (size ? ' ' + size : ''), 'data-cd-until': String(untilMs), 'data-cd-total': String(total) });
     var pct = Math.max(0, Math.min(100, total > 0 ? (left / total) * 100 : 0));
     var bar = el('div', { class: 'cd-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(pct)), 'aria-label': '冷却剩余' },
@@ -2017,6 +2047,7 @@
       }
     }
 
+    var enginesSeq = 0;
     function load(silent) {
       if (!silent) {
         /* 首进骨架;此后旧内容原位降透明(renderGrid 返回后恢复) */
@@ -2027,11 +2058,14 @@
           wrap.classList.add('is-busy');
         }
       }
+      var seq = ++enginesSeq; // 防竞态:10s 轮询 + 手动刷新 + 冷却触发的静默刷新并发
       api('GET', '/api/engines').then(function (res) {
+        if (seq !== enginesSeq) return;
         lastList = normalizeEngines(res);
         renderGrid(lastList);
         tickCountdowns();
       }).catch(function (e) {
+        if (seq !== enginesSeq) return;
         cardRecs = {};
         wrap.classList.remove('is-busy');
         wrap.innerHTML = '';
@@ -2238,6 +2272,7 @@
 
     var keys = [];
     var firstKeysLoad = true;
+    var keysSeq = 0;
 
     function loadAll() {
       /* 首进骨架;此后旧内容原位降透明 */
@@ -2248,13 +2283,16 @@
       } else {
         card.classList.add('is-busy');
       }
+      var seq = ++keysSeq; // 防竞态:刷新/增删改并发时旧响应不得覆盖新状态
       api('GET', '/api/keys').then(function (data) {
+        if (seq !== keysSeq) return;
         keys = Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : []);
         state.keysCache = keys;
         card.classList.remove('is-busy');
         card.innerHTML = '';
         renderTable(true);
       }).catch(function (e) {
+        if (seq !== keysSeq) return;
         card.classList.remove('is-busy');
         card.innerHTML = '';
         card.appendChild(errorNode(e, loadAll));
@@ -2755,14 +2793,15 @@
       if (st.keyId !== '') q += '&key_id=' + encodeURIComponent(st.keyId);
       var range = localFilter.range;
       if (range === 'today') {
+        /* 提交本地零点的完整 ISO 时间(RFC3339):裸日期会被服务端按服务器时区
+           解释,跨时区部署时"今天"会偏移一天。 */
         var now = new Date();
-        var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
-        q += '&from=' + encodeURIComponent(now.getFullYear() + '-' + p2(now.getMonth() + 1) + '-' + p2(now.getDate()));
+        var midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        q += '&from=' + encodeURIComponent(midnight.toISOString());
       } else if (range === '7d' || range === '30d') {
         var days = range === '7d' ? 7 : 30;
         var from = new Date(Date.now() - days * 86400000);
-        var p2b = function (n) { return (n < 10 ? '0' : '') + n; };
-        q += '&from=' + encodeURIComponent(from.getFullYear() + '-' + p2b(from.getMonth() + 1) + '-' + p2b(from.getDate()));
+        q += '&from=' + encodeURIComponent(from.toISOString());
       }
       return '/api/usage' + q;
     }
@@ -3482,6 +3521,11 @@
   /* ================= 8b. 页面:Agent 集成 ================= */
 
   function pageOrigin() {
+    /* 同源优先:自托管部署复制的 curl/示例直接可用;占位符仅在同源缺失时兜底。
+       旧版硬编码生产域名,任何自托管部署复制出来都指向第三方站点。 */
+    if (window.location.origin && window.location.origin.indexOf('http') === 0) {
+      return window.location.origin;
+    }
     return 'https://radar.ydsdoa.cn';
   }
 
@@ -3746,452 +3790,6 @@ async def run():
       pre);
   }
 
-  function pageDocs(pageRoot) {
-    var ORIGIN = pageOrigin();
-    var BASE = ORIGIN + '/web-tool';
-    var DEMO_KEY = 'sk-w2a-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
-
-    /* 两栏:左目录(激活=--fg + --accent 底)+ 右 prose;目录锚点滚动 + scrollspy */
-    var NAVS = [
-      ['docs-overview', '第一次调用'],
-      ['docs-auth', '鉴权'],
-      ['docs-index-post', 'POST /v1/index/check'],
-      ['docs-index-get', 'GET /v1/index/check'],
-      ['docs-index-jobs', '异步任务与 CSV'],
-      ['docs-quota', 'GET /v1/quota'],
-      ['docs-engines', 'GET /v1/engines'],
-      ['docs-mcp', 'MCP /web-tool/mcp'],
-      ['docs-admin', '管理 API 与权限'],
-      ['docs-health', '健康与引擎状态'],
-      ['docs-ratelimit', '限流与冷却'],
-      ['docs-errors', '错误码'],
-      ['docs-assets', 'Agent 静态资源']
-    ];
-    var tocLinks = [];
-    var toc = el('nav', { class: 'docs-toc', 'aria-label': '文档目录' });
-    NAVS.forEach(function (n) {
-      var a = el('a', {
-        href: 'javascript:void(0)',
-        text: n[1],
-        onclick: function () {
-          setActiveToc(a);
-          var target = document.getElementById(n[0]);
-          // 瞬时定位:平滑滚动在部分环境/长文档下会被截断,锚点跳转取即时语义
-          if (target) target.scrollIntoView({ behavior: 'auto', block: 'start' });
-        }
-      });
-      tocLinks.push({ link: a, id: n[0] });
-      toc.appendChild(a);
-    });
-
-    function setActiveToc(active) {
-      tocLinks.forEach(function (t) { t.link.classList.toggle('on', t.link === active); });
-    }
-    function syncTocScroll() {
-      var best = null;
-      var bestTop = -Infinity;
-      tocLinks.forEach(function (t) {
-        var node = document.getElementById(t.id);
-        if (!node) return;
-        var top = node.getBoundingClientRect().top;
-        if (top <= 120 && top > bestTop) {
-          bestTop = top;
-          best = t;
-        }
-      });
-      if (best) best.link.classList.add('on');
-      tocLinks.forEach(function (t) {
-        if (t !== best) t.link.classList.remove('on');
-      });
-    }
-    setPageInterval(syncTocScroll, 400); // 轻量 scrollspy,离开页面时随 pageTimers 清理
-
-    var main = el('div', { class: 'docs-main' });
-    pageRoot.appendChild(el('div', { class: 'docs-layout' }, toc, main));
-    var root = main; // 章节统一注入右栏
-
-    /* ---- 第一次调用 ---- */
-    root.appendChild(docSection({
-      id: 'docs-overview',
-      title: '第一次调用',
-      children: [
-        p('服务地址为 <code>' + BASE + '</code>。从其他机器访问时，使用部署后的域名或 IP，并保留 <code>/web-tool</code> 前缀。'),
-        ulHtml([
-          '在「API 密钥」页创建并保存完整密钥。下方示例中的密钥需要替换。',
-          '调用 <code>GET /v1/quota</code> 验证密钥。这个请求不会访问搜索引擎。',
-          '用 <code>POST /v1/index/check</code> 提交 URL。只查百度时，传入 <code>"engines":["baidu"]</code>。'
-        ]),
-        p('1–20 条会在整批结束后返回 <code>200</code>。超过 20 条且任务队列开启时返回 <code>202</code>，可轮询任务并下载 CSV。')
-      ]
-    }));
-
-    /* ---- 鉴权 ---- */
-    root.appendChild(docSection({
-      id: 'docs-auth',
-      title: '鉴权(X-API-Key / JWT)',
-      children: [
-        p('公网 API(/v1/*)与 MCP 使用 API 密钥,在「API 密钥」页创建。管理 API(/api/*)使用管理员 JWT,由面板登录获得。'),
-        ulHtml([
-          '推荐请求头:<code>X-API-Key: sk-w2a-…</code>',
-          '兼容写法:<code>Authorization: Bearer sk-w2a-…</code>'
-        ]),
-        p('密钥无效或已禁用时,返回 <code>401 {"error":"unauthorized"}</code>。当日配额用尽时,返回 <code>429 {"error":"quota_exceeded"}</code>,响应携带 <code>Retry-After</code>,次日零点自动恢复。'),
-        codeBlock('cURL', 'curl "' + BASE + '/v1/quota" \\\n  -H "X-API-Key: ' + DEMO_KEY + '"')
-      ]
-    }));
-
-    /* ---- POST /v1/index/check ---- */
-    root.appendChild(docSection({
-      id: 'docs-index-post',
-      method: 'POST',
-      title: '/v1/index/check',
-      sub: '批量查询收录状态',
-      children: [
-        p('提交 ≤20 条 URL 时，同一引擎按顺序逐条查，不同引擎可以并行。接口等整批结束后一次性返回 JSON。百度默认每分钟放行 5 次、突发额度为 1，20 条约需 4 分钟。'),
-        p('超过 20 条且已开启任务队列时，返回 <code>202</code> 和任务 ID。同步按成功单元扣费，未命中也计费。异步按提交的 URL 条数 × 引擎数扣费，重复 URL 也计入。提交前可自行去重。'),
-        paramTable([
-          ['urls', 'array[string]', '是', '待查询 URL 列表,1..<code>index_jobs.max_urls</code>(默认 5000);&gt;20 条转异步任务'],
-          ['engines', 'array[string]', '否', '省略时使用全部可用引擎。只查百度填 <code>["baidu"]</code>。<code>"360"</code> 是 <code>"so360"</code> 的别名。']
-        ]),
-        codeBlock('cURL',
-          'curl -X POST "' + BASE + '/v1/index/check" \\\n' +
-          '  -H "X-API-Key: ' + DEMO_KEY + '" \\\n' +
-          '  -H "Content-Type: application/json" \\\n' +
-          "  -d '{\n" +
-          '    "urls": [\n' +
-          '      "https://www.onlinedown.net/article/10049071.htm"\n' +
-          '    ],\n' +
-          '    "engines": ["baidu"]\n' +
-          "  }'"),
-        codeBlock('JavaScript · fetch',
-          'const resp = await fetch("' + BASE + '/v1/index/check", {\n' +
-          '  method: "POST",\n' +
-          '  headers: {\n' +
-          '    "X-API-Key": "' + DEMO_KEY + '",\n' +
-          '    "Content-Type": "application/json"\n' +
-          '  },\n' +
-          '  body: JSON.stringify({\n' +
-          '    urls: ["https://www.onlinedown.net/article/10049071.htm"],\n' +
-          '    engines: ["baidu"]\n' +
-          '  })\n' +
-          '});\n' +
-          'const data = await resp.json();\n' +
-          'if (resp.status !== 200) throw new Error("HTTP " + resp.status + ": " + data.error);\n' +
-          'const baidu = data.results[0].engines.baidu;\n' +
-          'console.log(baidu.error ? baidu.error.code : baidu.indexed);'),
-        p('先判断 HTTP 状态。收到 <code>200</code> 后逐条查看对应引擎结果。含 <code>error</code> 表示查询失败，<code>indexed: false</code> 表示本次查询完成但未命中。'),
-        codeBlock('JSON · 200', '{\n' +
-          '  "id": "b7e2f9a0-3c4d-4e5f-8a1b-2c3d4e5f6a7b",\n' +
-          '  "created_at": "2026-11-25T07:05:39Z",\n' +
-          '  "results": [\n' +
-          '    {\n' +
-          '      "url": "https://www.onlinedown.net/article/10049071.htm",\n' +
-          '      "engines": {\n' +
-          '        "baidu": {\n' +
-          '          "indexed": true,\n' +
-          '          "match": "exact",\n' +
-          '          "matched_result_url": "http://www.onlinedown.net/article/10049071.htm",\n' +
-          '          "total_results": 8,\n' +
-          '          "took_ms": 1820\n' +
-          '        }\n' +
-          '      }\n' +
-          '    }\n' +
-          '  ],\n' +
-          '  "meta": {\n' +
-          '    "request_id": "b7e2f9a0-3c4d-4e5f-8a1b-2c3d4e5f6a7b",\n' +
-          '    "took_ms": 1830,\n' +
-          '    "units": 1\n' +
-          '  }\n' +
-          '}'),
-        fieldTable([
-          ['id', '本次查询 ID(UUID)'],
-          ['created_at', '查询创建时间'],
-          ['results[].url', '对应请求中的 URL'],
-          ['results[].engines.&lt;engine&gt;.indexed', '是否已收录(true / false)'],
-          ['results[].engines.&lt;engine&gt;.match', '<code>exact</code>(精确命中)或 <code>none</code>(未命中)'],
-          ['results[].engines.&lt;engine&gt;.matched_result_url', '命中的 SERP 结果地址(未命中为空)'],
-          ['results[].engines.&lt;engine&gt;.total_results', 'SERP 返回的结果总数'],
-          ['results[].engines.&lt;engine&gt;.took_ms', '该引擎耗时(毫秒)'],
-          ['results[].engines.&lt;engine&gt;.error', '引擎级失败信息,如 <code>{"code":"blocked","message":"…"}</code>;不影响整体,HTTP 仍为 200'],
-          ['meta.request_id / meta.took_ms / meta.units', '请求 ID / 总耗时（毫秒）/ 请求单元数（URL 数 × 引擎数）'],
-          ['meta.engines_cooldown', '处于冷却期的引擎列表:<code>engine / until(恢复时间)/ reason</code>;冷却引擎的单元快速失败并返回 <code>engine_cooldown</code>']
-        ])
-      ]
-    }));
-
-    /* ---- GET /v1/index/check ---- */
-    root.appendChild(docSection({
-      id: 'docs-index-get',
-      method: 'GET',
-      title: '/v1/index/check',
-      sub: '单 URL 便捷版',
-      children: [
-        p('单 URL 便捷查询,响应结构与 POST 版完全一致。'),
-        paramTable([
-          ['url', 'string', '是', '目标 URL(URL 编码由 HTTP 客户端处理)'],
-          ['engines', 'string', '否', '逗号分隔,如 <code>baidu,bing</code>;缺省为四引擎']
-        ]),
-        codeBlock('cURL',
-          'curl -G "' + BASE + '/v1/index/check" \\\n' +
-          '  -H "X-API-Key: ' + DEMO_KEY + '" \\\n' +
-          '  --data-urlencode "url=https://example.com/blog/post-1" \\\n' +
-          '  --data-urlencode "engines=baidu,bing"'),
-        codeBlock('JavaScript · fetch',
-          'const qs = new URLSearchParams({\n' +
-          '  url: "https://example.com/blog/post-1",\n' +
-          '  engines: "baidu,bing"\n' +
-          '});\n' +
-          'const resp = await fetch("' + BASE + '/v1/index/check?" + qs.toString(), {\n' +
-          '  headers: { "X-API-Key": "' + DEMO_KEY + '" }\n' +
-          '});\n' +
-          'const data = await resp.json();')
-      ]
-    }));
-
-    /* ---- 异步批量任务 ---- */
-    root.appendChild(docSection({
-      id: 'docs-index-jobs',
-      method: 'GET',
-      title: '/v1/index/check/jobs/{id}',
-      sub: '批量任务进度 / 结果 / 取消(不计费)',
-      children: [
-        p('收到 <code>202</code> 后保存 <code>job_id</code>。使用提交时的密钥请求 <code>poll_url</code>，任务进入 <code>done</code> 后用 <code>results_url</code> 获取 JSON，或用 <code>csv_url</code> 下载 CSV。链接已含 <code>/web-tool</code>。'),
-        p('所选引擎全部冷却时，任务进入 <code>waiting</code>，可按 <code>wait_seconds</code> 延长轮询间隔。<code>cancelled</code> 和 <code>failed</code> 也是终态，可读取已完成的结果。若提交时连接中断，先查最近任务，重复提交可能再次扣费。'),
-        paramTable([
-          ['GET …/jobs', '—', '否', '最近任务列表,<code>?limit=</code>(默认 50,最大 500)'],
-          ['GET …/jobs/{id}', '—', '—', '进度:<code>status</code>、<code>progress</code>、<code>indexed/not_indexed/failed/retrying</code>、<code>eta_seconds</code>、<code>interval_ms</code>'],
-          ['GET …/jobs/{id}/results', '—', '否', '结果行:<code>?offset=&amp;limit=</code> 分页,<code>?format=csv</code> 直接下载表格(UTF-8 BOM)'],
-          ['DELETE …/jobs/{id}', '—', '—', '取消排队中/运行中的任务;已结束返回 <code>409 conflict</code>']
-        ]),
-        codeBlock('cURL',
-          'curl "' + BASE + '/v1/index/check/jobs/job_20261124T054613_379221272c" \\\n' +
-          '  -H "X-API-Key: ' + DEMO_KEY + '"\n\n' +
-          '# 结果下载(CSV,Excel 可直接打开)\n' +
-          'curl -OJ "' + BASE + '/v1/index/check/jobs/job_20261124T054613_379221272c/results?format=csv" \\\n' +
-          '  -H "X-API-Key: ' + DEMO_KEY + '"'),
-        codeBlock('JSON · 200(进度)',
-          '{\n' +
-          '  "job_id": "job_20261124T054613_379221272c",\n' +
-          '  "status": "running",\n' +
-          '  "progress": 0.66,\n' +
-          '  "total": 800,\n' +
-          '  "completed": 530,\n' +
-          '  "indexed": 210,\n' +
-          '  "not_indexed": 320,\n' +
-          '  "failed": 0,\n' +
-          '  "retrying": 0,\n' +
-          '  "eta_seconds": 3240,\n' +
-          '  "interval_ms": 12000,\n' +
-          '  "engines": ["baidu"]\n' +
-          '}')
-      ]
-    }));
-
-    /* ---- GET /v1/quota ---- */
-    root.appendChild(docSection({
-      id: 'docs-quota',
-      method: 'GET',
-      title: '/v1/quota',
-      sub: '查询当前密钥配额与用量',
-      children: [
-        p('返回调用方密钥的配额与用量,<code>daily_quota = 0</code> 表示不限量。'),
-        codeBlock('cURL', 'curl "' + BASE + '/v1/quota" \\\n  -H "X-API-Key: ' + DEMO_KEY + '"'),
-        codeBlock('JavaScript · fetch',
-          'const resp = await fetch("' + BASE + '/v1/quota", {\n' +
-          '  headers: { "X-API-Key": "' + DEMO_KEY + '" }\n' +
-          '});\n' +
-          'const quota = await resp.json();\n' +
-          'console.log(quota.used_today, quota.daily_quota);'),
-        codeBlock('JSON · 200', '{\n' +
-          '  "key_id": "3f9c2a1b8d4e5f60",\n' +
-          '  "name": "生产服务",\n' +
-          '  "daily_quota": 0,\n' +
-          '  "used_today": 128,\n' +
-          '  "unlimited": true,\n' +
-          '  "used_total": 2041\n' +
-          '}')
-      ]
-    }));
-
-    /* ---- GET /v1/engines ---- */
-    root.appendChild(docSection({
-      id: 'docs-engines',
-      method: 'GET',
-      title: '/v1/engines',
-      sub: '引擎清单与熔断状态',
-      children: [
-        p('返回当前可用的引擎清单与各引擎熔断 / 冷却状态,便于在调用前判断引擎可用性。'),
-        codeBlock('cURL', 'curl "' + BASE + '/v1/engines" \\\n  -H "X-API-Key: ' + DEMO_KEY + '"')
-      ]
-    }));
-
-    /* ---- MCP ---- */
-    root.appendChild(docSection({
-      id: 'docs-mcp',
-      method: 'POST',
-      title: '/web-tool/mcp',
-      sub: 'MCP Streamable HTTP(JSON-RPC 2.0)',
-      children: [
-        p('MCP 端点供 AI Agent 直接调用平台能力。鉴权与计费规则与公网 API 相同(见「鉴权」)。'),
-        ulHtml([
-          '<code>initialize</code> — 握手,返回协议版本 <code>2025-06-18</code> 与 serverInfo(name 为 <code>web2api</code>)。',
-          '<code>notifications/initialized</code> — 握手确认,服务端返回 204。',
-          '<code>tools/list</code> — 列出可用工具。',
-          '<code>tools/call</code> — 调用工具。',
-          '<code>ping</code> — 连通性探测。'
-        ]),
-        p('服务端通过 <code>Mcp-Session-Id</code> 响应头下发会话 ID,后续请求需原样带回。'),
-        paramTable([
-          ['web_search', 'object', 'query 必填', '按关键词搜索,返回 rank、title、url、snippet。engine 可选 baidu|sogou|so360|bing,默认 baidu;limit 默认 10'],
-          ['check_indexed', 'object', 'urls 必填', '批量查询收录状态。≤20 条同步返回，>20 条转异步任务并返回 job_id。同步按成功单元计费，异步按提交单元计费。'],
-['get_index_job', 'object', 'job_id 必填', '查询异步收录任务进度(status/progress/eta_seconds);include_results=true 时附带结果行,不计费'],
-['cancel_index_job', 'object', 'job_id 必填', '取消排队中/运行中的收录任务,不计费'],
-          ['get_quota', 'object', '—', '返回当前密钥的配额与用量'],
-          ['list_engines', 'object', '—', '返回引擎清单与冷却、熔断状态']
-        ]),
-        codeBlock('cURL · tools/call',
-          'curl -X POST "' + BASE + '/mcp" \\\n' +
-          '  -H "X-API-Key: ' + DEMO_KEY + '" \\\n' +
-          '  -H "Content-Type: application/json" \\\n' +
-          '  -d \'{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"check_indexed","arguments":{"urls":["https://example.com/blog/post-1"],"engines":["baidu","bing"]}}}\'')
-      ]
-    }));
-
-    /* ---- 管理 API 一览 ---- */
-    root.appendChild(docSection({
-      id: 'docs-admin',
-      title: '管理 API 与权限',
-      children: [
-        p('登录后，程序可使用 <code>Authorization: Bearer &lt;JWT&gt;</code>，浏览器控制台使用会话 Cookie。角色权限依次为 viewer、operator、admin。角色不足返回 <code>403 insufficient_role</code>。'),
-        p('读取状态、统计、审计、用量及在线调试需要 viewer。密钥写操作、引擎冷却操作和黑名单管理需要 operator。用户管理、撤销指定会话、下载备份和日志清理需要 admin。'),
-        paramTable([
-          ['POST /api/auth/login', '—', '—', '管理员登录,返回 token、expires_in 与 user。同一用户名连续 5 次失败将锁定 15 分钟(换 IP 不重置),期间返回 429 too_many_attempts'],
-          ['POST /api/auth/password', 'JSON', '—', '用 old_password 与 new_password 修改当前账号密码。新密码按服务配置校验。配置中的初始管理员改密会使全局旧 JWT 失效，其他账号改密撤销本人会话。'],
-          ['GET /api/me', '—', '—', '当前管理员与调用概况'],
-          ['POST /api/keys', 'JSON', '—', '创建密钥。name 必填，可传 daily_quota、expires_at 和 allowed_ips。完整密钥仅在创建或轮换时返回。'],
-          ['GET /api/keys', '—', '—', '密钥列表(新→旧)'],
-          ['PATCH /api/keys/{id}', 'JSON', '—', '更新名称、状态、日配额、过期时间或允许访问的 IP / CIDR。'],
-          ['DELETE /api/keys/{id}', '—', '—', '删除密钥'],
-          ['GET /api/stats/overview', '—', '—', '总览统计(今日 / 累计 / 24h 成功率)'],
-          ['GET /api/stats/timeseries', 'Query', '—', '按日时间序列 ?days=1..90,默认 14'],
-          ['GET /api/usage', 'Query', '—', '使用日志 ?limit(≤200)&offset&key_id,分页返回总条数与 items 数组'],
-          ['GET /api/engines', '—', '—', '每引擎状态:{ state: ok|cooldown|circuit_open, until, reason, consecutive_blocks, last_error_at }'],
-          ['POST /api/playground/check', 'JSON', '—', '面板在线调试。请求体为 urls(1–20 条)与可选 engines;响应结构与 /v1/index/check 完全一致;JWT 鉴权,不计费'],
-          ['POST /api/engines/{name}/cooldown/reset', '—', '—', '强制恢复引擎:清除冷却与连续拦截计数'],
-          ['POST /api/engines/{name}/cooldown/force', 'JSON', '—', '强制冷却引擎。请求体为 minutes(1–720),供维护窗口使用'],
-          ['POST /api/keys/{id}/rotate', '—', '—', '轮换密钥:保留名称 / 配额 / 计数,一次性返回新密钥;旧密钥即时失效'],
-          ['GET /api/sessions', '—', '—', '管理员会话列表(IP / 最后活跃 / 当前会话标记)'],
-          ['DELETE /api/sessions/{id}', '—', '—', '撤销指定会话;撤销当前会话等同退出登录'],
-          ['POST /api/auth/refresh', '—', '—', '滑动续期当前会话'],
-          ['POST /api/auth/logout', '—', '—', '退出登录:清除会话凭证'],
-          ['GET /api/audit', 'Query', '—', '安全审计轨迹 ?limit&offset,分页返回总条数与 items 数组(动作 / 对象 / 时间 / IP)'],
-          ['GET /api/usage/export', 'Query', '—', '用量导出 ?format=csv|json&key_id&from&to'],
-          ['GET /api/reconcile', 'Query', '—', '记账对账 ?date=YYYY-MM-DD,返回扣费与流水差异数'],
-          ['GET /api/admin/backup', '—', '—', '下载当前存储的 .db 或 .json 快照。'],
-          ['GET /api/runtime', '—', '—', '查看内存、goroutine 数量、Go 版本及运行时长。'],
-          ['GET /api/users', '—', '—', '查看用户、角色和状态。'],
-          ['POST /api/users', 'JSON', '—', '提交 username、password 和 role 创建用户。'],
-          ['PATCH /api/users/{id}', 'JSON', '—', '更新角色或状态。'],
-          ['DELETE /api/users/{id}', '—', '—', '删除用户。'],
-          ['POST /api/users/{id}/password', 'JSON', '—', '提交 new_password 重置用户密码。'],
-          ['GET /api/blacklist', '—', '—', '查看 IP 和 CIDR 规则。'],
-          ['POST /api/blacklist', 'JSON', '—', '提交 value 创建规则，可设置备注和过期时间。'],
-          ['PATCH /api/blacklist/{id}', 'JSON', '—', '修改备注或过期时间。'],
-          ['DELETE /api/blacklist/{id}', '—', '—', '删除规则。'],
-          ['GET /api/logs', 'Query', '—', '使用 level、q、since、limit 和 offset 查询服务日志。'],
-          ['GET /api/logs/config', '—', '—', '查看日志轮转和保留设置。'],
-          ['POST /api/logs/cleanup', '—', '—', '按当前保留策略清理过期归档日志。']
-        ])
-      ]
-    }));
-
-    root.appendChild(docSection({
-      id: 'docs-health',
-      title: '健康与引擎状态',
-      children: [
-        fieldTable([
-          ['GET /health', '公开。整体健康或部分引擎可用时返回 200，全部不可用时返回 503。'],
-          ['GET /ready', '公开。返回 ready，服务停机排水时返回 503 和 draining。'],
-          ['GET /engines/status', '公开。返回冷却与熔断状态，冷却时可读取 <code>until</code>。该请求不会访问搜索引擎。'],
-          ['GET /stats、/stats/cache、/stats/proxy、/stats/cb', '配置模板默认需要 API Key，由 <code>security.data_plane_auth</code> 控制。'],
-          ['GET /metrics', '配置了指标专用 token 时使用 Bearer 鉴权，否则只允许回环来源。']
-        ])
-      ]
-    }));
-
-    /* ---- 限流与冷却 ---- */
-    root.appendChild(docSection({
-      id: 'docs-ratelimit',
-      title: '限流与引擎冷却',
-      children: [
-        ulHtml([
-          '<strong>管理 API 限速</strong>:默认 60 次/分钟。超限返回 429,响应携带 <code>Retry-After</code>。',
-          '<strong>登录防爆破</strong>:登录失败按用户名在不同来源间累计。达到实例配置的阈值后，登录返回 <code>429 {"error":"too_many_attempts"}</code> 与 <code>Retry-After</code>。',
-          '<strong>引擎冷却</strong>由拦截（403）、429 或验证码触发。默认三档为 10、30、120 分钟，随仓库提供的配置将百度覆盖为 2、10、30 分钟。正常查完一批没有额外冷却，仍按引擎限流。',
-          '同步收录请求开始时，若所选引擎全部已冷却，返回 <code>503 engine_cooldown</code> 和 <code>Retry-After</code>。若部分已冷却或批内触发冷却，被跳过的单元在 200 响应内给出 <code>engine_cooldown</code> 和剩余秒数。异步任务可以等待冷却结束。',
-          '<strong>到期恢复</strong>:冷却到期后放行一个探测请求,成功即恢复,再次被拦截进下一档,其他失败(如超时)按当前档顺延重试。管理员可在「引擎状态」页强制恢复或强制冷却。'
-        ])
-      ]
-    }));
-
-    /* ---- 错误码 ---- */
-    root.appendChild(docSection({
-      id: 'docs-errors',
-      title: '错误码',
-      children: [
-        p('<strong>HTTP 级错误(整请求失败)</strong>'),
-        errTable([
-          ['400', 'bad_request', '参数错误。reason:EMPTY_QUERY(URL 列表为空)、TOO_MANY_URLS(未开启 index_jobs 时 >20 条,或超过 index_jobs.max_urls)、INVALID_PARAM(参数非法)'],
-          ['401', 'unauthorized', '密钥无效 / 已禁用,或管理员 JWT 缺失、过期'],
-          ['403', 'blocked', '搜索引擎反爬拦截了请求(引擎级错误同样会以 code=blocked 出现在单元结果中)'],
-          ['403', 'forbidden', '该请求被拒绝访问(如来源不在允许范围内)'],
-          ['404', 'not_found', '接口或资源不存在(公网 API 挂在 /web-tool 前缀下,根路径 404)'],
-          ['405', 'method_not_allowed', '该接口不支持此 HTTP 方法(如对 /v1/engines 使用 POST)'],
-          ['429', 'quota_exceeded', '当日配额已用尽;带 <code>Retry-After</code>'],
-          ['429', 'rate_limited', '请求过于频繁(公网或管理面限速);带 <code>Retry-After</code>'],
-          ['429', 'too_many_attempts', '登录失败次数过多,已锁定;带 <code>Retry-After</code>'],
-          ['429', 'captcha_detected', '引擎返回验证码(引擎级 429 不影响批量其它引擎)'],
-          ['503', 'engine_cooldown', '同步查询开始时所选引擎全部冷却。按 <code>Retry-After</code> 或 <code>retry_after_seconds</code> 等待。'],
-          ['503', 'job_queue_full / server_draining', '异步提交未入队也未扣费。按 <code>Retry-After</code> 等待后再提交。'],
-          ['503', 'circuit_open / proxy_*', '熔断开启或代理类失败(auth / connect / timeout / unavailable)'],
-          ['504', 'search_timeout / request_timeout / engine_queue_exceeded', '引擎搜索超时 / 整体请求超时 / 批量限流排队超出请求预算'],
-          ['501', 'not_implemented', '该引擎未实现所请求的能力'],
-          ['502', 'parser_failure / engine_internal / all_engines_failed', '解析失败 / 引擎内部错误 / 全部引擎失败'],
-          ['500', 'server_error', '服务端内部错误']
-        ]),
-        p('注:429 / 503 响应均携带 <code>Retry-After</code>(秒)。'),
-        p('<strong>引擎级错误(单元失败,HTTP 仍为 200)</strong> —— 出现在 <code>results[].engines.&lt;engine&gt;.error.code</code>:'),
-        errTable([
-          ['200', 'blocked', '搜索引擎反爬拦截(403 / 429)'],
-          ['200', 'captcha_detected', '引擎返回验证码'],
-          ['200', 'engine_cooldown', '该引擎处于冷却窗口,快速失败'],
-          ['200', 'circuit_open', '熔断器开启,未发起真实请求'],
-          ['200', 'search_timeout', '引擎搜索超时'],
-          ['200', 'engine_queue_exceeded', '该单元在引擎限流队列中等待超预算,未发起真实查询'],
-          ['200', 'not_implemented', '引擎未实现该能力'],
-          ['200', 'proxy_auth / proxy_connect / proxy_timeout / proxy_unavailable', '代理链路失败'],
-          ['200', 'parser_failure', 'SERP 解析失败'],
-          ['200', 'engine_internal', '引擎内部错误']
-        ]),
-        p('引擎级失败不改变整体响应:HTTP 仍为 200,其余引擎结果正常返回。')
-      ]
-    }));
-
-    /* ---- Agent 静态资源 ---- */
-    root.appendChild(docSection({
-      id: 'docs-assets',
-      title: 'Agent 静态资源',
-      children: [
-        p('面向 Agent / 客户端的全量机器可读描述,随服务自动提供:'),
-        ulHtml([
-          '<a href="' + BASE + '/openapi.yaml" target="_blank" rel="noopener noreferrer">openapi.yaml</a> — 公开 API 的 OpenAPI 3.1 规范，导入工具时可加 <code>?raw=1</code> 获取 YAML',
-          '<a href="' + BASE + '/llms.txt" target="_blank" rel="noopener noreferrer">llms.txt</a> — 平台简介 + 端点清单(Agent 友好格式)',
-          'MCP 接入配置示例见「<a href="#/agents">Agent 集成</a>」页(Claude / Dify / n8n / LangChain)。'
-        ])
-      ]
-    }));
-  }
-
   /* ================= 8d. 页面:系统设置(V4 §10.6:左锚点 + 右表单卡) ================= */
 
   function pageSettings(root) {
@@ -4212,9 +3810,12 @@ async def run():
         lastGroup = n[2];
       }
       var a = el('a', {
-        href: 'javascript:void(0)',
+        href: '#' + n[0],
         text: n[1],
-        onclick: function () {
+        onclick: function (ev) {
+          // 真实锚点满足无 JS 语义与 CSP(javascript: URI 属内联脚本,会被拦截);
+          // preventDefault 阻止 hash 变化触发 SPA 路由重渲染。
+          ev.preventDefault();
           setActiveToc(a);
           var target = document.getElementById(n[0]);
           if (target) target.scrollIntoView({ behavior: 'auto', block: 'start' });

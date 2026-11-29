@@ -4,7 +4,7 @@ from web2api import Web2API
 
 target_domain = "go.dev"
 keywords = ["golang tutorial", "go programming language", "golang documentation"]
-output_file = "rankings.csv"
+output_file = "rank_tracking_output.csv"
 
 
 def matches(domain: str | None, target: str) -> bool:

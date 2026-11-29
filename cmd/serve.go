@@ -109,11 +109,6 @@ func serve(cmd *cobra.Command, args []string) error {
 
 	logSecurityPosture(corsCfg.AllowOrigins)
 
-	captchaSolverEnabled, captchaSolverAPIKey, err := resolveCaptchaSolverConfig()
-	if err != nil {
-		return err
-	}
-
 	proxyRuntime := core.ProxyRuntimeBrowser
 	if config.Server.IsRawRequests {
 		proxyRuntime = core.ProxyRuntimeRaw
@@ -149,8 +144,6 @@ func serve(cmd *cobra.Command, args []string) error {
 
 	baseOpts := browserOpts
 	baseOpts.LeavePageOpen = config.App.IsLeaveHead
-	baseOpts.CaptchaSolverEnabled = captchaSolverEnabled
-	baseOpts.CaptchaSolverApiKey = captchaSolverAPIKey
 
 	engines, closeBrowsers, err := buildBrowserEngines(baseOpts, proxyCfg)
 	if err != nil {
@@ -223,6 +216,7 @@ func mountPlatformAndPanel(serv *core.Server) (func() error, error) {
 	app := serv.FiberApp()
 
 	var plat *platform.Platform
+	var stopScheduleRunner context.CancelFunc
 	if config.Platform.Enabled {
 		var err error
 		plat, err = platform.New(config.Platform, serv.EngineStatusSnapshot)
@@ -251,6 +245,14 @@ func mountPlatformAndPanel(serv *core.Server) (func() error, error) {
 			return nil, fmt.Errorf("platform: reconcile billed jobs: %w", err)
 		}
 		dataPlaneAuth.Store(plat)
+		// Metered search: the dedicated /{engine}/search routes get the
+		// platform guard that rate-limits per key, reserves 1 unit of the
+		// daily quota, and writes the usage row after the handler (与 MCP
+		// web_search 同价). /stats/* keeps the plain validator.
+		searchGuard := plat.DataPlaneSearchAuth()
+		dataPlaneSearchAuth.Store(&searchGuard)
+		meter := dataPlaneMeterFunc(plat.FinishDataPlaneSearch())
+		dataPlaneMeter.Store(&meter)
 		// RegisterAdmin/RegisterPublic mount literal /api/* and /v1/* paths on
 		// the given router, so the router must be rooted at BasePath (passing
 		// a Group(BasePath+"/api") would double the /api segment).
@@ -276,7 +278,12 @@ func mountPlatformAndPanel(serv *core.Server) (func() error, error) {
 		}
 		plat.RecoverScheduledNotices(serv)
 		if config.IndexJobs.ScheduleEnabled {
-			plat.StartScheduleRunner(context.Background(), config.IndexJobs.ScheduleInterval)
+			// Cancellable context so graceful shutdown stops the runner BEFORE
+			// the store closes — previously it ran on context.Background() and
+			// kept ticking (silently erroring) against a closed bbolt.
+			schedCtx, schedCancel := context.WithCancel(context.Background())
+			stopScheduleRunner = schedCancel
+			plat.StartScheduleRunner(schedCtx, config.IndexJobs.ScheduleInterval)
 		}
 		// Agent 平面(契约 C):POST /mcp + openapi.yaml + llms.txt,同样
 		// 根植于 BasePath。必须在 mountStaticPanels 之前注册,静态通配不覆盖这些路由。
@@ -311,7 +318,12 @@ func mountPlatformAndPanel(serv *core.Server) (func() error, error) {
 	if plat == nil {
 		return nil, nil
 	}
-	return plat.Close, nil
+	return func() error {
+		if stopScheduleRunner != nil {
+			stopScheduleRunner()
+		}
+		return plat.Close()
+	}, nil
 }
 
 // dataPlaneAuth holds the platform for the optional data-plane auth switch
@@ -319,6 +331,35 @@ func mountPlatformAndPanel(serv *core.Server) (func() error, error) {
 // the platform is up; requests arriving before that (or with the platform
 // disabled) answer 503 auth_unavailable.
 var dataPlaneAuth atomic.Pointer[platform.Platform]
+
+// dataPlaneMeterFunc adapts the platform's post-handler usage writer for the
+// atomic pointer (atomic.Pointer needs a named function type).
+type dataPlaneMeterFunc func(c *fiber.Ctx, handlerErr error) error
+
+// dataPlaneSearchAuth holds the platform's metered search guard once mounted;
+// nil = fall back to the plain validator (e.g. before the platform is up).
+var dataPlaneSearchAuth atomic.Pointer[fiber.Handler]
+
+// dataPlaneMeter holds the platform's post-handler usage writer.
+var dataPlaneMeter atomic.Pointer[dataPlaneMeterFunc]
+
+func dataPlaneSearchAuthGuard() fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		if h := dataPlaneSearchAuth.Load(); h != nil {
+			return (*h)(c)
+		}
+		return dataPlaneAuthGuard()(c)
+	}
+}
+
+func dataPlaneSearchMeter() func(c *fiber.Ctx, handlerErr error) error {
+	return func(c *fiber.Ctx, handlerErr error) error {
+		if m := dataPlaneMeter.Load(); m != nil {
+			return (*m)(c, handlerErr)
+		}
+		return nil
+	}
+}
 
 // dataPlaneAuthGuard is the RequestAuth validator core applies to the
 // dedicated /{engine}/search and /stats/* routes when the switch is on.
@@ -633,9 +674,13 @@ func buildServerOptions(corsCfg core.CORSConfig, proxyCfg core.ProxyConfig) core
 	}
 	// 数据面可选鉴权(契约): security.data_plane_auth=true 时 dedicated
 	// /{engine}/search 与 /stats/* 需要 X-API-Key。serve 的默认配置开启；
-	// 依赖旧匿名行为的部署必须显式设置 false。
+	// 依赖旧匿名行为的部署必须显式设置 false。搜索路由走计量守卫（限速 +
+	// 1 单元配额预留 + 事后记账），与 MCP web_search 同价；/stats/* 保持
+	// 纯鉴权。原子指针在平台装配后填充，平台未就绪时回退纯鉴权守卫。
 	if config.Security.DataPlaneAuth {
 		opts.RequestAuth = dataPlaneAuthGuard()
+		opts.DataPlaneSearchAuth = dataPlaneSearchAuthGuard()
+		opts.DataPlaneMeter = dataPlaneSearchMeter()
 	}
 	// 批量收录任务队列: 一次提交整张表(上千条),服务端按引擎节奏排队跑完。
 	if config.IndexJobs.Enabled {

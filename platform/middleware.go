@@ -495,3 +495,138 @@ func (p *Platform) ValidateDataPlaneKey(c *fiber.Ctx) bool {
 	}
 	return ok
 }
+
+// Data-plane metering locals (dedicated /{engine}/search only).
+const (
+	localDataPlaneStart   = "platform_dp_start"   // time.Time the request entered the guard
+	localDataPlaneRelease = "platform_dp_release" // func() releasing the 1-unit reservation
+)
+
+// DataPlaneSearchAuth authenticates a dedicated-search request and adds what
+// the MCP web_search tool already applies: per-key rate limiting and a 1-unit
+// daily-quota reservation. Before this existed, one key could search
+// unlimitedly over REST while the identical capability billed 1 unit per call
+// over MCP — a quota bypass and a document/behavior contradiction.
+//
+// CONTRACT: this is a core validator (registerDataPlaneRoute calls the route
+// handler itself when we return nil), so rejections must return error VALUES
+// — the write-response-and-return-nil helpers used by middleware guards would
+// let the handler run under the rejection status.
+func (p *Platform) DataPlaneSearchAuth() fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		key, denyStatus, ok := p.authenticateAPIKey(c)
+		if !ok {
+			if denyStatus == fiber.StatusForbidden {
+				return &core.APIError{
+					HTTPStatus: fiber.StatusForbidden,
+					ErrorCode:  "forbidden",
+					Message:    "this API key does not allow the requesting IP (allowed_ips)",
+				}
+			}
+			if !p.allowUnauthRate(c.IP()) {
+				core.Metrics().IncRateLimited()
+				return &core.APIError{
+					HTTPStatus:        fiber.StatusTooManyRequests,
+					ErrorCode:         "rate_limited",
+					Reason:            "RATE_LIMITED",
+					RetryAfterSeconds: retryAfterSecondsForRate(p.securityValue().UnauthRatePerMinute),
+				}
+			}
+			return &core.APIError{
+				HTTPStatus: fiber.StatusUnauthorized,
+				ErrorCode:  "unauthorized",
+				Message:    "a valid X-API-Key is required (security.data_plane_auth is enabled)",
+			}
+		}
+		if !p.allowKeyRate(key.ID) {
+			core.Metrics().IncRateLimited()
+			return &core.APIError{
+				HTTPStatus:        fiber.StatusTooManyRequests,
+				ErrorCode:         "rate_limited",
+				Reason:            "RATE_LIMITED",
+				RetryAfterSeconds: retryAfterSecondsForRate(p.securityValue().APIRatePerMinute),
+			}
+		}
+		release, apiErr := p.tryReserveQuota(key.ID, 1, time.Now())
+		if apiErr != nil {
+			return apiErr
+		}
+		c.Locals(localKeyName, *key)
+		c.Locals(localDataPlaneStart, time.Now())
+		c.Locals(localDataPlaneRelease, release)
+		// Validator contract: returning nil lets registerDataPlaneRoute invoke
+		// the route handler. Calling c.Next() here would resume the ROUTE
+		// STACK scan instead (no further handler inside this route), landing
+		// the request in the 404 fallback.
+		return nil
+	}
+}
+
+// tryReserveQuota is the value-returning core of reserveQuota: it never
+// writes the response, so validator-style callers can reject by returning the
+// *core.APIError. Callers that need the legacy write-and-stop semantics use
+// reserveQuota instead.
+func (p *Platform) tryReserveQuota(keyID string, units int64, now time.Time) (func(), *core.APIError) {
+	p.quotaMu.Lock()
+	defer p.quotaMu.Unlock()
+	key, err := p.store.GetKeyByID(keyID)
+	if err != nil {
+		return nil, &core.APIError{HTTPStatus: fiber.StatusInternalServerError, ErrorCode: "server_error"}
+	}
+	if key == nil || key.Status != KeyStatusActive {
+		return nil, &core.APIError{HTTPStatus: fiber.StatusUnauthorized, ErrorCode: "unauthorized"}
+	}
+	pending := p.pendingQuota[keyID]
+	if key.DailyQuota > 0 && units > key.DailyQuota-usedTodayUnits(key, now)-pending {
+		core.Metrics().IncQuotaBlocked()
+		return nil, &core.APIError{
+			HTTPStatus:        fiber.StatusTooManyRequests,
+			ErrorCode:         "quota_exceeded",
+			Reason:            "QUOTA_EXCEEDED",
+			RetryAfterSeconds: secondsUntilLocalMidnight(now),
+		}
+	}
+	p.pendingQuota[keyID] = pending + units
+	release := func() {
+		p.quotaMu.Lock()
+		defer p.quotaMu.Unlock()
+		p.pendingQuota[keyID] -= units
+		if p.pendingQuota[keyID] == 0 {
+			delete(p.pendingQuota, keyID)
+		}
+	}
+	return release, nil
+}
+
+// FinishDataPlaneSearch records the usage row for one dedicated-search call
+// and releases the quota reservation either way. Metering mirrors the MCP
+// web_search contract: 1 unit charged for a completed HTTP 200, zero units
+// for any 4xx/5xx (a cooldown/captcha answer is an error status, not 200).
+func (p *Platform) FinishDataPlaneSearch() func(c *fiber.Ctx, handlerErr error) error {
+	return func(c *fiber.Ctx, handlerErr error) error {
+		if release, ok := c.Locals(localDataPlaneRelease).(func()); ok && release != nil {
+			release()
+		}
+		keyValue, _ := c.Locals(localKeyName).(APIKey)
+		key := &keyValue
+		if key.ID == "" {
+			return nil
+		}
+		start, _ := c.Locals(localDataPlaneStart).(time.Time)
+		if start.IsZero() {
+			start = time.Now()
+		}
+		p.writeUsage(c, key, c.Route().Path, nil, []string{dataPlaneEngine(c.Route().Path)}, 1, start, handlerErr)
+		return nil
+	}
+}
+
+// dataPlaneEngine derives the engine slug from a data-plane route pattern
+// ("/web-tool/baidu/search" → "baidu").
+func dataPlaneEngine(routePath string) string {
+	parts := strings.Split(strings.Trim(routePath, "/"), "/")
+	if len(parts) >= 2 {
+		return parts[len(parts)-2]
+	}
+	return ""
+}
