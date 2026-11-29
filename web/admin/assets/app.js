@@ -40,6 +40,7 @@
     '#/engines': { title: '引擎状态', desc: '四大搜索引擎的运行、冷却与熔断状态,支持强制恢复与强制冷却。' },
     '#/keys': { title: 'API 密钥', desc: '公网 API 鉴权密钥的创建、配额与启停管理。' },
     '#/usage': { title: '使用日志', desc: '每次收录查询与搜索调用的明细记录,支持按密钥筛选。' },
+    '#/api-calls': { title: 'API 调用日志', desc: '逐条记录 API 调用的方法、路径、状态、耗时与调用方,支持服务端筛选。' },
     '#/jobs': { title: '批量任务', desc: '提交批次、查看进度与结果，并管理定时巡检计划。' },
     '#/playground': { title: '在线调试', desc: '在面板内发起一次真实收录查询,结果与 POST /v1/index/check 完全一致。' },
     '#/agents': { title: 'Agent 集成', desc: 'MCP 端点与 Claude / Dify / n8n / LangChain 的接入配置。' },
@@ -48,7 +49,7 @@
     '#/logs': { title: '系统日志', desc: '服务与审计日志检索、日志配置查看及过期日志清理。' },
     '#/blacklist': { title: '黑名单', desc: '按 IP / CIDR 屏蔽来源,支持到期时间与命中统计。' }
   };
-  var ROUTE_RE = /^#\/(overview|engines|keys|usage|jobs|playground|agents|settings|users|logs|blacklist)$/;
+  var ROUTE_RE = /^#\/(overview|engines|keys|usage|api-calls|jobs|playground|agents|settings|users|logs|blacklist)$/;
 
   var ENGINE_LABEL = { baidu: '百度', sogou: '搜狗', so360: '360 搜索', bing: '必应' };
   var ENGINE_ORDER = ['baidu', 'sogou', 'so360', 'bing'];
@@ -989,6 +990,7 @@
     else if (hash === '#/engines') pageEngines(root, actions);
     else if (hash === '#/keys') pageKeys(root, actions);
     else if (hash === '#/usage') pageUsage(root, actions);
+    else if (hash === '#/api-calls') pageAPICalls(root, actions);
     else if (hash === '#/jobs') pageJobs(root);
     else if (hash === '#/users') pageUsers(root, actions);
     else if (hash === '#/logs') pageLogs(root, actions);
@@ -4467,6 +4469,133 @@ async def run():
         .then(function () { setBtnLoading(submitBtn, false); cancelBtn.disabled = false; });
     });
     setTimeout(function () { pwdInput.focus(); }, 0);
+  }
+
+  /* ---------- API 调用日志 ---------- */
+
+  function pageAPICalls(root, actions) {
+    var st = { offset: 0, limit: 50 };
+    var first = true;
+    var seq = 0;
+
+    actions.appendChild(el('button', {
+      class: 'btn btn-secondary btn-sm', type: 'button',
+      html: ICONS.refresh + '<span>刷新</span>',
+      onclick: function () { loadList(); }
+    }));
+
+    var methodSel = el('select', { class: 'inline-select', 'aria-label': '请求方法' });
+    [['', '全部方法'], ['GET', 'GET'], ['POST', 'POST'], ['PATCH', 'PATCH'], ['DELETE', 'DELETE'], ['PUT', 'PUT']].forEach(function (p) {
+      methodSel.appendChild(el('option', { value: p[0], text: p[1] }));
+    });
+    var pathInput = el('input', { class: 'input', type: 'search', placeholder: '路径关键字…', 'aria-label': '路径关键字' });
+    var statusInput = el('input', { class: 'input', type: 'number', min: '100', max: '599', placeholder: '状态码', 'aria-label': '状态码' });
+    var prefixInput = el('input', { class: 'input', type: 'search', placeholder: '密钥前缀…', 'aria-label': '密钥前缀' });
+    var sinceInput = el('input', { class: 'input', type: 'datetime-local', 'aria-label': '起始时间' });
+    var applyBtn = el('button', { class: 'btn btn-primary btn-sm', type: 'button', text: '查询', onclick: function () { st.offset = 0; loadList(); } });
+    var resetBtn = el('button', { class: 'btn btn-secondary btn-sm', type: 'button', text: '重置', onclick: function () {
+      methodSel.value = ''; pathInput.value = ''; statusInput.value = ''; prefixInput.value = ''; sinceInput.value = '';
+      st.offset = 0; loadList();
+    } });
+
+    root.appendChild(el('div', { class: 'page-toolbar' },
+      el('div', { class: 'toolbar-actions' },
+        el('span', { class: 'muted', text: '方法' }), methodSel,
+        el('span', { class: 'muted', text: '路径' }), pathInput,
+        el('span', { class: 'muted', text: '状态' }), statusInput),
+      el('div', { class: 'toolbar-actions' },
+        el('span', { class: 'muted', text: '密钥前缀' }), prefixInput,
+        el('span', { class: 'muted', text: '起始时间' }), sinceInput,
+        applyBtn, resetBtn)));
+    root.appendChild(el('p', { class: 'page-note', text: '所有筛选在服务端生效;记录包含公开 API、管理 API 与 MCP 调用,密钥仅保留公开前缀。' }));
+
+    var card = el('div', { class: 'card' });
+    root.appendChild(card);
+
+    function currentUrl() {
+      var q = '?limit=' + st.limit + '&offset=' + st.offset;
+      if (methodSel.value) q += '&method=' + encodeURIComponent(methodSel.value);
+      if (pathInput.value.trim()) q += '&path=' + encodeURIComponent(pathInput.value.trim());
+      if (statusInput.value.trim()) {
+        var code = Number(statusInput.value.trim());
+        if (!isFinite(code) || code < 100 || code > 599) { toast('状态码无效', 'error'); return null; }
+        q += '&status=' + Math.floor(code);
+      }
+      if (prefixInput.value.trim()) q += '&key_prefix=' + encodeURIComponent(prefixInput.value.trim());
+      if (sinceInput.value) {
+        var iso = fromLocalInputValue(sinceInput.value);
+        if (iso === undefined) { toast('起始时间无效', 'error'); return null; }
+        if (iso) q += '&since=' + encodeURIComponent(iso);
+      }
+      return '/api/api-calls' + q;
+    }
+
+    function loadList() {
+      var url = currentUrl();
+      if (!url) return;
+      var cur = ++seq;
+      if (first) {
+        first = false;
+        card.innerHTML = '';
+        card.appendChild(skeletonBlock([{ w: 'w40' }, { w: 'w80' }, { w: 'w80' }]));
+      } else {
+        card.classList.add('is-busy');
+      }
+      api('GET', url).then(function (data) {
+        if (cur !== seq) return;
+        card.classList.remove('is-busy');
+        card.innerHTML = '';
+        data = data || {};
+        var items = Array.isArray(data.items) ? data.items : [];
+        var total = Number(data.total) || 0;
+        if (!items.length && st.offset > 0 && total > 0) {
+          st.offset = Math.max(0, Math.floor((total - 1) / st.limit) * st.limit);
+          loadList();
+          return;
+        }
+        if (!items.length) {
+          card.appendChild(emptyNode('暂无 API 调用记录', '当前筛选条件下没有调用记录;可调整筛选条件后重试。'));
+          return;
+        }
+        card.appendChild(buildAPICallsTable(items));
+        card.appendChild(buildAdminPagination(total, st.offset, st.limit, function (next) {
+          st.offset = next; loadList();
+        }));
+      }).catch(function (e) {
+        if (cur !== seq) return;
+        card.classList.remove('is-busy');
+        card.innerHTML = '';
+        card.appendChild(errorNode(e, loadList));
+      });
+    }
+
+    loadList();
+  }
+
+  function buildAPICallsTable(items) {
+    var thead = el('thead', null, el('tr', null,
+      el('th', { text: '时间' }),
+      el('th', { text: '方法' }),
+      el('th', { text: '路径' }),
+      el('th', { text: '状态' }),
+      el('th', { text: '耗时' }),
+      el('th', { text: '调用方' }),
+      el('th', { text: '请求 ID' })));
+    var tbody = el('tbody');
+    items.forEach(function (it) {
+      it = it || {};
+      var status = Number(it.status) || 0;
+      var codeClass = status >= 500 ? 'is-err' : (status >= 400 ? 'is-warn' : 'is-ok');
+      tbody.appendChild(el('tr', null,
+        el('td', { class: 'td-mono', text: fmtDateTime(it.ts) }),
+        el('td', null, el('span', { class: 'pill', text: it.method || '—' })),
+        el('td', { class: 'td-mono', text: it.path || '—' }),
+        el('td', null, el('span', { class: 'pill ' + codeClass, text: String(status || '—') })),
+        el('td', { class: 'td-mono', text: (Number(it.took_ms) || 0) + ' ms' }),
+        el('td', { class: 'td-mono', text: it.actor || it.key_prefix || '—' }),
+        el('td', { class: 'td-mono', text: it.request_id || '—' })));
+    });
+    return el('div', { class: 'table-wrap' }, el('table', { class: 'table' }, thead, tbody));
   }
 
   /* ---------- 系统日志 ---------- */

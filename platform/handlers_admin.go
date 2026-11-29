@@ -124,6 +124,7 @@ func (p *Platform) RegisterAdmin(app fiber.Router, indexCheck fiber.Handler, eng
 	app.Get("/api/sessions", limiter, p.jwtGuard(), p.requireRole(RoleViewer), p.handleListSessions)
 	app.Delete("/api/sessions/:id", limiter, p.jwtGuard(), p.requireRole(RoleAdmin), p.handleRevokeSession)
 	app.Get("/api/audit", limiter, p.jwtGuard(), p.requireRole(RoleViewer), p.handleAudit)
+	app.Get("/api/api-calls", limiter, p.jwtGuard(), p.requireRole(RoleViewer), p.handleAPICalls)
 	app.Get("/api/admin/backup", limiter, p.jwtGuard(), p.requireRole(RoleAdmin), p.handleBackupDownload)
 	// 新增: 用户与角色 / 黑名单 / 日志。
 	app.Get("/api/users", limiter, p.jwtGuard(), p.requireRole(RoleAdmin), p.handleListUsers)

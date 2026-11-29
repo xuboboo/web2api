@@ -1,4 +1,4 @@
-﻿param(
+param(
   [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path,
   [string]$DeployDir = 'C:\Users\YDSD\AppData\Local\web2api-local',
   [string]$Binary = '',
@@ -80,12 +80,12 @@ function Verify() {
   $cred = Import-Clixml -LiteralPath (Join-Path $DeployDir 'admin.credential.xml')
   $pass = $cred.GetNetworkCredential().Password
   $idx = Invoke-RestMethod 'http://127.0.0.1:7000/web-tool/console/' -TimeoutSec 8
-  $nav = ([regex]::Matches($idx, '#/users|#/logs|#/blacklist')).Count
+  $nav = ([regex]::Matches($idx, '#/users|#/logs|#/blacklist|#/api-calls')).Count
   $v = [regex]::Match($idx, 'app\.js\?v=([^"'']+)').Groups[1].Value
   if ($nav -lt 6) { Fail ('console nav missing new pages: ' + $nav) }
   $js = Invoke-RestMethod ('http://127.0.0.1:7000/web-tool/console/assets/app.js?v=' + $v) -TimeoutSec 8
-  $markers = ([regex]::Matches($js, 'pageUsers|pageLogs|pageBlacklist')).Count
-  if ($markers -lt 6) { Fail ('served app.js missing new pages: ' + $markers) }
+  $markers = ([regex]::Matches($js, 'pageUsers|pageLogs|pageBlacklist|pageAPICalls')).Count
+  if ($markers -lt 8) { Fail ('served app.js missing new pages: ' + $markers) }
   $h = Invoke-RestMethod 'http://127.0.0.1:7000/web-tool/health' -TimeoutSec 8
   if ($h.status -ne 'healthy') { Fail ('unhealthy: ' + $h.status) }
   $headers = @{ 'Content-Type' = 'application/json' }
@@ -96,7 +96,9 @@ function Verify() {
   $users = Invoke-RestMethod -Uri 'http://127.0.0.1:7000/web-tool/api/users' -Headers $auth -TimeoutSec 8
   $cfg = Invoke-RestMethod -Uri 'http://127.0.0.1:7000/web-tool/api/logs/config' -Headers $auth -TimeoutSec 8
   if ($null -eq $cfg.PSObject.Properties['file_logging_enabled']) { Fail 'logs config missing file_logging_enabled' }
-  Write-Output ('VERIFY_OK nav=' + $nav + ' js_markers=' + $markers + ' assets_version=' + $v + ' role=' + $me.role + ' users=' + $users.total + ' retention=' + $cfg.retention_days)
+  $calls = Invoke-RestMethod -Uri 'http://127.0.0.1:7000/web-tool/api/api-calls?limit=5' -Headers $auth -TimeoutSec 8
+  if ($null -eq $calls.PSObject.Properties['items'] -or $null -eq $calls.PSObject.Properties['total']) { Fail 'API call log endpoint missing envelope' }
+  Write-Output ('VERIFY_OK nav=' + $nav + ' js_markers=' + $markers + ' assets_version=' + $v + ' role=' + $me.role + ' users=' + $users.total + ' retention=' + $cfg.retention_days + ' api_calls_total=' + $calls.total)
 }
 
 if ($VerifyOnly) { Verify; exit 0 }
@@ -104,7 +106,7 @@ if ($VerifyOnly) { Verify; exit 0 }
 $srcWeb = Join-Path $RepoRoot 'web'
 $srcCfg = Join-Path $RepoRoot 'config.yaml'
 if (!(Test-Path -LiteralPath $srcWeb)) { Fail ('repo web missing: ' + $srcWeb) }
-foreach ($marker in @('pageUsers', 'pageLogs', 'pageBlacklist')) {
+foreach ($marker in @('pageUsers', 'pageLogs', 'pageBlacklist', 'pageAPICalls')) {
   Assert-Marker (Join-Path $srcWeb 'admin/assets/app.js') $marker
 }
 if ($Binary) { $newExe = $Binary }
@@ -126,7 +128,7 @@ Copy-Item -LiteralPath $newExe -Destination $deployExe -Force
 Copy-Item -Path (Join-Path $srcWeb '*') -Destination $deployWeb -Recurse -Force
 if (Test-Path -LiteralPath (Join-Path $deployWeb 'web')) { Remove-Item -LiteralPath (Join-Path $deployWeb 'web') -Recurse -Force }
 if ($UpdateConfig) { Copy-Item -LiteralPath $srcCfg -Destination (Join-Path $DeployDir 'config.yaml') -Force }
-foreach ($marker in @('pageUsers', 'pageLogs', 'pageBlacklist')) {
+foreach ($marker in @('pageUsers', 'pageLogs', 'pageBlacklist', 'pageAPICalls')) {
   Assert-Marker (Join-Path $deployWeb 'admin/assets/app.js') $marker
 }
 Cache-Bust

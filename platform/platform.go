@@ -88,6 +88,11 @@ type Platform struct {
 	auditMu sync.Mutex
 	audit   *AuditLog
 
+	// API 调用日志: JSON Lines writer at <data_dir>/api_calls.log. It records
+	// every completed /v1|/api|/mcp call through core's middleware.
+	apiCallsMu sync.Mutex
+	apiCalls   *APICallLog
+
 	// login brute-force lockout state (契约 B), keyed by username across
 	// source IPs so rotating addresses cannot reset the failure budget.
 	loginMu    sync.Mutex
@@ -180,6 +185,11 @@ func New(cfg PlatformConfig, engineStatus func() any) (*Platform, error) {
 	p.auditMu.Lock()
 	p.audit = newAuditLog(cfg.DataDir, defaultAuditMaxBytes, defaultAuditBackups)
 	p.auditMu.Unlock()
+	// API 调用日志: same rotation defaults as the audit trail; configurable
+	// through SetAPICallRotation / SetAPICallRetention during serve wiring.
+	p.apiCallsMu.Lock()
+	p.apiCalls = newAPICallLog(cfg.DataDir, defaultAPICallMaxBytes, defaultAPICallBackups)
+	p.apiCallsMu.Unlock()
 	// Startup usage-journal pruning (滚动清理上限,契约: 防止用量日志无上限增长).
 	p.pruneUsage()
 	p.started = time.Now()
@@ -354,6 +364,16 @@ func (p *Platform) closeAudit() error {
 	return p.audit.Close()
 }
 
+// closeAPICalls releases the API call log file handle.
+func (p *Platform) closeAPICalls() error {
+	p.apiCallsMu.Lock()
+	defer p.apiCallsMu.Unlock()
+	if p.apiCalls == nil {
+		return nil
+	}
+	return p.apiCalls.Close()
+}
+
 // tokenVersion reads the persisted JWT version. Version 0 is reserved for
 // stores created before the setting existed.
 func (p *Platform) tokenVersion() (int, error) {
@@ -400,6 +420,9 @@ func (p *Platform) Close() error {
 		}
 	}
 	if err := p.closeAudit(); err != nil {
+		errs = append(errs, err)
+	}
+	if err := p.closeAPICalls(); err != nil {
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
