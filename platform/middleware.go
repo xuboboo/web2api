@@ -3,6 +3,7 @@ package platform
 import (
 	"encoding/json"
 	"net"
+	"net/url"
 	"strings"
 	"time"
 
@@ -445,12 +446,64 @@ func adminTokenFromRequest(c *fiber.Ctx) string {
 	return bearerToken(c.Get(fiber.HeaderAuthorization))
 }
 
+// csrfGuard is defence-in-depth for the admin plane. The console is
+// same-origin; cookie-backed writes must not be accepted from a cross-site
+// page even if a browser ignores SameSite. Non-browser clients (curl, agents)
+// send no Origin/Sec-Fetch-Site and pass — they use Bearer tokens, not cookies.
+func (p *Platform) csrfGuard() fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		if err := p.checkCSRF(c); err != nil {
+			return err
+		}
+		return c.Next()
+	}
+}
+
+// checkCSRF rejects cross-site writes; read methods are never checked.
+// csrfRejected is a value error so the Fiber error middleware renders the
+// 403 exactly once. Writing c.Status().JSON() here and returning its (nil)
+// result would let the handler run and overwrite the rejection.
+var csrfRejected = &core.APIError{
+	HTTPStatus: fiber.StatusForbidden,
+	ErrorCode:  "forbidden",
+	Reason:     "csrf",
+	Message:    "cross-site write rejected",
+}
+
+func (p *Platform) checkCSRF(c *fiber.Ctx) error {
+	method := strings.ToUpper(c.Method())
+	if method == fiber.MethodGet || method == fiber.MethodHead || method == fiber.MethodOptions {
+		return nil
+	}
+	// Modern browsers send Sec-Fetch-Site on every request; cross-site and
+	// same-site (different origin, e.g. a sibling subdomain) are refused.
+	if site := strings.ToLower(strings.TrimSpace(c.Get("Sec-Fetch-Site"))); site != "" {
+		if site != "same-origin" && site != "none" {
+			return csrfRejected
+		}
+	}
+	// Older browsers / non-CORS form posts: verify Origin matches the
+	// request's own Host (scheme-insensitive behind TLS proxies). An
+	// unparseable Origin is rejected; a missing one is allowed (Bearer API).
+	if raw := strings.TrimSpace(c.Get(fiber.HeaderOrigin)); raw != "" {
+		u, err := url.Parse(raw)
+		if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") ||
+			!strings.EqualFold(u.Host, c.Get(fiber.HeaderHost)) {
+			return csrfRejected
+		}
+	}
+	return nil
+}
+
 // jwtGuard protects every admin endpoint except /api/auth/login: JWT via
 // httpOnly cookie (preferred) or Authorization Bearer <JWT>; signature,
 // expiry, token_version and session revocation verified (契约 B: 改密码后旧
 // token 全部失效; S4-GAP 会话: 撤销会话后旧 cookie/Bearer 同样失效).
 func (p *Platform) jwtGuard() fiber.Handler {
 	return func(c *fiber.Ctx) error {
+		if err := p.checkCSRF(c); err != nil {
+			return err
+		}
 		token := adminTokenFromRequest(c)
 		if token == "" {
 			return errUnauthorized(c)

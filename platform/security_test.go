@@ -281,6 +281,7 @@ func TestLoginAndAdminResetShareCredentialLock(t *testing.T) {
 		t.Fatalf("load admin: %v", err)
 	}
 	checks := 0
+	env.p.stopHousekeeper() // background sweep must not read p.store while it is swapped
 	env.p.store = &credentialLockStore{Store: env.p.store, check: func() {
 		if env.p.adminAuthMu.TryLock() {
 			env.p.adminAuthMu.Unlock()
@@ -308,6 +309,7 @@ func TestPasswordChangeFailureDoesNotReplaceSessionOrCachedHash(t *testing.T) {
 	env := newTestEnv(t, http.StatusOK, false)
 	token := login(t, env.app)
 	before := bytes.Clone(env.p.adminHash())
+	env.p.stopHousekeeper() // background sweep must not read p.store while it is swapped
 	env.p.store = failingPasswordRotationStore{Store: env.p.store}
 	status, body, headers := doJSONErr(t, env.app, http.MethodPost, "/api/auth/password",
 		map[string]string{"old_password": env.p.cfg.AdminPassword, "new_password": "Reset!" + "2026Example"}, adminHeaders(token))

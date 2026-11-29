@@ -66,18 +66,6 @@ func newRedirectClient(query core.Query) *http.Client {
 	}
 }
 
-// newInsecureRedirectClient is the fallback used when the trust store cannot
-// verify the engine certificate (intercepting proxy deployments).
-func newInsecureRedirectClient() *http.Client {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	return &http.Client{
-		Transport:     transport,
-		Timeout:       resolveTimeout,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
-}
-
 // So360 implements core.SearchEngine for 360 Search SERP pages.
 type So360 struct {
 	core.Browser
@@ -364,13 +352,9 @@ func (eng *So360) resolveRedirects(ctx context.Context, results []core.SearchRes
 			req.Header.Set("User-Agent", redirectUserAgent)
 			req.Header.Set("Referer", "https://www.so.com/")
 			resp, err := client.Do(req)
-			if err != nil && strings.Contains(err.Error(), "x509") {
-				// The deployment may sit behind an intercepting proxy whose root CA
-				// is not in the container trust store; the browser is configured the
-				// same way, so retry once without verification.
-				resp, err = newInsecureRedirectClient().Do(req.Clone(reqCtx))
-			}
 			if err != nil {
+				// No silent TLS downgrade: server.insecure is the explicit opt-in
+				// and newRedirectClient already applies it on the first attempt.
 				return
 			}
 			defer core.DrainAndCloseResponse(resp)

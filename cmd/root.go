@@ -577,15 +577,21 @@ func validateUnknownConfigKeys(v *viper.Viper) error {
 }
 
 func validateRemovedConfigPaths(v *viper.Viper) error {
+	// Compatibility: the delisted 2captcha solver keys only produce a clear
+	// warning. Existing deployments upgrade in place and must keep booting —
+	// requiring every operator to hand-edit config.yaml is a breaking change.
+	// The keys are ignored; captcha handling stays the built-in gate +
+	// dual-channel fallback (no engine ever invoked the solver).
+	for _, key := range []string{
+		"captcha.solver_enabled", "2captcha.apikey",
+		"baidu.captcha", "bing.captcha", "sogou.captcha", "so360.captcha",
+	} {
+		if v.IsSet(key) {
+			logrus.Warnf("config key %q is ignored: the 2captcha solver was removed (no engine ever invoked it); captcha handling is the built-in gate + dual-channel fallback", key)
+		}
+	}
+
 	legacyKeys := map[string]string{
-		// The 2captcha solver was never wired to any engine (its Solve call had
-		// zero callers) and shipped misleadingly; the surface is removed.
-		"captcha.solver_enabled":       "removed: no engine invoked the captcha solver; captcha handling is the built-in gate + dual-channel fallback",
-		"2captcha.apikey":              "removed: no engine invoked the captcha solver",
-		"baidu.captcha":                "removed: no engine invoked the captcha solver",
-		"bing.captcha":                 "removed: no engine invoked the captcha solver",
-		"sogou.captcha":                "removed: no engine invoked the captcha solver",
-		"so360.captcha":                "removed: no engine invoked the captcha solver",
 		"app.proxy":                    "use proxies.global or proxies.entries with per-engine proxy tags instead",
 		"proxy_pool":                   "use proxies.entries and proxies.health.failure_threshold instead",
 		"proxy_pool.urls":              "use proxies.entries instead",

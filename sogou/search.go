@@ -82,18 +82,6 @@ func newRedirectClient(query core.Query) *http.Client {
 	}
 }
 
-// newInsecureRedirectClient is the fallback used when the trust store cannot
-// verify the engine certificate (intercepting proxy deployments).
-func newInsecureRedirectClient() *http.Client {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	return &http.Client{
-		Transport:     transport,
-		Timeout:       resolveTimeout,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
-}
-
 // Sogou implements core.SearchEngine for Sogou SERP pages.
 type Sogou struct {
 	core.Browser
@@ -371,13 +359,10 @@ func resolveSogouRedirects(ctx context.Context, logger *core.EngineLogger, resul
 			req.Header.Set("User-Agent", redirectUserAgent)
 			req.Header.Set("Referer", "https://www.sogou.com/")
 			resp, err := client.Do(req)
-			if err != nil && strings.Contains(err.Error(), "x509") {
-				// The deployment may sit behind an intercepting proxy whose root CA
-				// is not in the container trust store; the browser is configured the
-				// same way, so retry once without verification.
-				resp, err = newInsecureRedirectClient().Do(req.Clone(reqCtx))
-			}
 			if err != nil {
+				// Certificate failures are reported, never silently retried with
+				// verification disabled: TLS skipping is opt-in via server.insecure,
+				// which newRedirectClient already honours on the first attempt.
 				logSogouRedirect(logger, "sogou redirect request failed: %v", err)
 				return
 			}

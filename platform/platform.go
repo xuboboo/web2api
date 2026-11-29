@@ -393,10 +393,7 @@ func (p *Platform) Close() error {
 		p.usagePruneCancel()
 		p.usagePruneWG.Wait()
 	}
-	if p.housekeeperCancel != nil {
-		p.housekeeperCancel()
-		p.housekeeperWG.Wait()
-	}
+	p.stopHousekeeper()
 	if p.store != nil {
 		if err := p.store.Close(); err != nil {
 			errs = append(errs, err)
@@ -440,6 +437,17 @@ func (p *Platform) startHousekeeper() {
 			}
 		}
 	}()
+}
+
+// stopHousekeeper cancels the background sweep and waits for it to exit.
+// Close uses it; tests that replace p.store must call it first so the sweep
+// cannot read a store field being swapped underneath it.
+func (p *Platform) stopHousekeeper() {
+	if p.housekeeperCancel != nil {
+		p.housekeeperCancel()
+		p.housekeeperWG.Wait()
+		p.housekeeperCancel = nil
+	}
 }
 
 // runHousekeeping performs one session + marker sweep. Failures are logged and

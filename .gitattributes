@@ -2,6 +2,8 @@
 # gofmt -l in CI checks out fresh via this attribute, so a CRLF working copy
 # can never produce phantom "unformatted file" reports.
 *.go text eol=lf
+go.mod text eol=lf
+go.sum text eol=lf
 *.md text eol=lf
 *.yaml text eol=lf
 *.yml text eol=lf
