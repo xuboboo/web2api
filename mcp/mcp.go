@@ -20,7 +20,6 @@ package mcp
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -175,7 +174,7 @@ func newSessionStore(ttl time.Duration) *sessionStore {
 
 func (s *sessionStore) newSession(owner string) string {
 	var buf [32]byte
-	_, _ = rand.Read(buf[:])
+	mustRandomBytes(buf[:])
 	id := hex.EncodeToString(buf[:])
 	now := time.Now()
 	s.mu.Lock()
