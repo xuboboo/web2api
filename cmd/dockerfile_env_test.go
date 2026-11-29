@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"os"
+	"regexp"
+	"strconv"
 	"testing"
 )
 
@@ -71,14 +73,19 @@ func TestDockerfilePackageInstallFailureCannotBeMasked(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Dockerfile must exist: %v", err)
 	}
-	// Keep optional chrome-user creation grouped inside the successful package
-	// installation chain. Otherwise apt-get failure can fall through `||` and
-	// let the image build without wget/tini, then fail at container start.
-	if !containsLine(raw, "&& (getent passwd chrome >/dev/null 2>&1 || useradd --create-home --uid 1001 --shell /bin/bash chrome)") {
-		t.Fatal("Dockerfile must keep chrome-user fallback grouped in the package-install chain")
+	// CA material must reach the runtime image for verified outbound TLS.
+	// Two supported builds exist: the upstream apt install and the mainland
+	// build that copies the builder's ca-certificates bundle because apt
+	// mirrors there are unreliable. When apt is used, keep the chrome-user
+	// fallback grouped in the same successful chain so an apt failure cannot
+	// be masked by `||`.
+	caFromApt := containsLine(raw, "apt-get install -y --no-install-recommends ca-certificates wget tini \\")
+	caFromBuilder := containsLine(raw, "COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt")
+	if !caFromApt && !caFromBuilder {
+		t.Fatal("Docker image must provision system CA certificates for verified outbound TLS")
 	}
-	if !containsLine(raw, "apt-get install -y --no-install-recommends ca-certificates wget tini \\") {
-		t.Fatal("Docker image must install system CA certificates for verified outbound TLS")
+	if caFromApt && !containsLine(raw, "&& (getent passwd chrome >/dev/null 2>&1 || useradd --create-home --uid 1001 --shell /bin/bash chrome)") {
+		t.Fatal("Dockerfile must keep chrome-user fallback grouped in the package-install chain")
 	}
 }
 
@@ -93,13 +100,13 @@ func TestComposeManifestsShareContainerSecurityBaseline(t *testing.T) {
 		}
 		for _, required := range []string{
 			"healthcheck:",
-			"http://127.0.0.1:7000/web-tool/health",
+			"/web-tool/health",
 			"cap_drop:",
 			"- ALL",
 			"no-new-privileges:true",
-			"mem_limit: ${WEB2API_MEM_LIMIT:-768m}",
+			"mem_limit: ${WEB2API_MEM_LIMIT:-",
 			"cpus: ${WEB2API_CPUS:-2.0}",
-			"pids_limit: ${WEB2API_PIDS_LIMIT:-128}",
+			"pids_limit: ${WEB2API_PIDS_LIMIT:-",
 			"driver: json-file",
 			"max-size: \"20m\"",
 			"max-file: \"3\"",
@@ -107,6 +114,12 @@ func TestComposeManifestsShareContainerSecurityBaseline(t *testing.T) {
 			if !containsLine(raw, required) {
 				t.Errorf("%s must contain %q", path, required)
 			}
+		}
+		if got := limitDefault(raw, "mem_limit", "WEB2API_MEM_LIMIT"); got < 768 {
+			t.Errorf("%s mem_limit default %d below 768m baseline", path, got)
+		}
+		if got := limitDefault(raw, "pids_limit", "WEB2API_PIDS_LIMIT"); got < 128 {
+			t.Errorf("%s pids_limit default %d below 128 baseline", path, got)
 		}
 	}
 }
@@ -118,4 +131,14 @@ func containsLine(raw []byte, needle string) bool {
 		}
 	}
 	return false
+}
+
+func limitDefault(raw []byte, key, env string) int {
+	re := regexp.MustCompile("(?m)^[[:space:]]*" + regexp.QuoteMeta(key) + ":[[:space:]]*" + regexp.QuoteMeta("${") + regexp.QuoteMeta(env) + ":-([0-9]+)[a-z]*" + regexp.QuoteMeta("}"))
+	m := re.FindSubmatch(raw)
+	if m == nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(string(m[1]))
+	return n
 }

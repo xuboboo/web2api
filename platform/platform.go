@@ -103,7 +103,7 @@ type Platform struct {
 // backing password is random per process — nothing can match it.
 var dummyAdminHash = func() []byte {
 	buf := make([]byte, 24)
-	_, _ = rand.Read(buf)
+	mustRandomBytes(buf)
 	hash, err := bcrypt.GenerateFromPassword(buf, bcrypt.DefaultCost)
 	if err != nil {
 		// bcrypt never fails for inputs < 72 bytes; keep a static fallback.

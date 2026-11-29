@@ -283,7 +283,9 @@ func normalizeURL(raw string) string {
 	}
 	if isBingClickURL(u) {
 		if unwrapped := UnwrapBingURL(raw); unwrapped != "" {
-			u, _ = url.Parse(unwrapped)
+			if parsed, err := url.Parse(unwrapped); err == nil {
+				u = parsed
+			}
 		}
 	}
 
@@ -293,7 +295,9 @@ func normalizeURL(raw string) string {
 		for _, key := range []string{"url", "q", "adurl"} {
 			candidate := strings.TrimSpace(query.Get(key))
 			if IsUsableResultURL(candidate) {
-				u, _ = url.Parse(candidate)
+				if parsed, err := url.Parse(candidate); err == nil {
+					u = parsed
+				}
 				break
 			}
 		}
