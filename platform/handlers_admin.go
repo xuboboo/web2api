@@ -101,7 +101,7 @@ func (p *Platform) RegisterAdmin(app fiber.Router, indexCheck fiber.Handler, eng
 	p.engineControl = engineControl
 	limiter := p.adminRateGuard()
 
-	app.Post("/api/auth/login", limiter, p.handleLogin)
+	app.Post("/api/auth/login", limiter, p.csrfGuard(), p.handleLogin)
 	p.RegisterSchedules(app)
 	app.Post("/api/auth/password", limiter, p.jwtGuard(), p.requireRole(RoleViewer), p.handlePasswordChange)
 	app.Post("/api/auth/logout", limiter, p.jwtGuard(), p.requireRole(RoleViewer), p.handleLogout)

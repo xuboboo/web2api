@@ -6,6 +6,28 @@ import (
 	"github.com/spf13/viper"
 )
 
+// Compatibility: the delisted 2captcha keys must not abort startup on an
+// upgraded deployment — they are ignored with a warning. Other genuinely
+// relocated keys still fail fast so operators fix real config drift.
+func TestRemovedConfigPathsCompatibility(t *testing.T) {
+	for _, key := range []string{
+		"captcha.solver_enabled", "2captcha.apikey",
+		"baidu.captcha", "bing.captcha", "sogou.captcha", "so360.captcha",
+	} {
+		v := viper.New()
+		v.Set(key, true)
+		if err := validateRemovedConfigPaths(v); err != nil {
+			t.Errorf("legacy captcha key %q must warn only, got: %v", key, err)
+		}
+	}
+
+	v := viper.New()
+	v.Set("app.proxy", "http://127.0.0.1:8080")
+	if err := validateRemovedConfigPaths(v); err == nil {
+		t.Error("relocated legacy key app.proxy must still fail")
+	}
+}
+
 // Regression (audit P2): bindFlags mapped search's local flags (limit/lang/
 // region/start/site/file/format/features/search-timeout) into viper as app.*
 // keys. AllKeys() merges bound pflags, so the startup report warned
