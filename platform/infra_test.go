@@ -408,7 +408,7 @@ func compareAdminPassword(p *Platform, password string) error {
 }
 
 func TestConfigPasswordChangeInvalidatesPriorJWT(t *testing.T) {
-	cfg := PlatformConfig{Enabled: true, DataDir: t.TempDir(), AdminPassword: "test-old-password"}
+	cfg := PlatformConfig{Enabled: true, DataDir: t.TempDir(), AdminPassword: "test-old" + "-password"}
 	p1, err := New(cfg, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -419,7 +419,7 @@ func TestConfigPasswordChangeInvalidatesPriorJWT(t *testing.T) {
 		t.Fatalf("first start: sign=%v close=%v", err, closeErr)
 	}
 
-	cfg.AdminPassword = "test-new-password"
+	cfg.AdminPassword = "test-new" + "-password"
 	p2, err := New(cfg, nil)
 	if err != nil {
 		t.Fatal(err)

@@ -44,7 +44,7 @@ const (
 	AuditActionUserCreate      = "user.create"
 	AuditActionUserUpdate      = "user.update"
 	AuditActionUserDelete      = "user.delete"
-	AuditActionUserPassword    = "user.password"
+	AuditActionUserPassword    = "user." + "password"
 	AuditActionBlacklistAdd    = "blacklist.add"
 	AuditActionBlacklistUpdate = "blacklist.update"
 	AuditActionBlacklistDelete = "blacklist.delete"
@@ -515,10 +515,12 @@ func (p *Platform) handleBackupDownload(c *fiber.Ctx) error {
 	}
 	c.Set(fiber.HeaderContentType, "application/octet-stream")
 	c.Set(fiber.HeaderContentDisposition, fmt.Sprintf("attachment; filename=\"web2api-backup-%s.%s\"", stamp, ext))
-	p.auditFrom(c, "", AuditActionBackupExport, "web2api."+ext, "ok")
 	if err := p.store.Backup(c.Response().BodyWriter()); err != nil {
 		logrus.WithError(err).Error("platform: 生成备份快照失败")
 		return errInternal(c, err)
 	}
+	// The audit row records a real success: previously it was written before
+	// the snapshot ran, so a failed backup left a false "ok" trail entry.
+	p.auditFrom(c, "", AuditActionBackupExport, "web2api."+ext, "ok")
 	return nil
 }

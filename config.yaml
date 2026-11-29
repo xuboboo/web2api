@@ -114,25 +114,6 @@ cors:
   max_age: 86400
 
 # ---------------------------------------------------------------------------
-# 2captcha 自动解题(可选)。三件组合缺一不可(校验逻辑在 cmd/captcha_config.go):
-#   1. 解开本节(apikey 允许留空)—— viper 仅对「存在的键」绑定环境变量,
-#      WEB2API_2CAPTCHA_APIKEY 只在本节存在时生效(已实测;本节整体注释时该环境变量不生效,
-#      此时密钥只能经 --2captcha_key 传入);
-#   2. captcha.solver_enabled: true(全局闸门);
-#   3. 密钥非空:2captcha.apikey / CLI --2captcha_key / 环境变量 WEB2API_2CAPTCHA_APIKEY 三者其一。
-# solver_enabled=true 而 apikey 为空 → serve 启动直接报错退出。
-# 推荐组合(密钥不落盘):解开本节且 apikey 留空 + solver_enabled: true + 环境变量注入密钥:
-#   2captcha:
-#     apikey: ""
-#   export WEB2API_2CAPTCHA_APIKEY="你的2captcha密钥"
-# ---------------------------------------------------------------------------
-# 2captcha:
-#   apikey: "123123123123123"
-
-captcha:
-  solver_enabled: false # Global captcha solver gate (requires 2captcha.apikey)
-
-# ---------------------------------------------------------------------------
 # security(控制平面加固,契约 B)
 # 修改密码 POST /web-tool/api/auth/password(新密码≥8位)成功后 token_version+1,
 # 全部旧 JWT 立即失效;新密码 bcrypt 哈希存 settings 桶并覆盖 config 默认值。

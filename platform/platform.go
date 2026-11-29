@@ -68,6 +68,19 @@ type Platform struct {
 	usagePruneCancel context.CancelFunc
 	usagePruneWG     sync.WaitGroup
 
+	// blacklistCache: the guard runs on EVERY request (it precedes all rate
+	// limiters), so reading the whole bbolt bucket per request was measurable
+	// overhead. Entries are few; a snapshot with a short TTL, invalidated on
+	// every admin mutation, keeps matching O(entries) in memory.
+	blacklistMu     sync.RWMutex
+	blacklistCache  []BlacklistEntry
+	blacklistLoaded time.Time
+
+	// housekeeper periodically retires expired admin sessions and aged
+	// async-job idempotency markers — both previously grew without bound.
+	housekeeperCancel context.CancelFunc
+	housekeeperWG     sync.WaitGroup
+
 	// Serializes session updates and revocations across store operations.
 	sessionMu sync.Mutex
 
@@ -108,7 +121,11 @@ var dummyAdminHash = func() []byte {
 func New(cfg PlatformConfig, engineStatus func() any) (*Platform, error) {
 	cfg = cfg.normalized()
 
-	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
+	// 0700: the directory holds the bbolt ledger (key hashes, usage), the JWT
+	// signing key and the audit trail. The files themselves are 0600; on
+	// Windows the POSIX bits map to ACLs only partially, but the stricter
+	// intent costs nothing.
+	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return nil, fmt.Errorf("platform: create data_dir %s: %w", cfg.DataDir, err)
 	}
 
@@ -167,6 +184,7 @@ func New(cfg PlatformConfig, engineStatus func() any) (*Platform, error) {
 	p.pruneUsage()
 	p.started = time.Now()
 	p.startUsagePruner()
+	p.startHousekeeper()
 	return p, nil
 }
 
@@ -375,6 +393,10 @@ func (p *Platform) Close() error {
 		p.usagePruneCancel()
 		p.usagePruneWG.Wait()
 	}
+	if p.housekeeperCancel != nil {
+		p.housekeeperCancel()
+		p.housekeeperWG.Wait()
+	}
 	if p.store != nil {
 		if err := p.store.Close(); err != nil {
 			errs = append(errs, err)
@@ -384,6 +406,65 @@ func (p *Platform) Close() error {
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
+}
+
+// Housekeeping periods and retention windows. Sessions live 7 days past their
+// expiry (revoked ones included — revocation only flags); idempotency markers
+// live 90 days past creation, or immediately for legacy zero-time markers
+// whose job already finished.
+const (
+	housekeepingPeriod = 6 * time.Hour
+	sessionRetention   = 7 * 24 * time.Hour
+	jobChargeRetention = 90 * 24 * time.Hour
+	blacklistCacheTTL  = 30 * time.Second
+)
+
+// startHousekeeper runs the expired-session / aged-marker sweep at startup and
+// every housekeepingPeriod until Close. It is unconditional: unlike the usage
+// pruner, both sweeps matter even with retention disabled.
+func (p *Platform) startHousekeeper() {
+	ctx, cancel := context.WithCancel(context.Background())
+	p.housekeeperCancel = cancel
+	p.housekeeperWG.Add(1)
+	go func() {
+		defer p.housekeeperWG.Done()
+		p.runHousekeeping()
+		ticker := time.NewTicker(housekeepingPeriod)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				p.runHousekeeping()
+			}
+		}
+	}()
+}
+
+// runHousekeeping performs one session + marker sweep. Failures are logged and
+// retried on the next tick; neither sweep may take the service down.
+func (p *Platform) runHousekeeping() {
+	if p.store == nil {
+		return
+	}
+	now := time.Now()
+	if removed, err := p.store.PruneSessionsBefore(now.Add(-sessionRetention)); err != nil {
+		logrus.WithError(err).Warn("platform: 清理过期会话失败")
+	} else if removed > 0 {
+		logrus.WithField("removed", removed).Info("platform: 已清理过期管理会话")
+	}
+	terminal := func(jobID string) bool {
+		if fc, ok := p.engineControl.(interface{ IndexJobTerminal(string) bool }); ok {
+			return fc.IndexJobTerminal(jobID)
+		}
+		return false
+	}
+	if removed, err := p.store.PruneJobChargeMarkers(now.Add(-jobChargeRetention), terminal); err != nil {
+		logrus.WithError(err).Warn("platform: 清理计费幂等标记失败")
+	} else if removed > 0 {
+		logrus.WithField("removed", removed).Info("platform: 已清理过期计费幂等标记")
+	}
 }
 
 // UsesDefaultAdminPassword checks the credentials that login actually accepts,

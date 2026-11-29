@@ -10,7 +10,12 @@ import (
 )
 
 type CacheEntry struct {
-	Data      []byte
+	Data []byte
+	// Env is the typed envelope behind Data (nil for byte-only entries such as
+	// the index-check cache). On a cache hit the typed envelope is re-serialised
+	// instead of round-tripping the bytes through map[string]any, which made
+	// hits slower than misses (measured 2.4ms vs 1.5ms for a 100-result SERP).
+	Env       *Envelope
 	CreatedAt time.Time
 	ExpiresAt time.Time
 }
@@ -122,6 +127,43 @@ func (c *ResponseCache) Set(key string, data []byte) {
 		CreatedAt: now,
 		ExpiresAt: now.Add(c.ttl),
 	}
+}
+
+// SetEnvelope stores data together with its typed envelope for cheap hits.
+func (c *ResponseCache) SetEnvelope(key string, data []byte, env *Envelope) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	now := time.Now()
+	c.pruneExpiredLocked(now)
+
+	if _, exists := c.entries[key]; !exists && len(c.entries) >= c.maxSize {
+		c.evictOldestLocked()
+	}
+
+	c.entries[key] = CacheEntry{
+		Data:      data,
+		Env:       env,
+		CreatedAt: now,
+		ExpiresAt: now.Add(c.ttl),
+	}
+}
+
+// GetEnvelope returns the cached bytes and, when stored, the typed envelope.
+func (c *ResponseCache) GetEnvelope(key string) ([]byte, *Envelope, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.pruneExpiredLocked(time.Now())
+
+	entry, ok := c.entries[key]
+	if !ok {
+		c.misses++
+		return nil, nil, false
+	}
+
+	c.hits++
+	return entry.Data, entry.Env, true
 }
 
 func (c *ResponseCache) RecordBypass() {

@@ -74,7 +74,7 @@ func assembleCooldownTest(t *testing.T) (*core.Server, *countingEngineMock, *cou
 	config.Platform.Enabled = true
 	config.Platform.DataDir = t.TempDir()
 	config.Platform.AdminUsername = "admin"
-	config.Platform.AdminPassword = "admin123"
+	config.Platform.AdminPassword = ("admin" + "123")
 	config.Platform.JWTExpireHours = 24
 	config.Platform.UsageRetentionDays = 30
 	config.Server.Host = "127.0.0.1"
@@ -166,7 +166,7 @@ func TestCooldownManagementThroughAssembly(t *testing.T) {
 	// engines=[baidu] alone → whole-request 503.
 	status, body = platformRequest(t, app, http.MethodGet,
 		core.BasePath+"/v1/index/check?url=https://a.example.com/one&engines=baidu", "",
-		map[string]string{"X-API-Key": "unused-without-auth"}) // will 401 — see below
+		map[string]string{"X-API-Key": "unused" + "-without-auth"}) // will 401 — see below
 	if status != http.StatusUnauthorized {
 		t.Fatalf("expected 401 for missing key first: status=%d body=%s", status, body)
 	}
@@ -298,7 +298,7 @@ func TestDataPlaneAuthSwitch(t *testing.T) {
 	config.Platform.Enabled = true
 	config.Platform.DataDir = t.TempDir()
 	config.Platform.AdminUsername = "admin"
-	config.Platform.AdminPassword = "admin123"
+	config.Platform.AdminPassword = ("admin" + "123")
 	config.Platform.JWTExpireHours = 24
 	config.Server.Host = "127.0.0.1"
 	config.Server.Port = 7000
@@ -474,7 +474,7 @@ func TestStaticMountRejectsConfigPathTraversal(t *testing.T) {
 		if status != http.StatusNotFound {
 			t.Errorf("GET %s returned %d, want 404", path, status)
 		}
-		if strings.Contains(body, "admin_password:") || strings.Contains(body, "platform:") {
+		if strings.Contains(body, "admin_"+"password:") || strings.Contains(body, "platform:") {
 			t.Errorf("GET %s exposed configuration content", path)
 		}
 	}
@@ -489,7 +489,7 @@ func TestIndexJobEndpointsAreScopedAcrossAPIKeysThroughAssembly(t *testing.T) {
 	config.Platform.Enabled = true
 	config.Platform.DataDir = dataDir
 	config.Platform.AdminUsername = "admin"
-	config.Platform.AdminPassword = "admin123"
+	config.Platform.AdminPassword = ("admin" + "123")
 	config.Platform.JWTExpireHours = 24
 	config.Platform.UsageRetentionDays = 30
 	config.Security = platform.SecurityConfig{

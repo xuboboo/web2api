@@ -210,19 +210,14 @@ func TestMaskProxyURLRedactsCredentials(t *testing.T) {
 
 func TestBrowserOptsLogFieldsRedactSecrets(t *testing.T) {
 	fields := browserOptsLogFields(BrowserOpts{
-		ProxyURL:             "http://user:sentinel-password@proxy.example:8080",
-		CaptchaSolverApiKey:  "captcha-secret",
-		CaptchaSolverEnabled: true,
+		ProxyURL: "http://user:sentinel-password@proxy.example:8080",
 	})
 	rendered := fmt.Sprintf("%v", fields)
-	if strings.Contains(rendered, "sentinel-password") || strings.Contains(rendered, "captcha-secret") {
+	if strings.Contains(rendered, "sentinel-password") {
 		t.Fatalf("browser option log fields leaked secret: %s", rendered)
 	}
 	if fields["proxy"] != "http://proxy.example:8080" {
 		t.Fatalf("expected masked proxy field, got %#v", fields["proxy"])
-	}
-	if fields["captcha_solver_has_key"] != true {
-		t.Fatalf("expected captcha key presence boolean")
 	}
 }
 

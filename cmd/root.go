@@ -33,8 +33,6 @@ type Config struct {
 	Resilience     ResilienceConfig     `mapstructure:"resilience"`
 	CircuitBreaker CircuitBreakerConfig `mapstructure:"circuit_breaker"`
 	CORS           CORSConfig           `mapstructure:"cors"`
-	Captcha        CaptchaConfig        `mapstructure:"captcha"`
-	Config2Capcha  Config2Captcha       `mapstructure:"2captcha"`
 	BaiduConfig    EngineConfig         `mapstructure:"baidu"`
 	BingConfig     BingConfig           `mapstructure:"bing"`
 	// Mainland-China engines.
@@ -54,10 +52,6 @@ type Config struct {
 	// data-plane auth switch: security.{admin_rate_per_minute, data_plane_auth,
 	// login_lockout.{fails, minutes}}.
 	Security platform.SecurityConfig `mapstructure:"security"`
-}
-
-type Config2Captcha struct {
-	ApiKey string `mapstructure:"apikey"`
 }
 
 type ServerConfig struct {
@@ -158,10 +152,6 @@ type CORSConfig struct {
 	MaxAge       int    `mapstructure:"max_age"`
 }
 
-type CaptchaConfig struct {
-	SolverEnabled bool `mapstructure:"solver_enabled"`
-}
-
 var (
 	config                 = Config{}
 	resolvedConfigFilePath string
@@ -181,7 +171,6 @@ var flagToConfigKey = map[string]string{
 	"leakless":                "app.leakless",
 	"raw":                     "server.raw_requests",
 	"leave":                   "app.leave_head",
-	"2captcha_key":            "2captcha.apikey",
 	"proxy":                   "proxies.global",
 	"debug-endpoints":         "app.debug_endpoints",
 	"insecure":                "server.insecure",
@@ -288,14 +277,10 @@ func sanitizedConfigForLog(cfg Config) map[string]interface{} {
 		"resilience":      cfg.Resilience,
 		"circuit_breaker": cfg.CircuitBreaker,
 		"cors":            cfg.CORS,
-		"captcha":         cfg.Captcha,
-		"2captcha": map[string]interface{}{
-			"apikey_configured": strings.TrimSpace(cfg.Config2Capcha.ApiKey) != "",
-		},
-		"baidu": cfg.BaiduConfig,
-		"bing":  cfg.BingConfig,
-		"sogou": cfg.SogouConfig,
-		"so360": cfg.So360Config,
+		"baidu":           cfg.BaiduConfig,
+		"bing":            cfg.BingConfig,
+		"sogou":           cfg.SogouConfig,
+		"so360":           cfg.So360Config,
 		"platform": map[string]interface{}{
 			"enabled":              cfg.Platform.Enabled,
 			"data_dir":             cfg.Platform.DataDir,
@@ -527,8 +512,6 @@ var knownConfigKeys = map[string]bool{
 	"cors.enabled": true, "cors.allow_origins": true, "cors.allow_methods": true,
 	"cors.allow_headers": true, "cors.max_age": true,
 
-	"captcha.solver_enabled": true, "2captcha.apikey": true,
-
 	"platform.enabled": true, "platform.data_dir": true,
 	"platform.admin_username": true, "platform.admin_password": true,
 	"platform.jwt_expire_hours": true, "platform.usage_retention_days": true,
@@ -556,7 +539,7 @@ func init() {
 	for _, engine := range []string{"baidu", "bing", "sogou", "so360"} {
 		for _, opt := range []string{
 			"rate_requests", "rate_seconds", "rate_burst", "selector_timeout",
-			"captcha", "profile", "proxy", "disabled",
+			"profile", "proxy", "disabled",
 			"index_title_probe", "cookie_rotate_every", "homepage_warm_on_rotate",
 		} {
 			knownConfigKeys[engine+"."+opt] = true
@@ -595,6 +578,14 @@ func validateUnknownConfigKeys(v *viper.Viper) error {
 
 func validateRemovedConfigPaths(v *viper.Viper) error {
 	legacyKeys := map[string]string{
+		// The 2captcha solver was never wired to any engine (its Solve call had
+		// zero callers) and shipped misleadingly; the surface is removed.
+		"captcha.solver_enabled":       "removed: no engine invoked the captcha solver; captcha handling is the built-in gate + dual-channel fallback",
+		"2captcha.apikey":              "removed: no engine invoked the captcha solver",
+		"baidu.captcha":                "removed: no engine invoked the captcha solver",
+		"bing.captcha":                 "removed: no engine invoked the captcha solver",
+		"sogou.captcha":                "removed: no engine invoked the captcha solver",
+		"so360.captcha":                "removed: no engine invoked the captcha solver",
 		"app.proxy":                    "use proxies.global or proxies.entries with per-engine proxy tags instead",
 		"proxy_pool":                   "use proxies.entries and proxies.health.failure_threshold instead",
 		"proxy_pool.urls":              "use proxies.entries instead",
@@ -674,7 +665,6 @@ func setConfigDefaults(v *viper.Viper) {
 	v.SetDefault("cors.allow_methods", "GET, POST, OPTIONS")
 	v.SetDefault("cors.allow_headers", core.DefaultCORSAllowHeaders)
 	v.SetDefault("cors.max_age", 86400)
-	v.SetDefault("captcha.solver_enabled", false)
 	// Platform (收录查询平台) defaults mirror platform.DefaultPlatformConfig.
 	v.SetDefault("platform.enabled", true)
 	v.SetDefault("platform.data_dir", "./data")
@@ -748,7 +738,6 @@ func init() {
 	RootCmd.PersistentFlags().BoolVarP(&config.App.IsLeakless, "leakless", "l", false, "Use leakless mode to ensure browser instances are closed after search")
 	RootCmd.PersistentFlags().BoolVarP(&config.Server.IsRawRequests, "raw", "r", false, "Disable browser usage, use HTTP requests")
 	RootCmd.PersistentFlags().BoolVarP(&config.App.IsLeaveHead, "leave", "", false, "Leave browser and tabs opened after search is made")
-	RootCmd.PersistentFlags().StringVarP(&config.Config2Capcha.ApiKey, "2captcha_key", "", "", "2 captcha api key")
 	RootCmd.PersistentFlags().StringVarP(&config.Proxies.Global, "proxy", "x", "", "Force a single proxy for all engines (same as proxies.global)")
 	RootCmd.PersistentFlags().BoolVar(&config.App.DebugEndpoints, "debug-endpoints", false, "Deprecated: use the local fingerprint-check command")
 	RootCmd.PersistentFlags().BoolVarP(&config.Server.Insecure, "insecure", "k", false, "Allow insecure TLS connections")

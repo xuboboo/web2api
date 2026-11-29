@@ -189,6 +189,11 @@ type EngineCooldownStatus struct {
 	Reason            string
 	ConsecutiveBlocks int
 	LastErrorAt       time.Time
+	// StepsMinutes is the engine's effective cooldown tier ladder (minutes) —
+	// per-engine override applied. Surfaced so the console can render a
+	// progress bar with the correct span (the frontend previously assumed the
+	// global 10/30/120 tiers while config gave baidu 2/10/30).
+	StepsMinutes []int
 }
 
 // engineCooldownManager owns one engineCooldownState per engine.
@@ -347,6 +352,7 @@ func (m *engineCooldownManager) Status(engine string) EngineCooldownStatus {
 		Reason:            st.reason,
 		ConsecutiveBlocks: st.consecutiveBlocks,
 		LastErrorAt:       st.lastErrorAt,
+		StepsMinutes:      m.cfgFor(engine).StepsMinutes,
 	}
 }
 

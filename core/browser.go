@@ -39,10 +39,6 @@ type BrowserOpts struct {
 	// WaitLoadTime caps the document load-event wait after navigation. Selector
 	// parsing still decides whether the page is usable after this wait expires.
 	WaitLoadTime time.Duration
-	// CaptchaSolverApiKey enables 2Captcha integration for supported engines.
-	CaptchaSolverApiKey string
-	// CaptchaSolverEnabled gates solver invocation regardless of engine flags.
-	CaptchaSolverEnabled bool
 	// BrowserPath optionally points to a specific browser executable.
 	BrowserPath string
 	// ProxyURL defines the upstream proxy for browser traffic.
@@ -239,10 +235,9 @@ func (b *Browser) configureRequestBlocking(ctx context.Context, page *rod.Page) 
 // Browser wraps a launched Chromium instance used by engine implementations.
 type Browser struct {
 	BrowserOpts
-	proxyUser     string
-	proxyPass     string
-	conn          *browserConnection
-	CaptchaSolver *CaptchaSolver
+	proxyUser string
+	proxyPass string
+	conn      *browserConnection
 }
 
 type browserConnection struct {
@@ -284,10 +279,6 @@ func NewBrowser(opts BrowserOpts) (*Browser, error) {
 	}
 	if err := b.launchBrowser(); err != nil {
 		return nil, err
-	}
-	if opts.CaptchaSolverEnabled && opts.CaptchaSolverApiKey != "" {
-		b.CaptchaSolver = NewSolver(opts.CaptchaSolverApiKey)
-		logrus.Debug("Captcha solver initialized")
 	}
 	return b, nil
 }
@@ -373,8 +364,6 @@ func browserOptsLogFields(opts BrowserOpts) logrus.Fields {
 		"language_code":           opts.LanguageCode,
 		"wait_requests":           opts.WaitRequests,
 		"leave_page_open":         opts.LeavePageOpen,
-		"captcha_solver_enabled":  opts.CaptchaSolverEnabled,
-		"captcha_solver_has_key":  strings.TrimSpace(opts.CaptchaSolverApiKey) != "",
 		"browser_path_configured": strings.TrimSpace(opts.BrowserPath) != "",
 		"proxy":                   maskedProxyLogValue(opts.ProxyURL),
 		"insecure":                opts.Insecure,

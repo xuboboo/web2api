@@ -42,6 +42,22 @@ func jobError(status int, code, message string) error {
 	return &core.APIError{HTTPStatus: status, ErrorCode: code, Reason: strings.ToUpper(code), Message: message}
 }
 
+// jobRetryAfterSeconds derives the Retry-After for the async-job error
+// envelope: quota resets at local midnight, rate limits at the configured
+// per-key window, and transient storage/queue conditions deserve a bounded
+// backoff rather than an immediate hammer.
+func jobRetryAfterSeconds(p *Platform, status int, code string) int {
+	switch {
+	case status == fiber.StatusTooManyRequests && code == "quota_exceeded":
+		return secondsUntilLocalMidnight(time.Now())
+	case status == fiber.StatusTooManyRequests:
+		return retryAfterSecondsForRate(p.securityValue().APIRatePerMinute)
+	case status == fiber.StatusServiceUnavailable:
+		return 30
+	}
+	return 0
+}
+
 func (p *Platform) submitConsoleJob(c *fiber.Ctx) error {
 	var body struct {
 		KeyID   string   `json:"key_id"`
@@ -72,8 +88,15 @@ func acceptedJob(job *core.IndexJob, replayed bool, prefix string) fiber.Map {
 // Only authenticated API routes that already consumed a key rate token set keyRateChecked.
 // The durable task is staged, then charged atomically, then made runnable.
 func (p *Platform) enqueueBilled(ctx context.Context, userID, keyID, idempotency string, urls, engines []string, ip string, keyRateChecked bool) (*core.IndexJob, bool, error) {
+	// jobError leaves RetryAfterSeconds at 0; every retryable answer here must
+	// carry one (契约 B: 429/503 一律带 Retry-After — previously only the guard
+	// layer did, so async-job quota/rate/storage failures broke the contract).
 	fail := func(status int, code, msg string) (*core.IndexJob, bool, error) {
-		return nil, false, jobError(status, code, msg)
+		e := jobError(status, code, msg)
+		if apiErr, ok := e.(*core.APIError); ok {
+			apiErr.RetryAfterSeconds = jobRetryAfterSeconds(p, status, code)
+		}
+		return nil, false, e
 	}
 	if p.StoreKind() != "bbolt" {
 		return fail(503, "storage_unavailable", "持久化存储不可用")

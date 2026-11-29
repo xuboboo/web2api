@@ -137,16 +137,42 @@ func writeTimeoutFor(opts ServerOptions) time.Duration {
 	return limit
 }
 
-// ConcurrencyLimitMiddleware caps the number of in-flight search/index requests.
-// It bounds peak browser memory on small servers without changing engine
-// behavior, fingerprint, or result - excess requests queue instead of opening
-// more renderer contexts. limit<=0 disables the gate.
+// isEngineBackedPath reports whether the request path drives engine work
+// (dedicated search, index-check batches, the console playground check, or the
+// MCP agent plane). The concurrency gate applies only to these: it exists to
+// bound peak browser memory, and a global gate also queued /health, /ready,
+// static assets and admin API behind slow engine requests — one 20-URL index
+// batch (minutes) stalled orchestrator probes long enough to fail them
+// (measured: /health 18ms idle → 4s with two requests in flight on the live
+// deployment).
+func isEngineBackedPath(path string) bool {
+	p := strings.TrimSuffix(strings.ToLower(path), "/")
+	if !strings.HasPrefix(p, BasePath+"/") {
+		return false
+	}
+	if strings.HasSuffix(p, "/search") ||
+		strings.HasSuffix(p, "/v1/index/check") ||
+		strings.HasSuffix(p, "/playground/check") {
+		return true
+	}
+	return p == BasePath+"/mcp"
+}
+
+// ConcurrencyLimitMiddleware caps the number of in-flight engine-backed
+// requests (search / index check / playground / MCP). It bounds peak browser
+// memory on small servers without changing engine behavior, fingerprint, or
+// result - excess requests queue instead of opening more renderer contexts.
+// Health probes, static assets and admin API are deliberately outside the
+// gate. limit<=0 disables the gate.
 func ConcurrencyLimitMiddleware(limit int) fiber.Handler {
 	if limit <= 0 {
 		return func(c *fiber.Ctx) error { return c.Next() }
 	}
 	sem := make(chan struct{}, limit)
 	return func(c *fiber.Ctx) error {
+		if !isEngineBackedPath(c.Path()) {
+			return c.Next()
+		}
 		select {
 		case sem <- struct{}{}:
 			defer func() { <-sem }()

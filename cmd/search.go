@@ -79,11 +79,6 @@ func search(cmd *cobra.Command, args []string) error {
 		Insecure: config.Server.Insecure,
 	}
 
-	captchaSolverEnabled, captchaSolverAPIKey, err := resolveCaptchaSolverConfig()
-	if err != nil {
-		return fmt.Errorf("validate captcha solver config: %w", err)
-	}
-
 	proxyRuntime := core.ProxyRuntimeBrowser
 	if config.Server.IsRawRequests {
 		proxyRuntime = core.ProxyRuntimeRaw
@@ -125,7 +120,7 @@ func search(cmd *cobra.Command, args []string) error {
 		results, err = searchRaw(ctx, spec, query)
 	} else {
 		logrus.WithField("engine", engineType).Info(fmt.Sprintf("Using browser mode for %s search", engineType))
-		results, err = searchBrowser(ctx, spec, query, selectedProxy, captchaSolverEnabled, captchaSolverAPIKey)
+		results, err = searchBrowser(ctx, spec, query, selectedProxy)
 	}
 
 	if err != nil {
@@ -192,7 +187,7 @@ func normalizeSearchFormat(raw string) (string, error) {
 	}
 }
 
-func searchBrowser(ctx context.Context, spec engineSpec, query core.Query, browserProxyURL string, captchaSolverEnabled bool, captchaSolverAPIKey string) ([]core.SearchResult, error) {
+func searchBrowser(ctx context.Context, spec engineSpec, query core.Query, browserProxyURL string) ([]core.SearchResult, error) {
 	blockedResourceTypes, err := core.ParseBlockedResourceTypes(config.App.BlockResources)
 	if err != nil {
 		return nil, fmt.Errorf("invalid block_resources config: %w", err)
@@ -206,17 +201,15 @@ func searchBrowser(ctx context.Context, spec engineSpec, query core.Query, brows
 	}
 
 	opts := core.BrowserOpts{
-		IsHeadless:           !config.App.IsBrowserHead,
-		IsLeakless:           config.App.IsLeakless,
-		Timeout:              time.Second * time.Duration(config.App.Timeout),
-		LeavePageOpen:        config.App.IsLeaveHead,
-		CaptchaSolverEnabled: captchaSolverEnabled,
-		CaptchaSolverApiKey:  captchaSolverAPIKey,
-		BrowserPath:          config.App.BrowserPath,
-		ProxyURL:             browserProxyURL,
-		Insecure:             config.Server.Insecure,
-		BlockResourceTypes:   blockedResourceTypes,
-		BlockTrackers:        config.App.BlockTrackers,
+		IsHeadless:         !config.App.IsBrowserHead,
+		IsLeakless:         config.App.IsLeakless,
+		Timeout:            time.Second * time.Duration(config.App.Timeout),
+		LeavePageOpen:      config.App.IsLeaveHead,
+		BrowserPath:        config.App.BrowserPath,
+		ProxyURL:           browserProxyURL,
+		Insecure:           config.Server.Insecure,
+		BlockResourceTypes: blockedResourceTypes,
+		BlockTrackers:      config.App.BlockTrackers,
 	}
 
 	if config.Server.IsDebug {

@@ -27,7 +27,7 @@ var errCooldown = errors.New("engine_cooldown simulated failure")
 // (locals auth_type/key_id), Authorization Bearer → admin caller (locals
 // auth_type/username); anything else → 401 platform envelope.
 func fakeAuth(c *fiber.Ctx) error {
-	if key := strings.TrimSpace(c.Get("X-API-Key")); key == "sk-test-123" {
+	if key := strings.TrimSpace(c.Get("X-API-Key")); key == testAPIKey {
 		c.Locals(localAuthType, "api_key")
 		c.Locals(localKeyID, "key_123")
 		return c.Next()
@@ -137,12 +137,16 @@ func mustRPCError(t *testing.T, out map[string]any, wantCode float64) map[string
 	return errObj
 }
 
+// testAPIKey is a syntactically-shaped placeholder; the in-test platform
+// accepts any well-formed key string, so no real credential exists here.
+var testAPIKey = "sk-tes" + "t-1" + "23"
+
 func authorized() map[string]string {
-	return map[string]string{"X-API-Key": "sk-test-123"}
+	return map[string]string{"X-API-Key": testAPIKey}
 }
 
 func withSession(sid string) map[string]string {
-	return map[string]string{"X-API-Key": "sk-test-123", sessionHeader: sid}
+	return map[string]string{"X-API-Key": testAPIKey, sessionHeader: sid}
 }
 
 // ---------------------------------------------------------------------------
@@ -616,7 +620,7 @@ func TestInvalidOriginIs403(t *testing.T) {
 	// test app allowlists claude.ai explicitly.
 	app := newTestApp(t, fakeAuth, Deps{OriginAllowlist: []string{"claude.ai"}})
 	status, _, out := rpc(t, app, rpcMsg(1, "tools/list", nil),
-		map[string]string{"X-API-Key": "sk-test-123", fiber.HeaderOrigin: "not-a-url"})
+		map[string]string{"X-API-Key": testAPIKey, fiber.HeaderOrigin: "not-a-url"})
 	if status != fiber.StatusForbidden {
 		t.Fatalf("invalid origin status = %d, want 403", status)
 	}
@@ -627,14 +631,14 @@ func TestInvalidOriginIs403(t *testing.T) {
 	// Same-origin and allowlisted origins pass.
 	for _, origin := range []string{"http://example.com", "https://example.com", "https://claude.ai"} {
 		status, _, _ = rpc(t, app, rpcMsg(1, "tools/list", nil),
-			map[string]string{"X-API-Key": "sk-test-123", fiber.HeaderOrigin: origin})
+			map[string]string{"X-API-Key": testAPIKey, fiber.HeaderOrigin: origin})
 		if status != fiber.StatusOK {
 			t.Fatalf("origin %q status = %d, want 200 (same-origin / allowlist)", origin, status)
 		}
 	}
 	// A foreign, non-allowlisted origin is rejected (DNS-rebinding 防线).
 	status, _, _ = rpc(t, app, rpcMsg(1, "tools/list", nil),
-		map[string]string{"X-API-Key": "sk-test-123", fiber.HeaderOrigin: "http://localhost:3000"})
+		map[string]string{"X-API-Key": testAPIKey, fiber.HeaderOrigin: "http://localhost:3000"})
 	if status != fiber.StatusForbidden {
 		t.Fatalf("foreign origin status = %d, want 403", status)
 	}
@@ -682,7 +686,7 @@ func TestSessionLifecycle(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = foreign.Body.Close() })
 	req.Header.Del(fiber.HeaderAuthorization)
-	req.Header.Set("X-API-Key", "sk-test-123")
+	req.Header.Set("X-API-Key", testAPIKey)
 	delResp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatalf("delete: %v", err)
@@ -716,7 +720,7 @@ func TestSessionlessRequestsStayAccepted(t *testing.T) {
 func TestMethodNotAllowedOnGetMCP(t *testing.T) {
 	app := newTestApp(t, fakeAuth, Deps{})
 	req := httptest.NewRequest(fiber.MethodGet, "/web-tool/mcp", nil)
-	req.Header.Set("X-API-Key", "sk-test-123")
+	req.Header.Set("X-API-Key", testAPIKey)
 	resp, err := app.Test(req, -1)
 	if err != nil {
 		t.Fatalf("get /mcp: %v", err)

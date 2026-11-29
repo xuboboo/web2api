@@ -251,6 +251,7 @@ func (s *jsonStore) CommitJobCharge(marker string, charge jobCharge, rec *UsageR
 	if units <= 0 || (key.DailyQuota > 0 && units > key.DailyQuota-usedTodayUnits(key, at)) {
 		return jobCharge{}, false, errJobChargeQuotaExceeded
 	}
+	charge.CreatedAt = at
 	raw, err := json.Marshal(charge)
 	if err != nil {
 		return jobCharge{}, false, err
@@ -441,6 +442,55 @@ func (s *jsonStore) DeleteSession(id string) (bool, error) {
 	}
 	delete(s.data.Sessions, id)
 	return true, s.saveLocked()
+}
+
+// PruneSessionsBefore physically deletes sessions whose expiry passed before
+// cutoff (mirrors the bbolt implementation).
+func (s *jsonStore) PruneSessionsBefore(cutoff time.Time) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	deleted := 0
+	for id, sess := range s.data.Sessions {
+		if sess != nil && sess.ExpiresAt.Before(cutoff) {
+			delete(s.data.Sessions, id)
+			deleted++
+		}
+	}
+	if deleted > 0 {
+		return deleted, s.saveLocked()
+	}
+	return deleted, nil
+}
+
+// PruneJobChargeMarkers deletes aged idempotency markers (mirrors the bbolt
+// implementation; legacy zero-time markers retire only for terminal jobs).
+func (s *jsonStore) PruneJobChargeMarkers(cutoff time.Time, terminal func(jobID string) bool) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	deleted := 0
+	for name, encoded := range s.data.Settings {
+		if !strings.HasPrefix(name, "job_charge_") {
+			continue
+		}
+		raw, err := base64.StdEncoding.DecodeString(encoded)
+		if err != nil {
+			continue
+		}
+		var charge jobCharge
+		if err := json.Unmarshal(raw, &charge); err != nil {
+			continue
+		}
+		aged := !charge.CreatedAt.IsZero() && charge.CreatedAt.Before(cutoff)
+		legacyFinished := charge.CreatedAt.IsZero() && terminal != nil && terminal(charge.JobID)
+		if aged || legacyFinished {
+			delete(s.data.Settings, name)
+			deleted++
+		}
+	}
+	if deleted > 0 {
+		return deleted, s.saveLocked()
+	}
+	return deleted, nil
 }
 
 func (s *jsonStore) DeleteAllSessions(keepID string) (int, error) {
