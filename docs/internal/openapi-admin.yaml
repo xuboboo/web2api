@@ -1860,8 +1860,8 @@ paths:
       operationId: cleanupLogs
       summary: 手动清理过期滚动日志(JWT, admin)
       description: |
-        最小角色 admin。按 mtime 删除超过 app.log_retention_days 的 logs.txt.N 与 audit.log.N,
-        不删除当前日志文件;过期黑名单规则不会被清理。
+        最小角色 admin。按 mtime 删除超过 app.log_retention_days 的 logs.txt.N、audit.log.N 与
+        api_calls.log.N,并按记录时间清理三个活动文件中的过期行;过期黑名单规则不会被清理。
       security:
         - BearerAuth: []
       responses:
@@ -1875,6 +1875,10 @@ paths:
                   ok: { type: boolean, example: true }
                   removed_serve: { type: integer, example: 3 }
                   removed_audit: { type: integer, example: 2 }
+                  removed_api_calls: { type: integer, example: 1 }
+                  pruned_active_serve: { type: integer, example: 12 }
+                  pruned_active_audit: { type: integer, example: 3 }
+                  pruned_active_api_calls: { type: integer, example: 8 }
         "401":
           description: JWT 缺失/过期(平台信封)
           content:
@@ -2256,6 +2260,136 @@ paths:
             text/html:
               schema: { type: string }
 
+  /api/api-calls:
+    get:
+      tags: [admin]
+      operationId: listAPICalls
+      summary: API 调用日志检索(JWT, viewer+)
+      description: |
+        逐条记录公开 API、管理 API 与 MCP 调用。查询端点自身不写回日志;
+        limit 最大 200,offset 从 0 起。
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: method, in: query, schema: { type: string }, description: 精确匹配请求方法。 }
+        - { name: path, in: query, schema: { type: string }, description: 路径子串。 }
+        - { name: status, in: query, schema: { type: integer }, description: 精确匹配 HTTP 状态。 }
+        - { name: key_prefix, in: query, schema: { type: string }, description: 密钥公开前缀。 }
+        - { name: request_id, in: query, schema: { type: string }, description: 与用量账本 request_id 交叉定位。 }
+        - { name: since, in: query, schema: { type: string, format: date-time }, description: RFC3339 起始时间。 }
+        - { name: limit, in: query, schema: { type: integer, default: 50, maximum: 200 } }
+        - { name: offset, in: query, schema: { type: integer, default: 0 } }
+      responses:
+        "200":
+          description: 调用记录(新→旧)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: { type: integer }
+                  limit: { type: integer }
+                  offset: { type: integer }
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/APICallEntry" }
+        "401":
+          description: JWT 缺失/过期
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlatformError" }
+        "403":
+          description: 角色不足
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ForbiddenError" }
+    delete:
+      tags: [admin]
+      operationId: clearAPICalls
+      summary: 清空 API 调用日志(JWT, admin)
+      description: 截断当前文件并删除全部轮转归档,不可恢复;操作写入审计轨迹,不写回调用日志。
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: 清空结果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, example: true }
+                  cleared: { type: integer, description: 删除的记录数 }
+                  removed_archives: { type: integer, description: 删除的归档文件数 }
+        "403":
+          description: 角色不足
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ForbiddenError" }
+
+  /api/api-calls/export:
+    get:
+      tags: [admin]
+      operationId: exportAPICalls
+      summary: 导出 API 调用日志(JWT, viewer+)
+      description: 与检索端点相同的筛选条件,不分页;默认 CSV 附件,format=json 返回数组。
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: method, in: query, schema: { type: string } }
+        - { name: path, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: integer } }
+        - { name: key_prefix, in: query, schema: { type: string } }
+        - { name: request_id, in: query, schema: { type: string } }
+        - { name: since, in: query, schema: { type: string, format: date-time } }
+        - { name: format, in: query, schema: { type: string, enum: [csv, json], default: csv } }
+      responses:
+        "200":
+          description: 导出内容
+          content:
+            text/csv:
+              schema: { type: string }
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/APICallEntry" }
+        "400":
+          description: format 或 since 参数无效
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlatformError" }
+
+  /api/api-calls/{requestId}:
+    delete:
+      tags: [admin]
+      operationId: deleteAPICall
+      summary: 按 request_id 删除调用记录(JWT, admin)
+      description: 当前文件与全部轮转归档都会处理;未找到返回 removed=0(幂等)。
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string, maxLength: 128 } }
+      responses:
+        "200":
+          description: 删除结果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, example: true }
+                  removed: { type: integer }
+        "400":
+          description: request_id 为空或超过 128 字符
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlatformError" }
+        "403":
+          description: 角色不足
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ForbiddenError" }
+
 components:
   securitySchemes:
     MetricsTokenAuth:
@@ -2393,6 +2527,20 @@ components:
         message: { type: string }
         source: { type: string, example: logs.txt.1 }
 
+    APICallEntry:
+      type: object
+      description: 一条 API 调用记录(不含请求头原文、请求体或完整密钥)。
+      properties:
+        ts: { type: string, format: date-time }
+        method: { type: string, example: GET }
+        path: { type: string, example: /web-tool/v1/index/check }
+        status: { type: integer, example: 200 }
+        took_ms: { type: integer, example: 42 }
+        ip: { type: string, example: 127.0.0.1 }
+        key_prefix: { type: string, example: sk-w2a-012345 }
+        actor: { type: string, example: admin }
+        request_id: { type: string, example: 01936d3a-8f2e-7d4a-9c1b-2e6f8a0b3c5d }
+
     LogConfigView:
       type: object
       description: 日志轮转与保留配置(只读)。
@@ -2403,6 +2551,7 @@ components:
         format: { type: string, enum: [text, json] }
         file_logging_enabled: { type: boolean, example: true, description: false=当前进程未写 logs.txt(quiet/debug/关闭落盘) }
         audit_retention_days: { type: integer, example: 30 }
+        api_call_retention_days: { type: integer, example: 30 }
 
     IndexJobAccepted:
       type: object

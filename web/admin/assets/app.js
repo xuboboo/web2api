@@ -39,7 +39,9 @@
     '#/overview': { title: '总览', desc: '平台调用统计、近 14 日用量趋势与引擎健康一览。' },
     '#/engines': { title: '引擎状态', desc: '四大搜索引擎的运行、冷却与熔断状态,支持强制恢复与强制冷却。' },
     '#/keys': { title: 'API 密钥', desc: '公网 API 鉴权密钥的创建、配额与启停管理。' },
-    '#/usage': { title: '使用日志', desc: '每次收录查询与搜索调用的明细记录,支持按密钥筛选。' },
+    '#/calls': { title: '调用与用量', desc: '计费明细与请求明细双视图:配额/对账以计费明细为准,排障用请求明细。' },
+    '#/usage': { title: '调用与用量·计费明细', desc: '旧地址已合并到「调用与用量」,当前展示计费明细。' },
+    '#/api-calls': { title: '调用与用量·请求明细', desc: '旧地址已合并到「调用与用量」,当前展示请求明细。' },
     '#/jobs': { title: '批量任务', desc: '提交批次、查看进度与结果，并管理定时巡检计划。' },
     '#/playground': { title: '在线调试', desc: '在面板内发起一次真实收录查询,结果与 POST /v1/index/check 完全一致。' },
     '#/agents': { title: 'Agent 集成', desc: 'MCP 端点与 Claude / Dify / n8n / LangChain 的接入配置。' },
@@ -48,7 +50,7 @@
     '#/logs': { title: '系统日志', desc: '服务与审计日志检索、日志配置查看及过期日志清理。' },
     '#/blacklist': { title: '黑名单', desc: '按 IP / CIDR 屏蔽来源,支持到期时间与命中统计。' }
   };
-  var ROUTE_RE = /^#\/(overview|engines|keys|usage|jobs|playground|agents|settings|users|logs|blacklist)$/;
+  var ROUTE_RE = /^#\/(overview|engines|keys|calls|usage|api-calls|jobs|playground|agents|settings|users|logs|blacklist)$/;
 
   var ENGINE_LABEL = { baidu: '百度', sogou: '搜狗', so360: '360 搜索', bing: '必应' };
   var ENGINE_ORDER = ['baidu', 'sogou', 'so360', 'bing'];
@@ -979,6 +981,11 @@
       window.scrollTo(0, 0); // P-06:切页滚动复位(移动端不再落在页底)
       return;
     }
+    // 旧路由别名统一收敛到 canonical 地址,保证导航高亮与页头一致。
+    if (hash === '#/usage' || hash === '#/api-calls') {
+      location.hash = '#/calls';
+      return;
+    }
     showApp();
     setActiveNav(hash);
     var meta = PAGE_META[hash] || { title: '管理控制台' };
@@ -988,7 +995,7 @@
     if (hash === '#/overview') pageOverview(root, actions);
     else if (hash === '#/engines') pageEngines(root, actions);
     else if (hash === '#/keys') pageKeys(root, actions);
-    else if (hash === '#/usage') pageUsage(root, actions);
+    else if (hash === '#/calls') pageCallLogs(root, actions);
     else if (hash === '#/jobs') pageJobs(root);
     else if (hash === '#/users') pageUsers(root, actions);
     else if (hash === '#/logs') pageLogs(root, actions);
@@ -2713,6 +2720,68 @@
     setTimeout(function () { copyBtn.focus(); }, 0);
   }
 
+  /* ================= 7d. 页面:调用与用量(计费明细 / 请求明细) ================= */
+
+  /* 两个端点口径不同但用户关注同一件事:一次 API 调用发生了什么。
+   * 合并为单一导航 + 双视图,不合并底层数据:计费账本仍是配额/对账权威,
+   * 请求明细是排障视角(含管理面与被拒请求)。旧地址 #/usage 与 #/api-calls
+   * 在 renderRoute 里自动跳转到这里。 */
+  function pageCallLogs(root, actions) {
+    root.appendChild(el('p', {
+      class: 'page-note',
+      text: '计费明细来自用量账本(units / outcome),是配额、对账与统计的权威口径;请求明细来自 API 调用日志,包含管理面与被拒请求,用于排障。两者互不替代,可通过 request_id 互相定位。'
+    }));
+
+    var tabUsage = el('button', {
+      class: 'on', type: 'button', role: 'tab', 'aria-selected': 'true',
+      text: '计费明细'
+    });
+    var tabCalls = el('button', {
+      type: 'button', role: 'tab', 'aria-selected': 'false',
+      text: '请求明细'
+    });
+    root.appendChild(el('div', { class: 'page-toolbar' },
+      el('div', { class: 'toolbar-actions' },
+        el('div', { class: 'utabs', role: 'tablist', 'aria-label': '日志视图' }, tabUsage, tabCalls))));
+
+    var usagePane = el('div', { role: 'tabpanel' });
+    var callsPane = el('div', { role: 'tabpanel', hidden: 'hidden' });
+    root.appendChild(usagePane);
+    root.appendChild(callsPane);
+
+    var usageActions = el('div', { class: 'toolbar-actions' });
+    var callsActions = el('div', { class: 'toolbar-actions' });
+    usagePane.appendChild(el('div', { class: 'page-toolbar' }, usageActions));
+    callsPane.appendChild(el('div', { class: 'page-toolbar' }, callsActions));
+
+    pageUsage(usagePane, usageActions);
+    var callsAPI = pageAPICalls(callsPane, callsActions) || {};
+
+    function activate(tab) {
+      var isUsage = tab !== 'calls';
+      usagePane.hidden = !isUsage;
+      callsPane.hidden = isUsage;
+      tabUsage.classList.toggle('on', isUsage);
+      tabCalls.classList.toggle('on', !isUsage);
+      tabUsage.setAttribute('aria-selected', String(isUsage));
+      tabCalls.setAttribute('aria-selected', String(!isUsage));
+    }
+    tabUsage.addEventListener('click', function () { activate('usage'); });
+    tabCalls.addEventListener('click', function () { activate('calls'); });
+
+    if (window.w2aOpenCallHandler) {
+      window.removeEventListener('w2a:open-call', window.w2aOpenCallHandler);
+    }
+    window.w2aOpenCallHandler = function (ev) {
+      var id = ev && ev.detail && ev.detail.requestId;
+      if (!id) return;
+      activate('calls');
+      if (typeof callsAPI.setRequestID === 'function') callsAPI.setRequestID(id);
+    };
+    window.addEventListener('w2a:open-call', window.w2aOpenCallHandler);
+    activate('usage');
+  }
+
   /* ================= 7d. 页面:使用日志 ================= */
 
   function pageUsage(root, actions) {
@@ -3014,7 +3083,8 @@
       units: Number(it.units) || 0,
       status: Number(it.status) || 0,
       took_ms: Number(it.took_ms) || 0,
-      outcome: it.outcome || ''
+      outcome: it.outcome || '',
+      request_id: it.request_id || ''
     };
     var statusCls = 'term-status';
     var n = Number(it.status);
@@ -3029,6 +3099,12 @@
       el('pre', { class: 'term-pre', html: highlightJson(JSON.stringify(record, null, 2)) }),
       el('div', { class: 'term-foot' },
         el('span', { text: String(it.endpoint || '/v1/index/check') }),
+        it.request_id ? el('button', {
+          class: 'btn btn-text', type: 'button', text: '在请求明细中查看',
+          onclick: function () {
+            window.dispatchEvent(new CustomEvent('w2a:open-call', { detail: { requestId: it.request_id } }));
+          }
+        }) : null,
         el('span', { class: statusCls }, el('i'), el('span', { text: isNaN(n) ? '—' : n + ' ' + httpReason(n) }))));
   }
 
@@ -4469,6 +4545,212 @@ async def run():
     setTimeout(function () { pwdInput.focus(); }, 0);
   }
 
+  /* ---------- API 调用日志 ---------- */
+
+  function pageAPICalls(root, actions) {
+    var st = { offset: 0, limit: 50 };
+    var first = true;
+    var seq = 0;
+
+    actions.appendChild(el('button', {
+      class: 'btn btn-secondary btn-sm', type: 'button',
+      html: ICONS.refresh + '<span>刷新</span>',
+      onclick: function () { loadList(); }
+    }));
+    actions.appendChild(el('button', {
+      class: 'btn btn-ghost btn-sm', type: 'button', text: '导出 CSV', onclick: exportCSV
+    }));
+    var canDeleteCalls = currentRole() === 'admin';
+    var clearBtn = null;
+    if (canDeleteCalls) {
+      clearBtn = el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: '清空日志', onclick: clearAll });
+      actions.appendChild(clearBtn);
+    } else {
+      root.appendChild(roleHintNode('当前为只读角色,仅可查询日志;删除操作已隐藏。'));
+    }
+
+    var methodSel = el('select', { class: 'inline-select', 'aria-label': '请求方法' });
+    [['', '全部方法'], ['GET', 'GET'], ['POST', 'POST'], ['PATCH', 'PATCH'], ['DELETE', 'DELETE'], ['PUT', 'PUT']].forEach(function (p) {
+      methodSel.appendChild(el('option', { value: p[0], text: p[1] }));
+    });
+    var pathInput = el('input', { class: 'input', type: 'search', placeholder: '路径关键字…', 'aria-label': '路径关键字' });
+    var statusInput = el('input', { class: 'input', type: 'number', min: '100', max: '599', placeholder: '状态码', 'aria-label': '状态码' });
+    var requestIdInput = el('input', { class: 'input', type: 'search', placeholder: '请求 ID…', 'aria-label': '请求 ID' });
+    var prefixInput = el('input', { class: 'input', type: 'search', placeholder: '密钥前缀…', 'aria-label': '密钥前缀' });
+    var sinceInput = el('input', { class: 'input', type: 'datetime-local', 'aria-label': '起始时间' });
+    var applyBtn = el('button', { class: 'btn btn-primary btn-sm', type: 'button', text: '查询', onclick: function () { st.offset = 0; loadList(); } });
+    var resetBtn = el('button', { class: 'btn btn-secondary btn-sm', type: 'button', text: '重置', onclick: function () {
+      methodSel.value = ''; pathInput.value = ''; statusInput.value = ''; requestIdInput.value = ''; prefixInput.value = ''; sinceInput.value = '';
+      st.offset = 0; loadList();
+    } });
+
+    root.appendChild(el('div', { class: 'page-toolbar' },
+      el('div', { class: 'toolbar-actions' },
+        el('span', { class: 'muted', text: '方法' }), methodSel,
+        el('span', { class: 'muted', text: '路径' }), pathInput,
+        el('span', { class: 'muted', text: '状态' }), statusInput),
+      el('div', { class: 'toolbar-actions' },
+        el('span', { class: 'muted', text: '请求 ID' }), requestIdInput,
+        el('span', { class: 'muted', text: '密钥前缀' }), prefixInput,
+        el('span', { class: 'muted', text: '起始时间' }), sinceInput,
+        applyBtn, resetBtn)));
+    root.appendChild(el('p', { class: 'page-note', text: '所有筛选在服务端生效;记录包含公开 API、管理 API 与 MCP 调用,密钥仅保留公开前缀。' }));
+
+    var card = el('div', { class: 'card' });
+    root.appendChild(card);
+
+    function currentUrl() {
+      var q = '?limit=' + st.limit + '&offset=' + st.offset;
+      if (methodSel.value) q += '&method=' + encodeURIComponent(methodSel.value);
+      if (pathInput.value.trim()) q += '&path=' + encodeURIComponent(pathInput.value.trim());
+      if (statusInput.value.trim()) {
+        var code = Number(statusInput.value.trim());
+        if (!isFinite(code) || code < 100 || code > 599) { toast('状态码无效', 'error'); return null; }
+        q += '&status=' + Math.floor(code);
+      }
+      if (requestIdInput.value.trim()) q += '&request_id=' + encodeURIComponent(requestIdInput.value.trim());
+      if (prefixInput.value.trim()) q += '&key_prefix=' + encodeURIComponent(prefixInput.value.trim());
+      if (sinceInput.value) {
+        var iso = fromLocalInputValue(sinceInput.value);
+        if (iso === undefined) { toast('起始时间无效', 'error'); return null; }
+        if (iso) q += '&since=' + encodeURIComponent(iso);
+      }
+      return '/api/api-calls' + q;
+    }
+
+    function loadList() {
+      var url = currentUrl();
+      if (!url) return;
+      var cur = ++seq;
+      if (first) {
+        first = false;
+        card.innerHTML = '';
+        card.appendChild(skeletonBlock([{ w: 'w40' }, { w: 'w80' }, { w: 'w80' }]));
+      } else {
+        card.classList.add('is-busy');
+      }
+      api('GET', url).then(function (data) {
+        if (cur !== seq) return;
+        card.classList.remove('is-busy');
+        card.innerHTML = '';
+        data = data || {};
+        var items = Array.isArray(data.items) ? data.items : [];
+        var total = Number(data.total) || 0;
+        if (!items.length && st.offset > 0 && total > 0) {
+          st.offset = Math.max(0, Math.floor((total - 1) / st.limit) * st.limit);
+          loadList();
+          return;
+        }
+        if (!items.length) {
+          card.appendChild(emptyNode('暂无 API 调用记录', '当前筛选条件下没有调用记录;可调整筛选条件后重试。'));
+          return;
+        }
+        card.appendChild(buildAPICallsTable(items, canDeleteCalls, deleteOne));
+        card.appendChild(buildAdminPagination(total, st.offset, st.limit, function (next) {
+          st.offset = next; loadList();
+        }));
+      }).catch(function (e) {
+        if (cur !== seq) return;
+        card.classList.remove('is-busy');
+        card.innerHTML = '';
+        card.appendChild(errorNode(e, loadList));
+      });
+    }
+
+    function exportCSV() {
+      var base = currentUrl();
+      if (!base) return;
+      var url = API_BASE + base.replace('/api/api-calls?', '/api/api-calls/export?') + '&format=csv';
+      fetch(url, {
+        credentials: 'same-origin', headers: { 'Authorization': 'Bearer ' + getToken() }
+      }).then(function (res) {
+        if (res.status === 401) onUnauthorized();
+        if (!res.ok) throw new Error('导出失败(HTTP ' + res.status + ')');
+        return res.blob();
+      }).then(function (blob) {
+        var link = URL.createObjectURL(blob);
+        var a = el('a', { href: link, download: 'api-calls.csv' });
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(link); }, 4000);
+      }).catch(function (e) { toast(e.message, 'error'); });
+    }
+
+    function deleteOne(id) {
+      confirmDialog({
+        title: '删除调用记录',
+        message: '确定删除请求 ID「' + id + '」的调用记录吗?该操作不可恢复。',
+        confirmText: '删除'
+      }).then(function (yes) {
+        if (!yes) return;
+        api('DELETE', '/api/api-calls/' + encodeURIComponent(id)).then(function (res) {
+          toast('已删除 ' + fmtNumber(res.removed) + ' 条记录', 'success');
+          loadList();
+        }).catch(function (e) { toast(e.message, 'error'); });
+      });
+    }
+
+    function clearAll() {
+      confirmDialog({
+        title: '清空 API 调用日志',
+        message: '确定清空全部 API 调用记录与历史归档吗?该操作不可恢复,审计轨迹仍会保留本次操作。',
+        confirmText: '清空'
+      }).then(function (yes) {
+        if (!yes) return;
+        setBtnLoading(clearBtn, true, '清空中…');
+        api('DELETE', '/api/api-calls').then(function (res) {
+          toast('已清空 ' + fmtNumber(res.cleared) + ' 条记录、' + fmtNumber(res.removed_archives) + ' 个归档', 'success');
+          st.offset = 0;
+          loadList();
+        }).catch(function (e) {
+          toast(e.message, 'error');
+        }).then(function () { setBtnLoading(clearBtn, false); });
+      });
+    }
+
+    loadList();
+    return {
+      setRequestID: function (id) {
+        requestIdInput.value = id || '';
+        st.offset = 0;
+        loadList();
+      }
+    };
+  }
+
+  function buildAPICallsTable(items, canDelete, onDelete) {
+    var thead = el('thead', null, el('tr', null,
+      el('th', { text: '时间' }),
+      el('th', { text: '方法' }),
+      el('th', { text: '路径' }),
+      el('th', { text: '状态' }),
+      el('th', { text: '耗时' }),
+      el('th', { text: '调用方' }),
+      el('th', { text: '请求 ID' }),
+      canDelete ? el('th', { text: '操作' }) : null));
+    var tbody = el('tbody');
+    items.forEach(function (it) {
+      it = it || {};
+      var status = Number(it.status) || 0;
+      var codeClass = status >= 500 ? 'is-err' : (status >= 400 ? 'is-warn' : 'is-ok');
+      tbody.appendChild(el('tr', null,
+        el('td', { class: 'td-mono', text: fmtDateTime(it.ts) }),
+        el('td', null, el('span', { class: 'pill', text: it.method || '—' })),
+        el('td', { class: 'td-mono', text: it.path || '—' }),
+        el('td', null, el('span', { class: 'pill ' + codeClass, text: String(status || '—') })),
+        el('td', { class: 'td-mono', text: (Number(it.took_ms) || 0) + ' ms' }),
+        el('td', { class: 'td-mono', text: it.actor || it.key_prefix || '—' }),
+        el('td', { class: 'td-mono', text: it.request_id || '—' }),
+        canDelete ? el('td', null, it.request_id ? el('button', {
+          class: 'btn btn-ghost btn-sm', type: 'button', text: '删除',
+          'aria-label': '删除请求 ' + it.request_id,
+          onclick: function () { onDelete(it.request_id); }
+        }) : null) : null));
+    });
+    return el('div', { class: 'table-wrap' }, el('table', { class: 'table' }, thead, tbody));
+  }
+
   /* ---------- 系统日志 ---------- */
 
   function pageLogs(root, actions) {
@@ -4591,7 +4873,8 @@ async def run():
           el('li', null, el('b', { text: '保留天数:' }), cfgVal(cfg.retention_days, ' 天')),
           el('li', null, el('b', { text: '日志格式:' }), cfgVal(cfg.format)),
           el('li', null, el('b', { text: '文件落盘:' }), cfg.file_logging_enabled === true ? '开启' : (cfg.file_logging_enabled === false ? '关闭' : '—')),
-          el('li', null, el('b', { text: '审计保留天数:' }), cfgVal(cfg.audit_retention_days, ' 天'))));
+          el('li', null, el('b', { text: '审计保留天数:' }), cfgVal(cfg.audit_retention_days, ' 天')),
+          el('li', null, el('b', { text: 'API 调用日志保留天数:' }), cfgVal(cfg.api_call_retention_days, ' 天'))));
       }).catch(function (e) {
         configBody.innerHTML = '';
         configBody.appendChild(el('div', { class: 'muted', text: '日志配置加载失败:' + e.message }));
@@ -4605,14 +4888,14 @@ async def run():
     function cleanupLogs() {
       confirmDialog({
         title: '清理日志',
-        message: '确定清理过期的服务日志与审计日志吗?被清理的文件不可恢复。',
+        message: '确定清理过期的服务日志、审计日志与 API 调用日志归档吗?被清理的文件不可恢复。',
         confirmText: '清理'
       }).then(function (yes) {
         if (!yes) return;
         setBtnLoading(cleanupBtn, true, '清理中…');
         api('POST', '/api/logs/cleanup').then(function (res) {
           res = res || {};
-          toast('已清理 ' + fmtNumber(res.removed_serve) + ' 个服务日志、' + fmtNumber(res.removed_audit) + ' 个审计日志', 'success');
+          toast('归档:服务 ' + fmtNumber(res.removed_serve) + '、审计 ' + fmtNumber(res.removed_audit) + '、API 调用 ' + fmtNumber(res.removed_api_calls) + ';活动文件过期行:服务 ' + fmtNumber(res.pruned_active_serve) + '、审计 ' + fmtNumber(res.pruned_active_audit) + '、API 调用 ' + fmtNumber(res.pruned_active_api_calls), 'success');
           loadList();
         }).catch(function (e) {
           toast(e.message, 'error');

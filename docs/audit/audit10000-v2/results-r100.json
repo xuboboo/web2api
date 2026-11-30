@@ -1,0 +1,807 @@
+{
+  "run": "r100",
+  "total": 100,
+  "passed": 100,
+  "results": [
+    {
+      "id": 1,
+      "category": "业务",
+      "name": "拒绝的收录请求返回400-i0",
+      "pass": true,
+      "detail": "status=400",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 2,
+      "category": "契约",
+      "name": "错误信封带request_id-i0",
+      "pass": true,
+      "detail": "{'error': 'bad_request', 'code': 400, 'request_id': '01a22b3a-4f8b-7005-9bb9-550a98b9790e', 'message': 'EMPTY_QUERY: que",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 3,
+      "category": "关联",
+      "name": "用量账本可查到同request_id-i0",
+      "pass": true,
+      "detail": "total=1",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 4,
+      "category": "关联",
+      "name": "调用日志按request_id过滤-i0",
+      "pass": true,
+      "detail": "total=0",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 5,
+      "category": "基础设施",
+      "name": "健康检查-i0",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 6,
+      "category": "基础设施",
+      "name": "控制台合并页导航-i0",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 7,
+      "category": "基础设施",
+      "name": "控制台脚本含双视图-i0",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 8,
+      "category": "认证",
+      "name": "匿名api/me返回401-i0",
+      "pass": true,
+      "detail": "status=401",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 9,
+      "category": "认证",
+      "name": "错误密码返回401-i0",
+      "pass": true,
+      "detail": "status=401",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 10,
+      "category": "认证",
+      "name": "me角色为admin-i0",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 11,
+      "category": "密钥",
+      "name": "完整key不出现在列表-i0",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 12,
+      "category": "调用日志",
+      "name": "信封与字段完整-i0",
+      "pass": true,
+      "detail": "items=8",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 13,
+      "category": "调用日志",
+      "name": "method过滤生效-i0",
+      "pass": true,
+      "detail": "items=4",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 14,
+      "category": "调用日志",
+      "name": "status过滤生效-i0",
+      "pass": true,
+      "detail": "items=2",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 15,
+      "category": "调用日志",
+      "name": "无效since返回400-i0",
+      "pass": true,
+      "detail": "status=400",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 16,
+      "category": "导出",
+      "name": "CSV表头与附件-i0",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 17,
+      "category": "导出",
+      "name": "JSON数组与非法format-i0",
+      "pass": true,
+      "detail": "json=200 bad=400",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 18,
+      "category": "清理",
+      "name": "配置含三类保留天数-i0",
+      "pass": true,
+      "detail": "body={'api_call_retention_days': 30, 'audit_retention_days': 30, 'backups': 5, 'file_logging_enabled': True, 'format': 'text'",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 19,
+      "category": "清理",
+      "name": "清理响应含活动计数-i0",
+      "pass": true,
+      "detail": "body={'ok': True, 'pruned_active_api_calls': 0, 'pruned_active_audit': 0, 'pruned_active_serve': 0, 'removed_api_calls': 0, 'removed_audit': 0, 'removed_serve': 0}",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 20,
+      "category": "审计",
+      "name": "审计端点可用-i0",
+      "pass": true,
+      "detail": "total=7",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 21,
+      "category": "业务",
+      "name": "拒绝的收录请求返回400-i1",
+      "pass": true,
+      "detail": "status=400",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 22,
+      "category": "契约",
+      "name": "错误信封带request_id-i1",
+      "pass": true,
+      "detail": "{'error': 'bad_request', 'code': 400, 'request_id': '01a22b3a-50c4-7deb-a1fc-d5e8869a7230', 'message': 'EMPTY_QUERY: que",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 23,
+      "category": "关联",
+      "name": "用量账本可查到同request_id-i1",
+      "pass": true,
+      "detail": "total=2",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 24,
+      "category": "关联",
+      "name": "调用日志按request_id过滤-i1",
+      "pass": true,
+      "detail": "total=0",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 25,
+      "category": "基础设施",
+      "name": "健康检查-i1",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 26,
+      "category": "基础设施",
+      "name": "控制台合并页导航-i1",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 27,
+      "category": "基础设施",
+      "name": "控制台脚本含双视图-i1",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 28,
+      "category": "认证",
+      "name": "匿名api/me返回401-i1",
+      "pass": true,
+      "detail": "status=401",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 29,
+      "category": "认证",
+      "name": "错误密码返回401-i1",
+      "pass": true,
+      "detail": "status=401",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 30,
+      "category": "认证",
+      "name": "me角色为admin-i1",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 31,
+      "category": "密钥",
+      "name": "完整key不出现在列表-i1",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 32,
+      "category": "调用日志",
+      "name": "信封与字段完整-i1",
+      "pass": true,
+      "detail": "items=10",
+      "at": "2026-11-30T14:52:51+08:00"
+    },
+    {
+      "id": 33,
+      "category": "调用日志",
+      "name": "method过滤生效-i1",
+      "pass": true,
+      "detail": "items=7",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 34,
+      "category": "调用日志",
+      "name": "status过滤生效-i1",
+      "pass": true,
+      "detail": "items=4",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 35,
+      "category": "调用日志",
+      "name": "无效since返回400-i1",
+      "pass": true,
+      "detail": "status=400",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 36,
+      "category": "导出",
+      "name": "CSV表头与附件-i1",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 37,
+      "category": "导出",
+      "name": "JSON数组与非法format-i1",
+      "pass": true,
+      "detail": "json=200 bad=400",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 38,
+      "category": "清理",
+      "name": "配置含三类保留天数-i1",
+      "pass": true,
+      "detail": "body={'api_call_retention_days': 30, 'audit_retention_days': 30, 'backups': 5, 'file_logging_enabled': True, 'format': 'text'",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 39,
+      "category": "清理",
+      "name": "清理响应含活动计数-i1",
+      "pass": true,
+      "detail": "body={'ok': True, 'pruned_active_api_calls': 0, 'pruned_active_audit': 0, 'pruned_active_serve': 0, 'removed_api_calls': 0, 'removed_audit': 0, 'removed_serve': 0}",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 40,
+      "category": "审计",
+      "name": "审计端点可用-i1",
+      "pass": true,
+      "detail": "total=12",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 41,
+      "category": "业务",
+      "name": "拒绝的收录请求返回400-i2",
+      "pass": true,
+      "detail": "status=400",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 42,
+      "category": "契约",
+      "name": "错误信封带request_id-i2",
+      "pass": true,
+      "detail": "{'error': 'bad_request', 'code': 400, 'request_id': '01a22b3a-522b-71df-b1b6-37f74ffcbd64', 'message': 'EMPTY_QUERY: que",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 43,
+      "category": "关联",
+      "name": "用量账本可查到同request_id-i2",
+      "pass": true,
+      "detail": "total=3",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 44,
+      "category": "关联",
+      "name": "调用日志按request_id过滤-i2",
+      "pass": true,
+      "detail": "total=0",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 45,
+      "category": "基础设施",
+      "name": "健康检查-i2",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 46,
+      "category": "基础设施",
+      "name": "控制台合并页导航-i2",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 47,
+      "category": "基础设施",
+      "name": "控制台脚本含双视图-i2",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 48,
+      "category": "认证",
+      "name": "匿名api/me返回401-i2",
+      "pass": true,
+      "detail": "status=401",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 49,
+      "category": "认证",
+      "name": "错误密码返回401-i2",
+      "pass": true,
+      "detail": "status=401",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 50,
+      "category": "认证",
+      "name": "me角色为admin-i2",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 51,
+      "category": "密钥",
+      "name": "完整key不出现在列表-i2",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 52,
+      "category": "调用日志",
+      "name": "信封与字段完整-i2",
+      "pass": true,
+      "detail": "items=10",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 53,
+      "category": "调用日志",
+      "name": "method过滤生效-i2",
+      "pass": true,
+      "detail": "items=10",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 54,
+      "category": "调用日志",
+      "name": "status过滤生效-i2",
+      "pass": true,
+      "detail": "items=6",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 55,
+      "category": "调用日志",
+      "name": "无效since返回400-i2",
+      "pass": true,
+      "detail": "status=400",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 56,
+      "category": "导出",
+      "name": "CSV表头与附件-i2",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 57,
+      "category": "导出",
+      "name": "JSON数组与非法format-i2",
+      "pass": true,
+      "detail": "json=200 bad=400",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 58,
+      "category": "清理",
+      "name": "配置含三类保留天数-i2",
+      "pass": true,
+      "detail": "body={'api_call_retention_days': 30, 'audit_retention_days': 30, 'backups': 5, 'file_logging_enabled': True, 'format': 'text'",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 59,
+      "category": "清理",
+      "name": "清理响应含活动计数-i2",
+      "pass": true,
+      "detail": "body={'ok': True, 'pruned_active_api_calls': 0, 'pruned_active_audit': 0, 'pruned_active_serve': 0, 'removed_api_calls': 0, 'removed_audit': 0, 'removed_serve': 0}",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 60,
+      "category": "审计",
+      "name": "审计端点可用-i2",
+      "pass": true,
+      "detail": "total=17",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 61,
+      "category": "业务",
+      "name": "拒绝的收录请求返回400-i3",
+      "pass": true,
+      "detail": "status=400",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 62,
+      "category": "契约",
+      "name": "错误信封带request_id-i3",
+      "pass": true,
+      "detail": "{'error': 'bad_request', 'code': 400, 'request_id': '01a22b3a-5320-77fa-8868-1ebb6ec2c6ca', 'message': 'EMPTY_QUERY: que",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 63,
+      "category": "关联",
+      "name": "用量账本可查到同request_id-i3",
+      "pass": true,
+      "detail": "total=4",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 64,
+      "category": "关联",
+      "name": "调用日志按request_id过滤-i3",
+      "pass": true,
+      "detail": "total=0",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 65,
+      "category": "基础设施",
+      "name": "健康检查-i3",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 66,
+      "category": "基础设施",
+      "name": "控制台合并页导航-i3",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 67,
+      "category": "基础设施",
+      "name": "控制台脚本含双视图-i3",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 68,
+      "category": "认证",
+      "name": "匿名api/me返回401-i3",
+      "pass": true,
+      "detail": "status=401",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 69,
+      "category": "认证",
+      "name": "错误密码返回401-i3",
+      "pass": true,
+      "detail": "status=401",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 70,
+      "category": "认证",
+      "name": "me角色为admin-i3",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 71,
+      "category": "密钥",
+      "name": "完整key不出现在列表-i3",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 72,
+      "category": "调用日志",
+      "name": "信封与字段完整-i3",
+      "pass": true,
+      "detail": "items=10",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 73,
+      "category": "调用日志",
+      "name": "method过滤生效-i3",
+      "pass": true,
+      "detail": "items=13",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 74,
+      "category": "调用日志",
+      "name": "status过滤生效-i3",
+      "pass": true,
+      "detail": "items=8",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 75,
+      "category": "调用日志",
+      "name": "无效since返回400-i3",
+      "pass": true,
+      "detail": "status=400",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 76,
+      "category": "导出",
+      "name": "CSV表头与附件-i3",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 77,
+      "category": "导出",
+      "name": "JSON数组与非法format-i3",
+      "pass": true,
+      "detail": "json=200 bad=400",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 78,
+      "category": "清理",
+      "name": "配置含三类保留天数-i3",
+      "pass": true,
+      "detail": "body={'api_call_retention_days': 30, 'audit_retention_days': 30, 'backups': 5, 'file_logging_enabled': True, 'format': 'text'",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 79,
+      "category": "清理",
+      "name": "清理响应含活动计数-i3",
+      "pass": true,
+      "detail": "body={'ok': True, 'pruned_active_api_calls': 0, 'pruned_active_audit': 0, 'pruned_active_serve': 0, 'removed_api_calls': 0, 'removed_audit': 0, 'removed_serve': 0}",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 80,
+      "category": "审计",
+      "name": "审计端点可用-i3",
+      "pass": true,
+      "detail": "total=22",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 81,
+      "category": "业务",
+      "name": "拒绝的收录请求返回400-i4",
+      "pass": true,
+      "detail": "status=400",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 82,
+      "category": "契约",
+      "name": "错误信封带request_id-i4",
+      "pass": true,
+      "detail": "{'error': 'bad_request', 'code': 400, 'request_id': '01a22b3a-54cd-77ec-88f5-3462d85ac7f9', 'message': 'EMPTY_QUERY: que",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 83,
+      "category": "关联",
+      "name": "用量账本可查到同request_id-i4",
+      "pass": true,
+      "detail": "total=5",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 84,
+      "category": "关联",
+      "name": "调用日志按request_id过滤-i4",
+      "pass": true,
+      "detail": "total=0",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 85,
+      "category": "基础设施",
+      "name": "健康检查-i4",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 86,
+      "category": "基础设施",
+      "name": "控制台合并页导航-i4",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 87,
+      "category": "基础设施",
+      "name": "控制台脚本含双视图-i4",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 88,
+      "category": "认证",
+      "name": "匿名api/me返回401-i4",
+      "pass": true,
+      "detail": "status=401",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 89,
+      "category": "认证",
+      "name": "错误密码返回401-i4",
+      "pass": true,
+      "detail": "status=401",
+      "at": "2026-11-30T14:52:52+08:00"
+    },
+    {
+      "id": 90,
+      "category": "认证",
+      "name": "me角色为admin-i4",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:53+08:00"
+    },
+    {
+      "id": 91,
+      "category": "密钥",
+      "name": "完整key不出现在列表-i4",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:53+08:00"
+    },
+    {
+      "id": 92,
+      "category": "调用日志",
+      "name": "信封与字段完整-i4",
+      "pass": true,
+      "detail": "items=10",
+      "at": "2026-11-30T14:52:53+08:00"
+    },
+    {
+      "id": 93,
+      "category": "调用日志",
+      "name": "method过滤生效-i4",
+      "pass": true,
+      "detail": "items=16",
+      "at": "2026-11-30T14:52:53+08:00"
+    },
+    {
+      "id": 94,
+      "category": "调用日志",
+      "name": "status过滤生效-i4",
+      "pass": true,
+      "detail": "items=10",
+      "at": "2026-11-30T14:52:53+08:00"
+    },
+    {
+      "id": 95,
+      "category": "调用日志",
+      "name": "无效since返回400-i4",
+      "pass": true,
+      "detail": "status=400",
+      "at": "2026-11-30T14:52:53+08:00"
+    },
+    {
+      "id": 96,
+      "category": "导出",
+      "name": "CSV表头与附件-i4",
+      "pass": true,
+      "detail": "status=200",
+      "at": "2026-11-30T14:52:53+08:00"
+    },
+    {
+      "id": 97,
+      "category": "导出",
+      "name": "JSON数组与非法format-i4",
+      "pass": true,
+      "detail": "json=200 bad=400",
+      "at": "2026-11-30T14:52:53+08:00"
+    },
+    {
+      "id": 98,
+      "category": "清理",
+      "name": "配置含三类保留天数-i4",
+      "pass": true,
+      "detail": "body={'api_call_retention_days': 30, 'audit_retention_days': 30, 'backups': 5, 'file_logging_enabled': True, 'format': 'text'",
+      "at": "2026-11-30T14:52:53+08:00"
+    },
+    {
+      "id": 99,
+      "category": "清理",
+      "name": "清理响应含活动计数-i4",
+      "pass": true,
+      "detail": "body={'ok': True, 'pruned_active_api_calls': 0, 'pruned_active_audit': 0, 'pruned_active_serve': 0, 'removed_api_calls': 0, 'removed_audit': 0, 'removed_serve': 0}",
+      "at": "2026-11-30T14:52:53+08:00"
+    },
+    {
+      "id": 100,
+      "category": "审计",
+      "name": "审计端点可用-i4",
+      "pass": true,
+      "detail": "total=27",
+      "at": "2026-11-30T14:52:53+08:00"
+    }
+  ]
+}

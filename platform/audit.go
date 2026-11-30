@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -40,6 +41,8 @@ type AuditEntry struct {
 const (
 	defaultAuditMaxBytes = int64(10 * 1024 * 1024)
 	defaultAuditBackups  = 5
+	// maxAuditScanLines bounds one query across the live file and rotations.
+	maxAuditScanLines = 200000
 )
 
 // AuditLog is the append-only JSON Lines audit writer + query reader.
@@ -95,6 +98,7 @@ func (p *Platform) SetAuditRetention(days int) {
 		p.audit.retentionStarted = true
 	}
 	removed := p.audit.pruneLocked()
+	removed += p.audit.pruneActiveLocked()
 	p.audit.mu.Unlock()
 	if start {
 		go p.audit.cleanupLoop()
@@ -225,6 +229,7 @@ func (a *AuditLog) cleanupLoop() {
 		case <-ticker.C:
 			a.mu.Lock()
 			a.pruneLocked()
+			a.pruneActiveLocked()
 			a.mu.Unlock()
 		}
 	}
@@ -297,43 +302,122 @@ func (a *AuditLog) Query(limit, offset int) ([]AuditEntry, int, error) {
 	path := a.path
 	a.mu.Unlock()
 
-	f, err := os.Open(path)
+	files, err := auditFilesNewestFirst(path)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return []AuditEntry{}, 0, nil
-		}
 		return nil, 0, err
 	}
-	var entries []AuditEntry
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
+	entries := make([]AuditEntry, 0, 256)
+	scanned := 0
+	for _, file := range files {
+		f, err := os.Open(file)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return nil, 0, err
 		}
-		var e AuditEntry
-		if err := json.Unmarshal([]byte(line), &e); err != nil {
-			continue // skip corrupt line, keep the trail readable
+		lines := make([]string, 0, 256)
+		scanner := bufio.NewScanner(f)
+		scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+		for scanner.Scan() {
+			scanned++
+			if scanned > maxAuditScanLines {
+				break
+			}
+			lines = append(lines, scanner.Text())
 		}
-		entries = append(entries, e)
+		if err := errors.Join(scanner.Err(), f.Close()); err != nil {
+			return nil, 0, err
+		}
+		// Each file is append-ordered; walk it backwards (newest first).
+		for i := len(lines) - 1; i >= 0; i-- {
+			line := strings.TrimSpace(lines[i])
+			if line == "" {
+				continue
+			}
+			var e AuditEntry
+			if err := json.Unmarshal([]byte(line), &e); err != nil {
+				continue
+			}
+			entries = append(entries, e)
+		}
+		if scanned > maxAuditScanLines {
+			break
+		}
 	}
-	scanErr := scanner.Err()
-	closeErr := f.Close()
-	if err := errors.Join(scanErr, closeErr); err != nil {
-		return nil, 0, err
-	}
+
 	total := len(entries)
-	// Newest first: the file is append-ordered (oldest → newest).
-	start := total - 1 - offset
-	if start < 0 {
+	start := offset
+	if start < 0 || start >= total {
 		return []AuditEntry{}, total, nil
 	}
-	out := make([]AuditEntry, 0, limit)
-	for i := start; i >= 0 && len(out) < limit; i-- {
-		out = append(out, entries[i])
+	end := start + limit
+	if limit <= 0 || end > total {
+		end = total
 	}
-	return out, total, nil
+	return entries[start:end], total, nil
+}
+
+// auditFilesNewestFirst lists audit.log then its numeric rotations .1..N.
+func auditFilesNewestFirst(path string) ([]string, error) {
+	files := []string{path}
+	matches, err := filepath.Glob(path + ".*")
+	if err != nil {
+		return nil, err
+	}
+	type rotation struct {
+		name string
+		n    int
+	}
+	var rotations []rotation
+	for _, name := range matches {
+		n, err := strconv.Atoi(strings.TrimPrefix(name, path+"."))
+		if err != nil || n < 1 {
+			continue
+		}
+		rotations = append(rotations, rotation{name: name, n: n})
+	}
+	sort.Slice(rotations, func(i, j int) bool { return rotations[i].n < rotations[j].n })
+	for _, r := range rotations {
+		files = append(files, r.name)
+	}
+	return files, nil
+}
+
+// PruneActiveExpired removes expired entries from the live audit.log. The
+// caller of the admin cleanup API uses this in addition to rotation pruning,
+// so a low-traffic instance still honours the retention window.
+func (a *AuditLog) PruneActiveExpired() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.pruneActiveLocked()
+}
+
+// pruneActiveLocked is the unlocked implementation; caller holds a.mu.
+func (a *AuditLog) pruneActiveLocked() int {
+	if a.retentionDays <= 0 {
+		return 0
+	}
+	cutoff := time.Now().AddDate(0, 0, -a.retentionDays)
+	// Windows cannot rename over an open handle; release it before rewriting
+	// and always reopen so the writer stays usable.
+	closed := false
+	if a.f != nil {
+		if err := a.f.Close(); err != nil {
+			logAuditFailure(err)
+		}
+		a.f = nil
+		closed = true
+	}
+	removed, err := rewriteTimedJSONL(a.path, cutoff)
+	if closed {
+		a.restoreAppendLocked()
+	}
+	if err != nil {
+		logAuditFailure(err)
+		return 0
+	}
+	return removed
 }
 
 func logAuditFailure(err error) {

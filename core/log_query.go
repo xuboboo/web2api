@@ -249,6 +249,16 @@ func PruneExpiredLogs() int {
 	return w.PruneExpired()
 }
 
+// PruneActiveExpiredLogs removes expired lines from the live logs.txt.
+// It is 0 when rotation/retention is disabled or the writer is not rotating.
+func PruneActiveExpiredLogs() int {
+	w, ok := logFile.(*rotatingFileWriter)
+	if !ok || w == nil {
+		return 0
+	}
+	return w.PruneActiveExpired()
+}
+
 // RotateLogFile forces a rotation of the live log file for callers that need
 // an immediate rollover. The cleanup endpoint only prunes by retention.
 func RotateLogFile() error {

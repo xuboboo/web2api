@@ -789,7 +789,7 @@ Agent 友好的能力清单（平台简介、端点、鉴权约定、四引擎�
 | --- | --- |
 | `viewer` | 所有 GET 读取端点（含 `/api/me`、`/api/keys` 列表、`/api/stats/*`、`/api/usage*`、`/api/reconcile`、`/api/engines`、`/api/sessions`、`/api/audit`、`/api/logs`、`/api/logs/config`）、`POST /api/playground/check`、`POST /api/auth/password`、`POST /api/auth/logout`、`POST /api/auth/refresh` |
 | `operator` | API key 创建/更新/删除/轮换、引擎冷却 `reset` / `force`、黑名单全部端点 |
-| `admin` | 用户管理 `/api/users*`、`DELETE /api/sessions/:id`、`GET /api/admin/backup`、`POST /api/logs/cleanup` |
+| `admin` | 用户管理 `/api/users*`、`DELETE /api/sessions/:id`、`GET /api/admin/backup`、`POST /api/logs/cleanup`、`DELETE /api/api-calls`、`DELETE /api/api-calls/:requestId` |
 
 角色不足返回 `403 {"error":"forbidden","code":"insufficient_role"}`；黑名单命中在其它中间件之前返回 `403 {"error":"forbidden","reason":"blacklisted"}`（§6.12）。
 
@@ -900,11 +900,15 @@ curl -X POST {BASE}/api/auth/login \
       "urls": 2,
       "units": 4,
       "status": 200,
-      "took_ms": 2501
+      "took_ms": 2501,
+      "outcome": "billed",
+      "request_id": "01936d3a-8f2e-7d4a-9c1b-2e6f8a0b3c5d"
     }
   ]
 }
 ```
+
+`request_id` 为新增的关联字段（旧记录可能没有）：可在 `GET /api/api-calls?request_id=` 中定位同一次请求的排障明细。它不进入 CSV 导出表头。
 
 ### 6.7 GET /web-tool/api/engines
 
@@ -1024,11 +1028,18 @@ curl -s "$BASE/api/logs?level=info&q=captcha&since=2026-11-25T00:00:00Z&limit=50
   -H "Authorization: Bearer $TOKEN"
 curl -s "$BASE/api/logs/config" -H "Authorization: Bearer $TOKEN"
 curl -s -X POST "$BASE/api/logs/cleanup" -H "Authorization: Bearer $TOKEN"
+curl -s -X DELETE "$BASE/api/api-calls" -H "Authorization: Bearer $TOKEN"
+curl -s -X DELETE "$BASE/api/api-calls/01a22a27-adeb-70b4-a37d-98ec429ca351" -H "Authorization: Bearer $TOKEN"
 ```
 
 - `GET /api/logs` → `{"total":N,"items":[{"time":"RFC3339","level":"…","message":"…","source":"logs.txt|logs.txt.1|…"}]}`。`level` 精确过滤、`q` 子串过滤、`since` 接受 RFC3339；`limit` 默认 50、最大 200，`offset` 默认 0。同时解析方括号文本与 JSON 两种日志格式；日志行按**不可信诊断数据**处理，只展示不执行。
-- `GET /api/logs/config` → `{"max_mb":10,"backups":5,"retention_days":30,"format":"text|json","file_logging_enabled":true,"audit_retention_days":30}`。`file_logging_enabled=false` 表示当前进程未写 `logs.txt`（quiet/debug/关闭落盘），此时查询到的历史文件不代表本次运行。
-- `POST /api/logs/cleanup`（admin）→ `{"ok":true,"removed_serve":N,"removed_audit":N}`；按 `app.log_retention_days` 删除过期的 `logs.txt.N` / `audit.log.N`。注意：`GET /api/audit` 只读取当前 `<data_dir>/audit.log`，不读轮转归档 `audit.log.N`；离线 `admin-backup` / `admin-restore` 只处理 bbolt，不覆盖 JSON fallback 存储（`web2api.json`）。
+- `GET /api/logs/config` → `{"max_mb":10,"backups":5,"retention_days":30,"format":"text|json","file_logging_enabled":true,"audit_retention_days":30,"api_call_retention_days":30}`。`file_logging_enabled=false` 表示当前进程未写 `logs.txt`（quiet/debug/关闭落盘），此时查询到的历史文件不代表本次运行。
+- `POST /api/logs/cleanup`（admin）→ `{"ok":true,"removed_serve":N,"removed_audit":N,"removed_api_calls":N,"pruned_active_serve":N,"pruned_active_audit":N,"pruned_active_api_calls":N}`；前者是按 mtime 删除的过期滚动文件数，后者是按记录时间从活动文件移除的过期行数。`GET /api/audit` 现在同时读取 `audit.log` 与 `audit.log.N`，单次查询上限 20 万行。注意：`GET /api/audit` 只读取当前 `<data_dir>/audit.log`，不读轮转归档 `audit.log.N`；离线 `admin-backup` / `admin-restore` 只处理 bbolt，不覆盖 JSON fallback 存储（`web2api.json`）。
+- `GET /api/api-calls?method=&path=&status=&key_prefix=&request_id=&since=&limit=&offset=`（viewer+）→ 请求明细（新→旧），支持服务端筛选，`limit` 最大 200；`request_id` 为精确匹配，可与 `GET /api/usage` 的 `request_id` 交叉定位。
+- `GET /api/api-calls/export?format=csv|json&<同检索筛选>`（viewer+）→ 导出附件，使用与检索相同的筛选条件但**不分页**；CSV 表头固定为 `ts,method,path,status,took_ms,ip,key_prefix,actor,request_id`，`format=json` 返回数组。非法 `format` 返回 400。
+- `DELETE /api/api-calls`（admin）→ `{"ok":true,"cleared":N,"removed_archives":N}`：清空全部 API 调用记录（截断当前 `api_calls.log` 并删除全部轮转归档）。不可恢复；审计轨迹仍记录本次操作。
+- `DELETE /api/api-calls/:requestId`（admin）→ `{"ok":true,"removed":N}`：按 `request_id` 删除调用记录，当前文件与全部轮转归档都会处理；`request_id` 为空或超过 128 字符返回 400，未找到时返回 `removed:0`（幂等）。
+- `GET /api/api-calls` 与两个 `DELETE` 端点都不会把自己写回调用日志（避免自观测噪声），但删除/清空会写入审计轨迹。
 
 ### 6.14 会话、审计和备份
 
@@ -1216,6 +1227,8 @@ Agent 平面
   GET    /web-tool/api/logs?level=&q=&since=&limit=&offset=           服务日志查询（viewer+，limit≤200）
   GET    /web-tool/api/logs/config                                    日志轮转/保留配置（viewer+）
   POST   /web-tool/api/logs/cleanup                                   手动清理过期滚动日志（admin）
+  DELETE /web-tool/api/api-calls                                       清空 API 调用日志与归档（admin）
+  DELETE /web-tool/api/api-calls/:requestId                            按 request_id 删除调用记录（admin）
   GET    /web-tool/api/notices                                        站内通知列表（viewer+，仅本人可见项）
   POST   /web-tool/api/notices/:id/ack                                确认通知（viewer+ 只能确认本人通知；admin 可确认全部）
   POST   /web-tool/api/index/check/jobs/:id/retry                     重跑失败任务（operator+；admin 可重跑任意任务）

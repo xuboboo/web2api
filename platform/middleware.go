@@ -320,6 +320,7 @@ func (p *Platform) writeUsage(c *fiber.Ctx, key *APIKey, endpoint string, urls, 
 		TookMS:      at.Sub(started).Milliseconds(),
 		EngineStats: engineStats,
 		Outcome:     outcome,
+		RequestID:   c.GetRespHeader("X-Request-ID"),
 	}
 	consume := charged > 0 && (status == fiber.StatusOK || status == fiber.StatusAccepted) && handlerErr == nil
 	if err := p.recordUsage(rec, key.ID, int64(charged), consume, at); err != nil {

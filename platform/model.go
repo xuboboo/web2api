@@ -85,6 +85,9 @@ type UsageRecord struct {
 	// Outcome is the billing verdict (B-01): billed / engine_failed /
 	// rejected. Empty on pre-S4 records — those count as reached.
 	Outcome string `json:"outcome,omitempty"`
+	// RequestID links this billed row to the API call log entry (additive;
+	// older rows without it stay valid and simply have no cross-reference).
+	RequestID string `json:"request_id,omitempty"`
 }
 
 // recordReached reports whether the record counted as "reached the engine /
