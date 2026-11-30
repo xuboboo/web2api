@@ -9,6 +9,8 @@ package platform
 
 import (
 	"bufio"
+	"bytes"
+	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -176,6 +178,7 @@ func (a *APICallLog) cleanupLoop() {
 		case <-ticker.C:
 			a.mu.Lock()
 			a.pruneLocked()
+			a.pruneActiveLocked()
 			a.mu.Unlock()
 		}
 	}
@@ -537,6 +540,41 @@ func (a *APICallLog) Close() error {
 	return err
 }
 
+// PruneActiveExpired removes expired entries from the live api_calls.log.
+// Rotations are pruned separately by PruneExpired.
+func (a *APICallLog) PruneActiveExpired() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.pruneActiveLocked()
+}
+
+// pruneActiveLocked is the unlocked implementation; caller holds a.mu.
+func (a *APICallLog) pruneActiveLocked() int {
+	if a.retentionDays <= 0 {
+		return 0
+	}
+	cutoff := time.Now().AddDate(0, 0, -a.retentionDays)
+	// Windows cannot rename over an open handle; release it before rewriting
+	// and always reopen so the writer stays usable.
+	closed := false
+	if a.f != nil {
+		if err := a.f.Close(); err != nil {
+			logAPICallFailure(err)
+		}
+		a.f = nil
+		closed = true
+	}
+	removed, err := rewriteTimedJSONL(a.path, cutoff)
+	if closed {
+		a.restoreAppendLocked()
+	}
+	if err != nil {
+		logAPICallFailure(err)
+		return 0
+	}
+	return removed
+}
+
 func logAPICallFailure(err error) {
 	logrus.WithError(err).Warn("platform: 写入 API 调用日志失败")
 }
@@ -584,6 +622,7 @@ func (p *Platform) SetAPICallRetention(days int) {
 		p.apiCalls.retentionStarted = true
 	}
 	removed := p.apiCalls.pruneLocked()
+	removed += p.apiCalls.pruneActiveLocked()
 	p.apiCalls.mu.Unlock()
 	if start {
 		go p.apiCalls.cleanupLoop()
@@ -608,21 +647,9 @@ func (p *Platform) handleAPICalls(c *fiber.Ctx) error {
 	if offset < 0 {
 		offset = 0
 	}
-	q := APICallQuery{
-		Method:    strings.ToUpper(strings.TrimSpace(c.Query("method"))),
-		Path:      strings.TrimSpace(c.Query("path")),
-		Status:    c.QueryInt("status", 0),
-		RequestID: strings.TrimSpace(c.Query("request_id")),
-		KeyPrefix: strings.TrimSpace(c.Query("key_prefix")),
-		Limit:     limit,
-		Offset:    offset,
-	}
-	if since := strings.TrimSpace(c.Query("since")); since != "" {
-		ts, err := time.Parse(time.RFC3339, since)
-		if err != nil {
-			return errBadRequest(c, "INVALID_PARAM")
-		}
-		q.Since = ts
+	q, err := apiCallQueryFrom(c, limit, offset)
+	if err != nil {
+		return errBadRequest(c, "INVALID_PARAM")
 	}
 	p.apiCallsMu.Lock()
 	log := p.apiCalls
@@ -635,6 +662,75 @@ func (p *Platform) handleAPICalls(c *fiber.Ctx) error {
 		return errInternal(c, err)
 	}
 	return c.JSON(fiber.Map{"items": items, "total": total, "limit": limit, "offset": offset})
+}
+
+// apiCallQueryFrom builds the shared filter used by the query and export
+// endpoints. Invalid since values are rejected before any file is read.
+func apiCallQueryFrom(c *fiber.Ctx, limit, offset int) (APICallQuery, error) {
+	q := APICallQuery{
+		Method:    strings.ToUpper(strings.TrimSpace(c.Query("method"))),
+		Path:      strings.TrimSpace(c.Query("path")),
+		Status:    c.QueryInt("status", 0),
+		RequestID: strings.TrimSpace(c.Query("request_id")),
+		KeyPrefix: strings.TrimSpace(c.Query("key_prefix")),
+		Limit:     limit,
+		Offset:    offset,
+	}
+	if since := strings.TrimSpace(c.Query("since")); since != "" {
+		ts, err := time.Parse(time.RFC3339, since)
+		if err != nil {
+			return q, err
+		}
+		q.Since = ts
+	}
+	return q, nil
+}
+
+// handleAPICallsExport answers GET /api/api-calls/export with the same filters
+// as the query endpoint but no pagination. format=csv (default) streams a
+// downloadable attachment; format=json returns the raw array.
+func (p *Platform) handleAPICallsExport(c *fiber.Ctx) error {
+	c.Locals("skip_api_call_log", true)
+	q, err := apiCallQueryFrom(c, maxAPICallScanLines, 0)
+	if err != nil {
+		return errBadRequest(c, "INVALID_PARAM")
+	}
+	p.apiCallsMu.Lock()
+	log := p.apiCalls
+	p.apiCallsMu.Unlock()
+	items := []core.APICallEntry{}
+	if log != nil {
+		items, _, err = log.Query(q)
+		if err != nil {
+			return errInternal(c, err)
+		}
+	}
+	format := strings.ToLower(strings.TrimSpace(c.Query("format", "csv")))
+	p.auditFrom(c, "", AuditActionAPICallExport, "api_calls",
+		"format="+format+",rows="+itoa(len(items)))
+	if format == "json" {
+		return c.JSON(items)
+	}
+	if format != "csv" {
+		return errBadRequest(c, "INVALID_PARAM")
+	}
+	var buf bytes.Buffer
+	w := csv.NewWriter(&buf)
+	_ = w.Write([]string{"ts", "method", "path", "status", "took_ms", "ip", "key_prefix", "actor", "request_id"})
+	for _, e := range items {
+		_ = w.Write([]string{
+			e.TS.Format(time.RFC3339Nano), e.Method, e.Path,
+			itoa(e.Status), strconv.FormatInt(e.TookMS, 10), e.IP,
+			e.KeyPrefix, e.Actor, e.RequestID,
+		})
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
+		return errInternal(c, err)
+	}
+	c.Set(fiber.HeaderContentType, "text/csv; charset=utf-8")
+	c.Set(fiber.HeaderContentDisposition, "attachment; filename=api-calls.csv")
+	return c.Send(buf.Bytes())
 }
 
 // handleClearAPICalls answers DELETE /api/api-calls: admin only, removes every

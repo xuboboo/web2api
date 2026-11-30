@@ -51,6 +51,7 @@ const (
 	AuditActionLogsCleanup     = "logs.cleanup"
 	AuditActionAPICallClear    = "api_call_log.clear"
 	AuditActionAPICallDelete   = "api_call_log.delete"
+	AuditActionAPICallExport   = "api_call_log.export"
 	AuditActionBlacklistHit    = "blacklist.hit"
 	AuditActionBackupExport    = "backup.export"
 	AuditActionUsageExport     = "usage.export"

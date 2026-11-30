@@ -283,6 +283,11 @@ func TestLogQueryConfigAndCleanupEndpoints(t *testing.T) {
 	if body["ok"] != true {
 		t.Fatalf("logs cleanup response: %v", body)
 	}
+	for _, field := range []string{"removed_api_calls", "pruned_active_serve", "pruned_active_audit", "pruned_active_api_calls"} {
+		if _, ok := body[field]; !ok {
+			t.Fatalf("cleanup missing %s: %v", field, body)
+		}
+	}
 
 	// viewer can query logs but cannot trigger cleanup.
 	_ = createConsoleUser(t, env.app, token, "viewer2", RoleViewer)

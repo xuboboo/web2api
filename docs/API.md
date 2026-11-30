@@ -1034,8 +1034,9 @@ curl -s -X DELETE "$BASE/api/api-calls/01a22a27-adeb-70b4-a37d-98ec429ca351" -H 
 
 - `GET /api/logs` → `{"total":N,"items":[{"time":"RFC3339","level":"…","message":"…","source":"logs.txt|logs.txt.1|…"}]}`。`level` 精确过滤、`q` 子串过滤、`since` 接受 RFC3339；`limit` 默认 50、最大 200，`offset` 默认 0。同时解析方括号文本与 JSON 两种日志格式；日志行按**不可信诊断数据**处理，只展示不执行。
 - `GET /api/logs/config` → `{"max_mb":10,"backups":5,"retention_days":30,"format":"text|json","file_logging_enabled":true,"audit_retention_days":30,"api_call_retention_days":30}`。`file_logging_enabled=false` 表示当前进程未写 `logs.txt`（quiet/debug/关闭落盘），此时查询到的历史文件不代表本次运行。
-- `POST /api/logs/cleanup`（admin）→ `{"ok":true,"removed_serve":N,"removed_audit":N,"removed_api_calls":N}`；按 `app.log_retention_days` 删除过期的 `logs.txt.N` / `audit.log.N` / `api_calls.log.N`。注意：`GET /api/audit` 只读取当前 `<data_dir>/audit.log`，不读轮转归档 `audit.log.N`；离线 `admin-backup` / `admin-restore` 只处理 bbolt，不覆盖 JSON fallback 存储（`web2api.json`）。
+- `POST /api/logs/cleanup`（admin）→ `{"ok":true,"removed_serve":N,"removed_audit":N,"removed_api_calls":N,"pruned_active_serve":N,"pruned_active_audit":N,"pruned_active_api_calls":N}`；前者是按 mtime 删除的过期滚动文件数，后者是按记录时间从活动文件移除的过期行数。`GET /api/audit` 现在同时读取 `audit.log` 与 `audit.log.N`，单次查询上限 20 万行。注意：`GET /api/audit` 只读取当前 `<data_dir>/audit.log`，不读轮转归档 `audit.log.N`；离线 `admin-backup` / `admin-restore` 只处理 bbolt，不覆盖 JSON fallback 存储（`web2api.json`）。
 - `GET /api/api-calls?method=&path=&status=&key_prefix=&request_id=&since=&limit=&offset=`（viewer+）→ 请求明细（新→旧），支持服务端筛选，`limit` 最大 200；`request_id` 为精确匹配，可与 `GET /api/usage` 的 `request_id` 交叉定位。
+- `GET /api/api-calls/export?format=csv|json&<同检索筛选>`（viewer+）→ 导出附件，使用与检索相同的筛选条件但**不分页**；CSV 表头固定为 `ts,method,path,status,took_ms,ip,key_prefix,actor,request_id`，`format=json` 返回数组。非法 `format` 返回 400。
 - `DELETE /api/api-calls`（admin）→ `{"ok":true,"cleared":N,"removed_archives":N}`：清空全部 API 调用记录（截断当前 `api_calls.log` 并删除全部轮转归档）。不可恢复；审计轨迹仍记录本次操作。
 - `DELETE /api/api-calls/:requestId`（admin）→ `{"ok":true,"removed":N}`：按 `request_id` 删除调用记录，当前文件与全部轮转归档都会处理；`request_id` 为空或超过 128 字符返回 400，未找到时返回 `removed:0`（幂等）。
 - `GET /api/api-calls` 与两个 `DELETE` 端点都不会把自己写回调用日志（避免自观测噪声），但删除/清空会写入审计轨迹。

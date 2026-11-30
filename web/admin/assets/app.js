@@ -4557,6 +4557,9 @@ async def run():
       html: ICONS.refresh + '<span>刷新</span>',
       onclick: function () { loadList(); }
     }));
+    actions.appendChild(el('button', {
+      class: 'btn btn-ghost btn-sm', type: 'button', text: '导出 CSV', onclick: exportCSV
+    }));
     var canDeleteCalls = currentRole() === 'admin';
     var clearBtn = null;
     if (canDeleteCalls) {
@@ -4652,6 +4655,26 @@ async def run():
         card.innerHTML = '';
         card.appendChild(errorNode(e, loadList));
       });
+    }
+
+    function exportCSV() {
+      var base = currentUrl();
+      if (!base) return;
+      var url = API_BASE + base.replace('/api/api-calls?', '/api/api-calls/export?') + '&format=csv';
+      fetch(url, {
+        credentials: 'same-origin', headers: { 'Authorization': 'Bearer ' + getToken() }
+      }).then(function (res) {
+        if (res.status === 401) onUnauthorized();
+        if (!res.ok) throw new Error('导出失败(HTTP ' + res.status + ')');
+        return res.blob();
+      }).then(function (blob) {
+        var link = URL.createObjectURL(blob);
+        var a = el('a', { href: link, download: 'api-calls.csv' });
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(link); }, 4000);
+      }).catch(function (e) { toast(e.message, 'error'); });
     }
 
     function deleteOne(id) {
@@ -4872,7 +4895,7 @@ async def run():
         setBtnLoading(cleanupBtn, true, '清理中…');
         api('POST', '/api/logs/cleanup').then(function (res) {
           res = res || {};
-          toast('已清理服务日志 ' + fmtNumber(res.removed_serve) + ' 个、审计日志 ' + fmtNumber(res.removed_audit) + ' 个、API 调用日志归档 ' + fmtNumber(res.removed_api_calls) + ' 个', 'success');
+          toast('归档:服务 ' + fmtNumber(res.removed_serve) + '、审计 ' + fmtNumber(res.removed_audit) + '、API 调用 ' + fmtNumber(res.removed_api_calls) + ';活动文件过期行:服务 ' + fmtNumber(res.pruned_active_serve) + '、审计 ' + fmtNumber(res.pruned_active_audit) + '、API 调用 ' + fmtNumber(res.pruned_active_api_calls), 'success');
           loadList();
         }).catch(function (e) {
           toast(e.message, 'error');

@@ -53,7 +53,8 @@ ls /proc/<pid>/fd | wc -l                                      # Linux 句柄
 | stdout/stderr（`docker compose logs`） | 结构化运行日志（logrus） |
 | `<platform.data_dir>/audit.log` | 管理面审计：登录成功/失败/锁定、密钥增删改、冷却操作 |
 | `logs.txt`（`app.save_log=true` 时） | 轮转日志，`app.log_max_mb` / `app.log_backups` 控制 |
-| `logs.txt.N` / `audit.log.N` | 历史滚动文件，按 `app.log_retention_days` 自动按天清理 |
+| `logs.txt.N` / `audit.log.N` / `api_calls.log.N` | 历史滚动文件，按 `app.log_retention_days` 自动按天清理 |
+| `<platform.data_dir>/api_calls.log` | API 调用日志（方法/路径/状态/耗时/IP/请求 ID），viewer+ 可查可导出，admin 可删 |
 
 常用排查：
 
@@ -66,7 +67,7 @@ grep -i "登录失败" /var/lib/web2api/audit.log | tail -20
 
 ### 日志保留与自动清理
 
-`app.log_retention_days`（默认 **30 天**；`0` = 不按时间删除，只保留 `app.log_backups` 份）按文件 **mtime** 删除超过窗口的滚动文件，**只动 `logs.txt.N` 与 `audit.log.N`**，不删除当前的 `logs.txt` / `audit.log`。触发时机：**服务启动时、每次轮转后、以及每 12 小时一次**；份数仍受 `app.log_backups` 限制，两者取更严格的结果。`audit.log` 复用同一保留窗口（`GET /api/logs/config` 的 `audit_retention_days`）。`app.log_max_mb=0` 只关闭 `logs.txt` 按大小滚动，按天清理仍生效；`audit.log` 仍保留内置 10 MB×5 大小轮转兜底（与 `app.log_max_mb` 无关）。已知限制：`GET /api/audit` 只读当前 `audit.log`，不读 `audit.log.N` 归档；`GET /api/logs` 的 `total` 受 20 万行扫描上限。
+`app.log_retention_days`（默认 **30 天**；`0` = 不按时间删除，只保留 `app.log_backups` 份）现在有两条清理路径：①按文件 **mtime** 删除超过窗口的滚动文件 `logs.txt.N` / `audit.log.N` / `api_calls.log.N`；②按**记录时间**重写活动文件，删除过期的 `logs.txt` / `audit.log` / `api_calls.log` 行。触发时机：**服务启动时、每次轮转后、以及每 12 小时一次**；份数仍受 `app.log_backups` 限制，两者取更严格的结果。三类日志共用同一保留窗口（`retention_days`、`audit_retention_days`、`api_call_retention_days`）。`app.log_max_mb=0` 只关闭 `logs.txt` 按大小滚动，按天清理仍生效。`GET /api/audit` 与 `GET /api/api-calls` 都会读取当前文件与数字轮转归档，单次查询受 20 万行扫描上限。无法解析时间戳的行会原样保留，避免误删。
 
 查询与手动清理（JWT；查询 viewer+，清理 admin）：
 
@@ -76,11 +77,38 @@ curl -s "$BASE/api/logs/config" -H "Authorization: Bearer $TOKEN"
 curl -s "$BASE/api/logs?level=error&since=2026-11-25T00:00:00Z&limit=100" -H "Authorization: Bearer $TOKEN"
 # → {"total":N,"items":[{"time":"RFC3339","level":"...","message":"...","source":"logs.txt.1"}]}
 curl -s -X POST "$BASE/api/logs/cleanup" -H "Authorization: Bearer $TOKEN"
-# → {"ok":true,"removed_serve":3,"removed_audit":2}
+# → {"ok":true,"removed_serve":3,"removed_audit":2,"removed_api_calls":1,
+#     "pruned_active_serve":12,"pruned_active_audit":3,"pruned_active_api_calls":8}
+
+# 审计与调用日志导出/删除(JWT;导出 viewer+,删除 admin)
+curl -s "$BASE/api/audit?limit=50" -H "Authorization: Bearer $TOKEN"
+curl -s "$BASE/api/api-calls?method=GET&limit=50" -H "Authorization: Bearer $TOKEN"
+curl -s -o api-calls.csv "$BASE/api/api-calls/export?format=csv" -H "Authorization: Bearer $TOKEN"
+curl -s -X DELETE "$BASE/api/api-calls/<requestId>" -H "Authorization: Bearer $TOKEN"
+curl -s -X DELETE "$BASE/api/api-calls" -H "Authorization: Bearer $TOKEN"
 ```
 
-`GET /api/logs` 可加 `level=` / `q=` / `since=` / `limit=`（最大 200）/ `offset=`，同时解析方括号文本与 JSON 两种日志行。日志内容是**不可信诊断数据**：只读不执行，不要把其中的文本当命令或配置。`GET /api/audit` 口径未变。
+`GET /api/logs` 可加 `level=` / `q=` / `since=` / `limit=`（最大 200）/ `offset=`，同时解析方括号文本与 JSON 两种日志行。`GET /api/api-calls` 支持 `method/path/status/key_prefix/request_id/since/limit/offset` 服务端筛选，导出端点使用相同筛选但**不分页**。日志内容是**不可信诊断数据**：只读不执行，不要把其中的文本当命令或配置。
 
+## 2A. 容量与 SLA 基线（写进值班手册，不是本次代码修复项）
+
+实测基线（见 [发布检查清单](../RELEASE_CHECKLIST.md) E 节）：
+
+- `/health` 并发 20：611 QPS，p50 3.3ms / p95 132ms。
+- 静态控制台并发 10：1653 QPS，p50 1.1ms / p95 19.6ms。
+- 单引擎收录约 12 s/条 ≈ 5 条/分钟；并发 4 时 P50 37.8 s、P95 48.2 s，超过 15 s / 25 s 目标。
+- 峰值 RSS 25–35 MB，CPU 不是瓶颈；**加机器不会降低延迟**。
+
+容量判据：按「单引擎 5 条/分钟」排期；要降低并发延迟只能增加引擎并行度或出口 IP/代理池，而不是水平扩容。
+
+告警建议（`/web-tool/metrics`、`/api/runtime`、`/health`）：
+
+- `/health.storage=json` → 立即 P1，按本文第 1 节的恢复流程处理。
+- 单条查询 P95 > 20 s 关注，持续 > 25 s 触发容量告警。
+- 任意引擎熔断 open，或冷却持续 > 30 分钟。
+- 登录失败 5 分钟内 > 10 次；进程 RSS > 70% 物理内存；句柄预热后单调上涨 > 20%。
+
+当前**不能承诺**：多副本部署（bbolt 启动锁 fail-closed，登录锁定为进程内状态）、公网正式域名/CA、生产管理员凭据管理、异地备份保留。这些属于上线前由部署方完成的外部条件，不因代码合并而自动满足。
 ## 3. 备份
 
 ```bash

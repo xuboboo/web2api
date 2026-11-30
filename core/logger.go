@@ -1,10 +1,12 @@
 package core
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/md5"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -323,6 +325,7 @@ func (w *rotatingFileWriter) cleanupLoop() {
 		case <-ticker.C:
 			w.mu.Lock()
 			w.pruneLocked()
+			w.pruneActiveLocked()
 			w.mu.Unlock()
 		}
 	}
@@ -368,6 +371,100 @@ func (w *rotatingFileWriter) PruneExpired() int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.pruneLocked()
+}
+
+// pruneActiveLocked removes expired lines from the live log file. It is called
+// under the writer mutex, so no log line can be lost between reading and the
+// atomic rename. Lines whose timestamp cannot be parsed are kept verbatim.
+func (w *rotatingFileWriter) pruneActiveLocked() int {
+	if w.retentionDays <= 0 {
+		return 0
+	}
+	cutoff := time.Now().AddDate(0, 0, -w.retentionDays)
+	f, err := os.Open(w.path)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			fmt.Fprintf(os.Stderr, "log active prune open failed for %s: %v\n", w.path, err)
+		}
+		return 0
+	}
+	format := CurrentLogConfig().Format
+	kept := make([]string, 0, 128)
+	removed := 0
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	for scanner.Scan() {
+		line := scanner.Text()
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		if entry, ok := parseLogLine(line, "active", format); ok && !entry.Time.IsZero() && entry.Time.Before(cutoff) {
+			removed++
+			continue
+		}
+		kept = append(kept, line)
+	}
+	scanErr, closeErr := scanner.Err(), f.Close()
+	if err := errors.Join(scanErr, closeErr); err != nil {
+		fmt.Fprintf(os.Stderr, "log active prune read failed for %s: %v\n", w.path, err)
+		return 0
+	}
+	if removed == 0 {
+		return 0
+	}
+	if w.file != nil {
+		if err := w.file.Close(); err != nil {
+			fmt.Fprintf(os.Stderr, "log active prune close failed for %s: %v\n", w.path, err)
+		}
+		w.file = nil
+	}
+	tmp := w.path + ".prune.tmp"
+	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		w.reopenLocked()
+		return 0
+	}
+	for _, line := range kept {
+		if _, err := out.WriteString(line + "\n"); err != nil {
+			_ = out.Close()
+			_ = os.Remove(tmp)
+			w.reopenLocked()
+			return 0
+		}
+	}
+	if err := out.Close(); err != nil {
+		_ = os.Remove(tmp)
+		w.reopenLocked()
+		return 0
+	}
+	if err := os.Rename(tmp, w.path); err != nil {
+		_ = os.Remove(tmp)
+		w.reopenLocked()
+		return 0
+	}
+	w.reopenLocked()
+	return removed
+}
+
+// reopenLocked restores the append handle after an active-file rewrite.
+func (w *rotatingFileWriter) reopenLocked() {
+	f, err := os.OpenFile(w.path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "log active prune reopen failed for %s: %v\n", w.path, err)
+		return
+	}
+	w.file = f
+	w.size = 0
+	if info, err := f.Stat(); err == nil {
+		w.size = info.Size()
+	}
+}
+
+// PruneActiveExpired removes expired lines from the live log file on demand.
+func (w *rotatingFileWriter) PruneActiveExpired() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.pruneActiveLocked()
 }
 
 func (w *rotatingFileWriter) Write(p []byte) (int, error) {
