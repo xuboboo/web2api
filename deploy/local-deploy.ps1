@@ -80,11 +80,11 @@ function Verify() {
   $cred = Import-Clixml -LiteralPath (Join-Path $DeployDir 'admin.credential.xml')
   $pass = $cred.GetNetworkCredential().Password
   $idx = Invoke-RestMethod 'http://127.0.0.1:7000/web-tool/console/' -TimeoutSec 8
-  $nav = ([regex]::Matches($idx, '#/users|#/logs|#/blacklist|#/api-calls')).Count
+  $nav = ([regex]::Matches($idx, '#/users|#/logs|#/blacklist|#/calls')).Count
   $v = [regex]::Match($idx, 'app\.js\?v=([^"'']+)').Groups[1].Value
   if ($nav -lt 6) { Fail ('console nav missing new pages: ' + $nav) }
   $js = Invoke-RestMethod ('http://127.0.0.1:7000/web-tool/console/assets/app.js?v=' + $v) -TimeoutSec 8
-  $markers = ([regex]::Matches($js, 'pageUsers|pageLogs|pageBlacklist|pageAPICalls')).Count
+  $markers = ([regex]::Matches($js, 'pageUsers|pageLogs|pageBlacklist|pageCallLogs|pageAPICalls')).Count
   if ($markers -lt 8) { Fail ('served app.js missing new pages: ' + $markers) }
   $h = Invoke-RestMethod 'http://127.0.0.1:7000/web-tool/health' -TimeoutSec 8
   if ($h.status -ne 'healthy') { Fail ('unhealthy: ' + $h.status) }
@@ -106,7 +106,7 @@ if ($VerifyOnly) { Verify; exit 0 }
 $srcWeb = Join-Path $RepoRoot 'web'
 $srcCfg = Join-Path $RepoRoot 'config.yaml'
 if (!(Test-Path -LiteralPath $srcWeb)) { Fail ('repo web missing: ' + $srcWeb) }
-foreach ($marker in @('pageUsers', 'pageLogs', 'pageBlacklist', 'pageAPICalls')) {
+foreach ($marker in @('pageUsers', 'pageLogs', 'pageBlacklist', 'pageCallLogs', 'pageAPICalls')) {
   Assert-Marker (Join-Path $srcWeb 'admin/assets/app.js') $marker
 }
 if ($Binary) { $newExe = $Binary }
@@ -128,7 +128,7 @@ Copy-Item -LiteralPath $newExe -Destination $deployExe -Force
 Copy-Item -Path (Join-Path $srcWeb '*') -Destination $deployWeb -Recurse -Force
 if (Test-Path -LiteralPath (Join-Path $deployWeb 'web')) { Remove-Item -LiteralPath (Join-Path $deployWeb 'web') -Recurse -Force }
 if ($UpdateConfig) { Copy-Item -LiteralPath $srcCfg -Destination (Join-Path $DeployDir 'config.yaml') -Force }
-foreach ($marker in @('pageUsers', 'pageLogs', 'pageBlacklist', 'pageAPICalls')) {
+foreach ($marker in @('pageUsers', 'pageLogs', 'pageBlacklist', 'pageCallLogs', 'pageAPICalls')) {
   Assert-Marker (Join-Path $deployWeb 'admin/assets/app.js') $marker
 }
 Cache-Bust

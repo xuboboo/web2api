@@ -684,16 +684,17 @@ func (p *Platform) handleStatsTimeseries(c *fiber.Ctx) error {
 // S4-B-01 adds the outcome verdict (billed/engine_failed/rejected) additively;
 // pre-S4 records carry "" (treated as reached by consumers).
 type usageItemView struct {
-	Time     time.Time `json:"time"`
-	KeyID    string    `json:"key_id"`
-	KeyName  string    `json:"key_name"`
-	Endpoint string    `json:"endpoint"`
-	Engines  []string  `json:"engines"`
-	URLs     int       `json:"urls"`
-	Units    int       `json:"units"`
-	Status   int       `json:"status"`
-	TookMS   int64     `json:"took_ms"`
-	Outcome  string    `json:"outcome"`
+	Time      time.Time `json:"time"`
+	KeyID     string    `json:"key_id"`
+	KeyName   string    `json:"key_name"`
+	Endpoint  string    `json:"endpoint"`
+	Engines   []string  `json:"engines"`
+	URLs      int       `json:"urls"`
+	Units     int       `json:"units"`
+	Status    int       `json:"status"`
+	TookMS    int64     `json:"took_ms"`
+	Outcome   string    `json:"outcome"`
+	RequestID string    `json:"request_id,omitempty"`
 }
 
 // handleUsage answers GET /api/usage?limit=50&offset=0&key_id=&from=&to= —
@@ -746,16 +747,17 @@ func (p *Platform) handleUsage(c *fiber.Ctx) error {
 			engines = []string{}
 		}
 		items = append(items, usageItemView{
-			Time:     r.Time,
-			KeyID:    r.KeyID,
-			KeyName:  r.KeyName,
-			Endpoint: r.Endpoint,
-			Engines:  engines,
-			URLs:     r.URLs,
-			Units:    r.Units,
-			Status:   r.Status,
-			TookMS:   r.TookMS,
-			Outcome:  r.Outcome,
+			Time:      r.Time,
+			KeyID:     r.KeyID,
+			KeyName:   r.KeyName,
+			Endpoint:  r.Endpoint,
+			Engines:   engines,
+			URLs:      r.URLs,
+			Units:     r.Units,
+			Status:    r.Status,
+			TookMS:    r.TookMS,
+			Outcome:   r.Outcome,
+			RequestID: r.RequestID,
 		})
 	}
 

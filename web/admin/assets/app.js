@@ -39,8 +39,9 @@
     '#/overview': { title: '总览', desc: '平台调用统计、近 14 日用量趋势与引擎健康一览。' },
     '#/engines': { title: '引擎状态', desc: '四大搜索引擎的运行、冷却与熔断状态,支持强制恢复与强制冷却。' },
     '#/keys': { title: 'API 密钥', desc: '公网 API 鉴权密钥的创建、配额与启停管理。' },
-    '#/usage': { title: '使用日志', desc: '每次收录查询与搜索调用的明细记录,支持按密钥筛选。' },
-    '#/api-calls': { title: 'API 调用日志', desc: '逐条记录 API 调用的方法、路径、状态、耗时与调用方,支持服务端筛选。' },
+    '#/calls': { title: '调用与用量', desc: '计费明细与请求明细双视图:配额/对账以计费明细为准,排障用请求明细。' },
+    '#/usage': { title: '调用与用量·计费明细', desc: '旧地址已合并到「调用与用量」,当前展示计费明细。' },
+    '#/api-calls': { title: '调用与用量·请求明细', desc: '旧地址已合并到「调用与用量」,当前展示请求明细。' },
     '#/jobs': { title: '批量任务', desc: '提交批次、查看进度与结果，并管理定时巡检计划。' },
     '#/playground': { title: '在线调试', desc: '在面板内发起一次真实收录查询,结果与 POST /v1/index/check 完全一致。' },
     '#/agents': { title: 'Agent 集成', desc: 'MCP 端点与 Claude / Dify / n8n / LangChain 的接入配置。' },
@@ -49,7 +50,7 @@
     '#/logs': { title: '系统日志', desc: '服务与审计日志检索、日志配置查看及过期日志清理。' },
     '#/blacklist': { title: '黑名单', desc: '按 IP / CIDR 屏蔽来源,支持到期时间与命中统计。' }
   };
-  var ROUTE_RE = /^#\/(overview|engines|keys|usage|api-calls|jobs|playground|agents|settings|users|logs|blacklist)$/;
+  var ROUTE_RE = /^#\/(overview|engines|keys|calls|usage|api-calls|jobs|playground|agents|settings|users|logs|blacklist)$/;
 
   var ENGINE_LABEL = { baidu: '百度', sogou: '搜狗', so360: '360 搜索', bing: '必应' };
   var ENGINE_ORDER = ['baidu', 'sogou', 'so360', 'bing'];
@@ -980,6 +981,11 @@
       window.scrollTo(0, 0); // P-06:切页滚动复位(移动端不再落在页底)
       return;
     }
+    // 旧路由别名统一收敛到 canonical 地址,保证导航高亮与页头一致。
+    if (hash === '#/usage' || hash === '#/api-calls') {
+      location.hash = '#/calls';
+      return;
+    }
     showApp();
     setActiveNav(hash);
     var meta = PAGE_META[hash] || { title: '管理控制台' };
@@ -989,8 +995,7 @@
     if (hash === '#/overview') pageOverview(root, actions);
     else if (hash === '#/engines') pageEngines(root, actions);
     else if (hash === '#/keys') pageKeys(root, actions);
-    else if (hash === '#/usage') pageUsage(root, actions);
-    else if (hash === '#/api-calls') pageAPICalls(root, actions);
+    else if (hash === '#/calls') pageCallLogs(root, actions);
     else if (hash === '#/jobs') pageJobs(root);
     else if (hash === '#/users') pageUsers(root, actions);
     else if (hash === '#/logs') pageLogs(root, actions);
@@ -2715,6 +2720,68 @@
     setTimeout(function () { copyBtn.focus(); }, 0);
   }
 
+  /* ================= 7d. 页面:调用与用量(计费明细 / 请求明细) ================= */
+
+  /* 两个端点口径不同但用户关注同一件事:一次 API 调用发生了什么。
+   * 合并为单一导航 + 双视图,不合并底层数据:计费账本仍是配额/对账权威,
+   * 请求明细是排障视角(含管理面与被拒请求)。旧地址 #/usage 与 #/api-calls
+   * 在 renderRoute 里自动跳转到这里。 */
+  function pageCallLogs(root, actions) {
+    root.appendChild(el('p', {
+      class: 'page-note',
+      text: '计费明细来自用量账本(units / outcome),是配额、对账与统计的权威口径;请求明细来自 API 调用日志,包含管理面与被拒请求,用于排障。两者互不替代,可通过 request_id 互相定位。'
+    }));
+
+    var tabUsage = el('button', {
+      class: 'on', type: 'button', role: 'tab', 'aria-selected': 'true',
+      text: '计费明细'
+    });
+    var tabCalls = el('button', {
+      type: 'button', role: 'tab', 'aria-selected': 'false',
+      text: '请求明细'
+    });
+    root.appendChild(el('div', { class: 'page-toolbar' },
+      el('div', { class: 'toolbar-actions' },
+        el('div', { class: 'utabs', role: 'tablist', 'aria-label': '日志视图' }, tabUsage, tabCalls))));
+
+    var usagePane = el('div', { role: 'tabpanel' });
+    var callsPane = el('div', { role: 'tabpanel', hidden: 'hidden' });
+    root.appendChild(usagePane);
+    root.appendChild(callsPane);
+
+    var usageActions = el('div', { class: 'toolbar-actions' });
+    var callsActions = el('div', { class: 'toolbar-actions' });
+    usagePane.appendChild(el('div', { class: 'page-toolbar' }, usageActions));
+    callsPane.appendChild(el('div', { class: 'page-toolbar' }, callsActions));
+
+    pageUsage(usagePane, usageActions);
+    var callsAPI = pageAPICalls(callsPane, callsActions) || {};
+
+    function activate(tab) {
+      var isUsage = tab !== 'calls';
+      usagePane.hidden = !isUsage;
+      callsPane.hidden = isUsage;
+      tabUsage.classList.toggle('on', isUsage);
+      tabCalls.classList.toggle('on', !isUsage);
+      tabUsage.setAttribute('aria-selected', String(isUsage));
+      tabCalls.setAttribute('aria-selected', String(!isUsage));
+    }
+    tabUsage.addEventListener('click', function () { activate('usage'); });
+    tabCalls.addEventListener('click', function () { activate('calls'); });
+
+    if (window.w2aOpenCallHandler) {
+      window.removeEventListener('w2a:open-call', window.w2aOpenCallHandler);
+    }
+    window.w2aOpenCallHandler = function (ev) {
+      var id = ev && ev.detail && ev.detail.requestId;
+      if (!id) return;
+      activate('calls');
+      if (typeof callsAPI.setRequestID === 'function') callsAPI.setRequestID(id);
+    };
+    window.addEventListener('w2a:open-call', window.w2aOpenCallHandler);
+    activate('usage');
+  }
+
   /* ================= 7d. 页面:使用日志 ================= */
 
   function pageUsage(root, actions) {
@@ -3016,7 +3083,8 @@
       units: Number(it.units) || 0,
       status: Number(it.status) || 0,
       took_ms: Number(it.took_ms) || 0,
-      outcome: it.outcome || ''
+      outcome: it.outcome || '',
+      request_id: it.request_id || ''
     };
     var statusCls = 'term-status';
     var n = Number(it.status);
@@ -3031,6 +3099,12 @@
       el('pre', { class: 'term-pre', html: highlightJson(JSON.stringify(record, null, 2)) }),
       el('div', { class: 'term-foot' },
         el('span', { text: String(it.endpoint || '/v1/index/check') }),
+        it.request_id ? el('button', {
+          class: 'btn btn-text', type: 'button', text: '在请求明细中查看',
+          onclick: function () {
+            window.dispatchEvent(new CustomEvent('w2a:open-call', { detail: { requestId: it.request_id } }));
+          }
+        }) : null,
         el('span', { class: statusCls }, el('i'), el('span', { text: isNaN(n) ? '—' : n + ' ' + httpReason(n) }))));
   }
 
@@ -4498,11 +4572,12 @@ async def run():
     });
     var pathInput = el('input', { class: 'input', type: 'search', placeholder: '路径关键字…', 'aria-label': '路径关键字' });
     var statusInput = el('input', { class: 'input', type: 'number', min: '100', max: '599', placeholder: '状态码', 'aria-label': '状态码' });
+    var requestIdInput = el('input', { class: 'input', type: 'search', placeholder: '请求 ID…', 'aria-label': '请求 ID' });
     var prefixInput = el('input', { class: 'input', type: 'search', placeholder: '密钥前缀…', 'aria-label': '密钥前缀' });
     var sinceInput = el('input', { class: 'input', type: 'datetime-local', 'aria-label': '起始时间' });
     var applyBtn = el('button', { class: 'btn btn-primary btn-sm', type: 'button', text: '查询', onclick: function () { st.offset = 0; loadList(); } });
     var resetBtn = el('button', { class: 'btn btn-secondary btn-sm', type: 'button', text: '重置', onclick: function () {
-      methodSel.value = ''; pathInput.value = ''; statusInput.value = ''; prefixInput.value = ''; sinceInput.value = '';
+      methodSel.value = ''; pathInput.value = ''; statusInput.value = ''; requestIdInput.value = ''; prefixInput.value = ''; sinceInput.value = '';
       st.offset = 0; loadList();
     } });
 
@@ -4512,6 +4587,7 @@ async def run():
         el('span', { class: 'muted', text: '路径' }), pathInput,
         el('span', { class: 'muted', text: '状态' }), statusInput),
       el('div', { class: 'toolbar-actions' },
+        el('span', { class: 'muted', text: '请求 ID' }), requestIdInput,
         el('span', { class: 'muted', text: '密钥前缀' }), prefixInput,
         el('span', { class: 'muted', text: '起始时间' }), sinceInput,
         applyBtn, resetBtn)));
@@ -4529,6 +4605,7 @@ async def run():
         if (!isFinite(code) || code < 100 || code > 599) { toast('状态码无效', 'error'); return null; }
         q += '&status=' + Math.floor(code);
       }
+      if (requestIdInput.value.trim()) q += '&request_id=' + encodeURIComponent(requestIdInput.value.trim());
       if (prefixInput.value.trim()) q += '&key_prefix=' + encodeURIComponent(prefixInput.value.trim());
       if (sinceInput.value) {
         var iso = fromLocalInputValue(sinceInput.value);
@@ -4610,6 +4687,13 @@ async def run():
     }
 
     loadList();
+    return {
+      setRequestID: function (id) {
+        requestIdInput.value = id || '';
+        st.offset = 0;
+        loadList();
+      }
+    };
   }
 
   function buildAPICallsTable(items, canDelete, onDelete) {

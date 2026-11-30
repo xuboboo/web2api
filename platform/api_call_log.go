@@ -215,6 +215,7 @@ func (a *APICallLog) pruneLocked() int {
 // APICallQuery filters the log. Zero values mean "no filter".
 type APICallQuery struct {
 	Method    string
+	RequestID string
 	Path      string
 	Status    int
 	KeyPrefix string
@@ -278,6 +279,9 @@ func (a *APICallLog) Query(q APICallQuery) ([]core.APICallEntry, int, error) {
 				continue
 			}
 			if q.Status > 0 && e.Status != q.Status {
+				continue
+			}
+			if q.RequestID != "" && e.RequestID != q.RequestID {
 				continue
 			}
 			if prefixNeedle != "" && !strings.HasPrefix(e.KeyPrefix, prefixNeedle) {
@@ -608,6 +612,7 @@ func (p *Platform) handleAPICalls(c *fiber.Ctx) error {
 		Method:    strings.ToUpper(strings.TrimSpace(c.Query("method"))),
 		Path:      strings.TrimSpace(c.Query("path")),
 		Status:    c.QueryInt("status", 0),
+		RequestID: strings.TrimSpace(c.Query("request_id")),
 		KeyPrefix: strings.TrimSpace(c.Query("key_prefix")),
 		Limit:     limit,
 		Offset:    offset,

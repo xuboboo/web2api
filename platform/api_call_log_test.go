@@ -37,6 +37,7 @@ func TestAPICallLogAppendQueryRotationAndRetention(t *testing.T) {
 		want int
 	}{
 		{"method", APICallQuery{Method: "get", Limit: 10}, 1},
+		{"request_id", APICallQuery{RequestID: "req-2", Limit: 10}, 1},
 		{"path", APICallQuery{Path: "index/check", Limit: 10}, 2},
 		{"status", APICallQuery{Status: 401, Limit: 10}, 1},
 		{"prefix", APICallQuery{KeyPrefix: prefix, Limit: 10}, 3},
