@@ -230,6 +230,9 @@ func mountPlatformAndPanel(serv *core.Server) (func() error, error) {
 		})
 		plat.SetAuditRotation(config.App.LogMaxMB, config.App.LogBackups)
 		plat.SetAuditRetention(config.App.LogRetentionDays)
+		plat.SetAPICallRotation(config.App.LogMaxMB, config.App.LogBackups)
+		plat.SetAPICallRetention(config.App.LogRetentionDays)
+		apiCallRecorder.Set(plat)
 		if err := plat.SeedBlacklist(config.Security.Blacklist, "config"); err != nil {
 			_ = plat.Close()
 			return nil, fmt.Errorf("platform: seed blacklist: %w", err)
@@ -613,6 +616,11 @@ func securityHeadersHandler() fiber.Handler {
 // its health/stats/search routes, so those routes cannot bypass the blacklist.
 var activeBlacklistGuard atomic.Value
 
+// apiCallRecorder is bound to the platform once it is constructed. The
+// middleware runs as core ExtraMiddleware so it covers every /v1, /api and
+// /mcp route, including those mounted later by the serve command.
+var apiCallRecorder = &core.APICallRecorderRef{}
+
 func earlyBlacklistGuard(c *fiber.Ctx) error {
 	v := activeBlacklistGuard.Load()
 	if v == nil {
@@ -626,6 +634,10 @@ func earlyBlacklistGuard(c *fiber.Ctx) error {
 }
 
 func buildServerOptions(corsCfg core.CORSConfig, proxyCfg core.ProxyConfig) core.ServerOptions {
+	// Each server build starts with an unbound recorder; mountPlatformAndPanel
+	// binds the live platform after construction. This prevents a stale
+	// recorder from a previous assembly surviving into a new server instance.
+	apiCallRecorder.Set(nil)
 	retryCfg := core.RetryConfig{
 		MaxRetries:     config.Resilience.MaxRetries,
 		InitialBackoff: 1 * time.Second,
@@ -651,7 +663,7 @@ func buildServerOptions(corsCfg core.CORSConfig, proxyCfg core.ProxyConfig) core
 		IndexRequestTimeout:   core.IndexCheckDeadlineCap,
 		ResolveConfig:         core.DefaultURLResolveConfig(),
 		MaxConcurrentRequests: config.App.MaxConcurrentRequests,
-		ExtraMiddleware:       []fiber.Handler{securityHeadersHandler(), earlyBlacklistGuard},
+		ExtraMiddleware:       []fiber.Handler{securityHeadersHandler(), earlyBlacklistGuard, core.APICallLogMiddleware(apiCallRecorder)},
 		Resilience: core.ResilientConfig{
 			Retry: retryCfg,
 			CircuitBreaker: core.CircuitBreakerConfig{

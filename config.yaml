@@ -21,7 +21,7 @@ app:
   save_log: true # Also write logs to ./logs.txt in serve mode; false = stderr only
   log_max_mb: 10 # logs.txt 单文件上限(MB),超过滚动为 logs.txt.1/.2…;0=仅关闭按大小轮转,按天保留仍生效
   log_backups: 5 # S4-GAP 日志轮转: 保留的历史日志份数(audit.log 同机制)
-  log_retention_days: 30 # 自动清理: 删除超过该天数的滚动日志(logs.txt.*/audit.log.*),0=仅按份数保留
+  log_retention_days: 30 # 自动清理: 删除超过该天数的滚动日志(logs.txt.*/audit.log.*/api_calls.log.*),0=仅按份数保留
   timeout: 15 # Browser/search timeout in seconds, per attempt; the request deadline is derived from this x retries
   browser_path: "" # Custom browser binary path (chrome/chromium/edge..)
   profiles: "" # Overriding built-in browser profiles

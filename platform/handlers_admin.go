@@ -124,6 +124,9 @@ func (p *Platform) RegisterAdmin(app fiber.Router, indexCheck fiber.Handler, eng
 	app.Get("/api/sessions", limiter, p.jwtGuard(), p.requireRole(RoleViewer), p.handleListSessions)
 	app.Delete("/api/sessions/:id", limiter, p.jwtGuard(), p.requireRole(RoleAdmin), p.handleRevokeSession)
 	app.Get("/api/audit", limiter, p.jwtGuard(), p.requireRole(RoleViewer), p.handleAudit)
+	app.Get("/api/api-calls", limiter, p.jwtGuard(), p.requireRole(RoleViewer), p.handleAPICalls)
+	app.Delete("/api/api-calls", limiter, p.jwtGuard(), p.requireRole(RoleAdmin), p.handleClearAPICalls)
+	app.Delete("/api/api-calls/:requestId", limiter, p.jwtGuard(), p.requireRole(RoleAdmin), p.handleDeleteAPICall)
 	app.Get("/api/admin/backup", limiter, p.jwtGuard(), p.requireRole(RoleAdmin), p.handleBackupDownload)
 	// 新增: 用户与角色 / 黑名单 / 日志。
 	app.Get("/api/users", limiter, p.jwtGuard(), p.requireRole(RoleAdmin), p.handleListUsers)
@@ -681,16 +684,17 @@ func (p *Platform) handleStatsTimeseries(c *fiber.Ctx) error {
 // S4-B-01 adds the outcome verdict (billed/engine_failed/rejected) additively;
 // pre-S4 records carry "" (treated as reached by consumers).
 type usageItemView struct {
-	Time     time.Time `json:"time"`
-	KeyID    string    `json:"key_id"`
-	KeyName  string    `json:"key_name"`
-	Endpoint string    `json:"endpoint"`
-	Engines  []string  `json:"engines"`
-	URLs     int       `json:"urls"`
-	Units    int       `json:"units"`
-	Status   int       `json:"status"`
-	TookMS   int64     `json:"took_ms"`
-	Outcome  string    `json:"outcome"`
+	Time      time.Time `json:"time"`
+	KeyID     string    `json:"key_id"`
+	KeyName   string    `json:"key_name"`
+	Endpoint  string    `json:"endpoint"`
+	Engines   []string  `json:"engines"`
+	URLs      int       `json:"urls"`
+	Units     int       `json:"units"`
+	Status    int       `json:"status"`
+	TookMS    int64     `json:"took_ms"`
+	Outcome   string    `json:"outcome"`
+	RequestID string    `json:"request_id,omitempty"`
 }
 
 // handleUsage answers GET /api/usage?limit=50&offset=0&key_id=&from=&to= —
@@ -743,16 +747,17 @@ func (p *Platform) handleUsage(c *fiber.Ctx) error {
 			engines = []string{}
 		}
 		items = append(items, usageItemView{
-			Time:     r.Time,
-			KeyID:    r.KeyID,
-			KeyName:  r.KeyName,
-			Endpoint: r.Endpoint,
-			Engines:  engines,
-			URLs:     r.URLs,
-			Units:    r.Units,
-			Status:   r.Status,
-			TookMS:   r.TookMS,
-			Outcome:  r.Outcome,
+			Time:      r.Time,
+			KeyID:     r.KeyID,
+			KeyName:   r.KeyName,
+			Endpoint:  r.Endpoint,
+			Engines:   engines,
+			URLs:      r.URLs,
+			Units:     r.Units,
+			Status:    r.Status,
+			TookMS:    r.TookMS,
+			Outcome:   r.Outcome,
+			RequestID: r.RequestID,
 		})
 	}
 

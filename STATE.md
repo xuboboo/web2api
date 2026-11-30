@@ -1,6 +1,33 @@
 # STATE
 
-## 扩展功能与上线计划（本轮执行）
+## 新增 API 调用日志 + 端到端验收 + 真机部署 + 10000 次代码审计（当前执行）
+
+目标：新增结构化 API 调用日志（后端落盘/查询/脱敏 + 控制台视图），完成端到端全栈开发测试验收、Windows 真机部署测试验收，并执行 10000 次独立代码审计（100 轮 × 100 项，独立端口与数据目录）。
+
+### 当前进度
+
+- [x] 新增 API 调用日志后端：JSONL 落盘、大小轮转、保留清理、脱敏、JWT 查询端点与单测
+- [x] 新增控制台 API 调用日志视图：导航、筛选、分页、错误/空态与前端语法检查（node --check 通过）
+- [x] 端到端全栈开发测试验收：全量 go test/vet/build、前端语法、HTTP 端到端与新增单测
+- [x] Windows 真机部署测试验收：更新本机实例、保留数据、健康检查、Chrome/Edge 页面检查
+- [x] 代码审计 10000 次：100 轮 × 100 项独立检查，汇总证据（10000/10000 通过，失败 0）
+- [x] 提交推送并核对远端 CI：PR #23 的 `build`/`test-build-lint` 对最终 SHA `a29dd63` 均通过
+
+### 错误日志
+
+（暂无：10000 次审计未发现需修复缺陷）
+
+### 验收证据
+
+- 工具链：Go 1.26.11（`C:/Users/YDSD/AppData/Local/Temp/go1.26.11/go/bin/go.exe`），SHA-256 `71ae086f0137e665f855a811cc119152b6a783e0bbc1b906e709f46d80141eb0` 校验。
+- 全量闸门：`go test -count=1 ./...`、`go vet ./...`、`go build .`、`node --check app.js`、`git diff --check`、`golangci-lint v2.13.2`（0 issues）全部 exit 0；`go test -race`（Docker `w2a-race:1.26.11`）全部包通过、无竞态。
+- 10000 次审计：`qa/api-calls-audit/ten-thousand-summary.json`（100 轮 × 100 项 = 10000/10000，失败 0），逐轮证据 `results-r001.json`…`results-r100.json`。
+- 真机部署：`deploy/local-deploy.ps1 -VerifyOnly` → `VERIFY_OK nav=8 js_markers=8 assets_version=BBBAB370 role=admin users=1 retention=30 api_calls_total=9`；服务 `healthy`，127.0.0.1:7000。
+- 浏览器：Chrome 158 / Edge 158 桌面 1440 与移动 390 视口通过，无脚本错误与资源 4xx/5xx；截图在 `qa/api-calls-audit/`。
+- 完整报告：[2026-11-30 API 调用日志与 10000 次审计](docs/audit/2026-11-30_api-call-log-10000-audit.md)。
+- 交付：提交 `248b7c7` 已推送到 `feat/api-call-log-10000`，PR [#23](https://github.com/xuboboo/web2api/pull/23) 已创建；远端 CI `build`、`test-build-lint` 对提交 `248b7c7` 与最终 SHA `a29dd63` 均通过（race/lint/vet/build 全绿），无需返工。
+
+## 扩展功能与上线计划（历史）
 
 目标：完成批量任务、定时巡检、历史变化通知和资源治理；完整复审后部署到 Windows 本机，验证 Chrome/Edge，提交推送并核对 PR CI。正式域名不是本轮部署目标：`radar.ydsdoa.cn` 当前由资讯雷达系统响应。
 

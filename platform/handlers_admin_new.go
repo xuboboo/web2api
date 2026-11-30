@@ -412,8 +412,9 @@ func (p *Platform) handleLogsConfig(c *fiber.Ctx) error {
 	return c.JSON(fiber.Map{
 		"max_mb": cfg.MaxMB, "backups": cfg.Backups,
 		"retention_days": cfg.RetentionDays, "format": cfg.Format,
-		"file_logging_enabled": cfg.FileLoggingEnabled,
-		"audit_retention_days": auditDays,
+		"file_logging_enabled":    cfg.FileLoggingEnabled,
+		"audit_retention_days":    auditDays,
+		"api_call_retention_days": p.apiCallRetentionDays(),
 	})
 }
 
@@ -423,11 +424,20 @@ func (p *Platform) handleLogsCleanup(c *fiber.Ctx) error {
 	if audit := p.auditLog(); audit != nil {
 		removedAudit = audit.PruneExpired()
 	}
+	removedAPICalls := 0
+	p.apiCallsMu.Lock()
+	apiLog := p.apiCalls
+	p.apiCallsMu.Unlock()
+	if apiLog != nil {
+		removedAPICalls = apiLog.PruneExpired()
+	}
 	logrus.WithFields(logrus.Fields{
-		"serve": removedServe, "audit": removedAudit,
+		"serve": removedServe, "audit": removedAudit, "api_calls": removedAPICalls,
 	}).Info("platform: 手动清理过期日志完成")
-	p.auditFrom(c, "", AuditActionLogsCleanup, "logs", "serve="+itoa(removedServe)+",audit="+itoa(removedAudit))
+	p.auditFrom(c, "", AuditActionLogsCleanup, "logs",
+		"serve="+itoa(removedServe)+",audit="+itoa(removedAudit)+",api_calls="+itoa(removedAPICalls))
 	return c.JSON(fiber.Map{
 		"ok": true, "removed_serve": removedServe, "removed_audit": removedAudit,
+		"removed_api_calls": removedAPICalls,
 	})
 }
