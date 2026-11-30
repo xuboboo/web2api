@@ -174,9 +174,9 @@ app.log_max_mb/log_backups 同轮转机制)。
 | --- | --- | --- | --- |
 | `app.log_max_mb` | `10` | `10` | serve 模式 `logs.txt` 单文件上限（MB），超过滚动为 `logs.txt.1/.2…`；`0` 仅关闭按大小轮转，按天清理与份数上限仍生效 |
 | `app.log_backups` | `5` | `5` | 保留的历史日志份数（`audit.log` 同机制） |
-| `app.log_retention_days` | `30` | `30` | 按 mtime 删除超过 N 天的滚动日志（`logs.txt.N` / `audit.log.N`）；`0` 关闭按天删除，只按 `log_backups` 份数保留 |
+| `app.log_retention_days` | `30` | `30` | 按 mtime 删除超过 N 天的滚动日志（`logs.txt.N` / `audit.log.N` / `api_calls.log.N`）；`0` 关闭按天删除，只按 `log_backups` 份数保留 |
 
-历史滚动文件在启动时、每次轮转后以及每 12 小时自动清理一次；管理员也可调用 `POST /api/logs/cleanup` 立即清理（见 [API.md](API.md) §6.13、[OPERATIONS.md](OPERATIONS.md) §2）。当前 `logs.txt` / `audit.log` 不会被时间清理删除。
+历史滚动文件在启动时、每次轮转后以及每 12 小时自动清理一次；管理员也可调用 `POST /api/logs/cleanup` 立即清理（见 [API.md](API.md) §6.13、[OPERATIONS.md](OPERATIONS.md) §2）。当前 `logs.txt` / `audit.log` / `api_calls.log` 不会被时间清理删除。管理员还可通过 `DELETE /api/api-calls` 清空 API 调用日志，或通过 `DELETE /api/api-calls/:requestId` 删除单条记录；两类操作均写入审计轨迹，但不写回调用日志本身。
 
 启动校验（S4-GAP 运维）: 不认识的配置键启动时输出 Warn 清单；
 `WEB2API_STRICT_CONFIG=1` 时转为启动失败（退出码非 0）。

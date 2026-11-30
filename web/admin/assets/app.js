@@ -4483,6 +4483,14 @@ async def run():
       html: ICONS.refresh + '<span>刷新</span>',
       onclick: function () { loadList(); }
     }));
+    var canDeleteCalls = currentRole() === 'admin';
+    var clearBtn = null;
+    if (canDeleteCalls) {
+      clearBtn = el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: '清空日志', onclick: clearAll });
+      actions.appendChild(clearBtn);
+    } else {
+      root.appendChild(roleHintNode('当前为只读角色,仅可查询日志;删除操作已隐藏。'));
+    }
 
     var methodSel = el('select', { class: 'inline-select', 'aria-label': '请求方法' });
     [['', '全部方法'], ['GET', 'GET'], ['POST', 'POST'], ['PATCH', 'PATCH'], ['DELETE', 'DELETE'], ['PUT', 'PUT']].forEach(function (p) {
@@ -4557,7 +4565,7 @@ async def run():
           card.appendChild(emptyNode('暂无 API 调用记录', '当前筛选条件下没有调用记录;可调整筛选条件后重试。'));
           return;
         }
-        card.appendChild(buildAPICallsTable(items));
+        card.appendChild(buildAPICallsTable(items, canDeleteCalls, deleteOne));
         card.appendChild(buildAdminPagination(total, st.offset, st.limit, function (next) {
           st.offset = next; loadList();
         }));
@@ -4569,10 +4577,42 @@ async def run():
       });
     }
 
+    function deleteOne(id) {
+      confirmDialog({
+        title: '删除调用记录',
+        message: '确定删除请求 ID「' + id + '」的调用记录吗?该操作不可恢复。',
+        confirmText: '删除'
+      }).then(function (yes) {
+        if (!yes) return;
+        api('DELETE', '/api/api-calls/' + encodeURIComponent(id)).then(function (res) {
+          toast('已删除 ' + fmtNumber(res.removed) + ' 条记录', 'success');
+          loadList();
+        }).catch(function (e) { toast(e.message, 'error'); });
+      });
+    }
+
+    function clearAll() {
+      confirmDialog({
+        title: '清空 API 调用日志',
+        message: '确定清空全部 API 调用记录与历史归档吗?该操作不可恢复,审计轨迹仍会保留本次操作。',
+        confirmText: '清空'
+      }).then(function (yes) {
+        if (!yes) return;
+        setBtnLoading(clearBtn, true, '清空中…');
+        api('DELETE', '/api/api-calls').then(function (res) {
+          toast('已清空 ' + fmtNumber(res.cleared) + ' 条记录、' + fmtNumber(res.removed_archives) + ' 个归档', 'success');
+          st.offset = 0;
+          loadList();
+        }).catch(function (e) {
+          toast(e.message, 'error');
+        }).then(function () { setBtnLoading(clearBtn, false); });
+      });
+    }
+
     loadList();
   }
 
-  function buildAPICallsTable(items) {
+  function buildAPICallsTable(items, canDelete, onDelete) {
     var thead = el('thead', null, el('tr', null,
       el('th', { text: '时间' }),
       el('th', { text: '方法' }),
@@ -4580,7 +4620,8 @@ async def run():
       el('th', { text: '状态' }),
       el('th', { text: '耗时' }),
       el('th', { text: '调用方' }),
-      el('th', { text: '请求 ID' })));
+      el('th', { text: '请求 ID' }),
+      canDelete ? el('th', { text: '操作' }) : null));
     var tbody = el('tbody');
     items.forEach(function (it) {
       it = it || {};
@@ -4593,7 +4634,12 @@ async def run():
         el('td', null, el('span', { class: 'pill ' + codeClass, text: String(status || '—') })),
         el('td', { class: 'td-mono', text: (Number(it.took_ms) || 0) + ' ms' }),
         el('td', { class: 'td-mono', text: it.actor || it.key_prefix || '—' }),
-        el('td', { class: 'td-mono', text: it.request_id || '—' })));
+        el('td', { class: 'td-mono', text: it.request_id || '—' }),
+        canDelete ? el('td', null, it.request_id ? el('button', {
+          class: 'btn btn-ghost btn-sm', type: 'button', text: '删除',
+          'aria-label': '删除请求 ' + it.request_id,
+          onclick: function () { onDelete(it.request_id); }
+        }) : null) : null));
     });
     return el('div', { class: 'table-wrap' }, el('table', { class: 'table' }, thead, tbody));
   }
@@ -4720,7 +4766,8 @@ async def run():
           el('li', null, el('b', { text: '保留天数:' }), cfgVal(cfg.retention_days, ' 天')),
           el('li', null, el('b', { text: '日志格式:' }), cfgVal(cfg.format)),
           el('li', null, el('b', { text: '文件落盘:' }), cfg.file_logging_enabled === true ? '开启' : (cfg.file_logging_enabled === false ? '关闭' : '—')),
-          el('li', null, el('b', { text: '审计保留天数:' }), cfgVal(cfg.audit_retention_days, ' 天'))));
+          el('li', null, el('b', { text: '审计保留天数:' }), cfgVal(cfg.audit_retention_days, ' 天')),
+          el('li', null, el('b', { text: 'API 调用日志保留天数:' }), cfgVal(cfg.api_call_retention_days, ' 天'))));
       }).catch(function (e) {
         configBody.innerHTML = '';
         configBody.appendChild(el('div', { class: 'muted', text: '日志配置加载失败:' + e.message }));
@@ -4734,14 +4781,14 @@ async def run():
     function cleanupLogs() {
       confirmDialog({
         title: '清理日志',
-        message: '确定清理过期的服务日志与审计日志吗?被清理的文件不可恢复。',
+        message: '确定清理过期的服务日志、审计日志与 API 调用日志归档吗?被清理的文件不可恢复。',
         confirmText: '清理'
       }).then(function (yes) {
         if (!yes) return;
         setBtnLoading(cleanupBtn, true, '清理中…');
         api('POST', '/api/logs/cleanup').then(function (res) {
           res = res || {};
-          toast('已清理 ' + fmtNumber(res.removed_serve) + ' 个服务日志、' + fmtNumber(res.removed_audit) + ' 个审计日志', 'success');
+          toast('已清理服务日志 ' + fmtNumber(res.removed_serve) + ' 个、审计日志 ' + fmtNumber(res.removed_audit) + ' 个、API 调用日志归档 ' + fmtNumber(res.removed_api_calls) + ' 个', 'success');
           loadList();
         }).catch(function (e) {
           toast(e.message, 'error');

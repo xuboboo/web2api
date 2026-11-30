@@ -331,6 +331,177 @@ func apiCallFilesNewestFirst(path string) ([]string, error) {
 	return files, nil
 }
 
+// Clear removes every recorded API call: the active file is truncated and all
+// numeric rotations are deleted. It returns the number of entries removed and
+// the number of archive files deleted. Destructive and admin-only at the HTTP
+// layer; the storage method itself is deliberately simple and unconditional.
+func (a *APICallLog) Clear() (int, int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	files, err := apiCallFilesNewestFirst(a.path)
+	if err != nil {
+		logAPICallFailure(err)
+		return 0, 0
+	}
+	entries := 0
+	for _, file := range files {
+		entries += countAPICallEntries(file)
+	}
+	if a.f != nil {
+		if err := a.f.Close(); err != nil {
+			logAPICallFailure(err)
+		}
+		a.f = nil
+	}
+	archives := a.removeRotationsLocked()
+	f, err := os.OpenFile(a.path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		logAPICallFailure(err)
+		a.restoreAppendLocked()
+		return 0, archives
+	}
+	a.f = f
+	a.size = 0
+	return entries, archives
+}
+
+// removeRotationsLocked deletes only the managed numeric archives; it never
+// touches unrelated files in the data directory. Caller holds the mutex.
+func (a *APICallLog) removeRotationsLocked() int {
+	matches, err := filepath.Glob(a.path + ".*")
+	if err != nil {
+		logAPICallFailure(err)
+		return 0
+	}
+	base := filepath.Base(a.path)
+	removed := 0
+	for _, name := range matches {
+		suffix := strings.TrimPrefix(filepath.Base(name), base+".")
+		n, err := strconv.Atoi(suffix)
+		if err != nil || n < 1 {
+			continue
+		}
+		if err := os.Remove(name); err != nil && !os.IsNotExist(err) {
+			logAPICallFailure(err)
+			continue
+		}
+		removed++
+	}
+	return removed
+}
+
+// DeleteByRequestID removes every entry with the given request_id from the
+// active file and all rotations. It returns the number of removed entries.
+func (a *APICallLog) DeleteByRequestID(requestID string) int {
+	requestID = strings.TrimSpace(requestID)
+	if requestID == "" {
+		return 0
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	files, err := apiCallFilesNewestFirst(a.path)
+	if err != nil {
+		logAPICallFailure(err)
+		return 0
+	}
+	if a.f != nil {
+		if err := a.f.Close(); err != nil {
+			logAPICallFailure(err)
+		}
+		a.f = nil
+	}
+	removed := 0
+	for _, file := range files {
+		n, err := rewriteAPICallFile(file, func(e core.APICallEntry) bool { return e.RequestID != requestID })
+		if err != nil {
+			logAPICallFailure(err)
+			continue
+		}
+		removed += n
+	}
+	a.restoreAppendLocked()
+	return removed
+}
+
+// rewriteAPICallFile keeps entries for which keep returns true. It writes a
+// sibling temp file and renames it into place, so a failure leaves the original
+// file intact. Corrupt lines are preserved verbatim.
+func rewriteAPICallFile(path string, keep func(core.APICallEntry) bool) (int, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	lines := make([]string, 0, 128)
+	removed := 0
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		var e core.APICallEntry
+		if err := json.Unmarshal([]byte(line), &e); err != nil {
+			lines = append(lines, line)
+			continue
+		}
+		if keep(e) {
+			lines = append(lines, line)
+		} else {
+			removed++
+		}
+	}
+	if err := errors.Join(scanner.Err(), f.Close()); err != nil {
+		return 0, err
+	}
+	if removed == 0 {
+		return 0, nil
+	}
+	tmp := path + ".delete.tmp"
+	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return 0, err
+	}
+	for _, line := range lines {
+		if _, err := out.WriteString(line + "\n"); err != nil {
+			_ = out.Close()
+			_ = os.Remove(tmp)
+			return 0, err
+		}
+	}
+	if err := out.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return 0, err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return 0, err
+	}
+	return removed, nil
+}
+
+func countAPICallEntries(path string) int {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0
+	}
+	defer func() { _ = f.Close() }()
+	n := 0
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	for scanner.Scan() {
+		if strings.TrimSpace(scanner.Text()) != "" {
+			n++
+		}
+	}
+	return n
+}
+
 // PruneExpired removes expired rotations on demand.
 func (a *APICallLog) PruneExpired() int {
 	a.mu.Lock()
@@ -364,6 +535,17 @@ func (a *APICallLog) Close() error {
 
 func logAPICallFailure(err error) {
 	logrus.WithError(err).Warn("platform: 写入 API 调用日志失败")
+}
+
+// apiCallRetentionDays reports the effective API call log retention window.
+func (p *Platform) apiCallRetentionDays() int {
+	p.apiCallsMu.Lock()
+	log := p.apiCalls
+	p.apiCallsMu.Unlock()
+	if log == nil {
+		return 0
+	}
+	return log.RetentionDays()
 }
 
 // SetAPICallRotation re-configures rotation bounds from serve wiring.
@@ -411,6 +593,9 @@ func (p *Platform) SetAPICallRetention(days int) {
 // Every parameter is validated; the admin rate limiter and JWT guard are
 // installed by RegisterAdmin ahead of this handler.
 func (p *Platform) handleAPICalls(c *fiber.Ctx) error {
+	// The call-log query endpoint must not observe itself: otherwise clearing
+	// the log is immediately followed by a new row from the reload request.
+	c.Locals("skip_api_call_log", true)
 	limit := c.QueryInt("limit", 50)
 	if limit <= 0 || limit > 200 {
 		limit = 50
@@ -445,4 +630,41 @@ func (p *Platform) handleAPICalls(c *fiber.Ctx) error {
 		return errInternal(c, err)
 	}
 	return c.JSON(fiber.Map{"items": items, "total": total, "limit": limit, "offset": offset})
+}
+
+// handleClearAPICalls answers DELETE /api/api-calls: admin only, removes every
+// API call record and all archives. The operation itself is audited but not
+// written back into the log it just cleared.
+func (p *Platform) handleClearAPICalls(c *fiber.Ctx) error {
+	c.Locals("skip_api_call_log", true)
+	p.apiCallsMu.Lock()
+	log := p.apiCalls
+	p.apiCallsMu.Unlock()
+	if log == nil {
+		return c.JSON(fiber.Map{"ok": true, "cleared": 0, "removed_archives": 0})
+	}
+	cleared, archives := log.Clear()
+	p.auditFrom(c, "", AuditActionAPICallClear, "api_calls",
+		"cleared="+itoa(cleared)+",archives="+itoa(archives))
+	return c.JSON(fiber.Map{"ok": true, "cleared": cleared, "removed_archives": archives})
+}
+
+// handleDeleteAPICall answers DELETE /api/api-calls/:requestId: admin only,
+// removes all records sharing that request id. It is idempotent — a missing id
+// answers ok with removed=0.
+func (p *Platform) handleDeleteAPICall(c *fiber.Ctx) error {
+	c.Locals("skip_api_call_log", true)
+	id := strings.TrimSpace(c.Params("requestId"))
+	if id == "" || len(id) > 128 {
+		return errBadRequest(c, "INVALID_PARAM")
+	}
+	p.apiCallsMu.Lock()
+	log := p.apiCalls
+	p.apiCallsMu.Unlock()
+	if log == nil {
+		return c.JSON(fiber.Map{"ok": true, "removed": 0})
+	}
+	removed := log.DeleteByRequestID(id)
+	p.auditFrom(c, "", AuditActionAPICallDelete, id, "removed="+itoa(removed))
+	return c.JSON(fiber.Map{"ok": true, "removed": removed})
 }

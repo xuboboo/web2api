@@ -75,6 +75,13 @@ func APICallLogMiddleware(ref *APICallRecorderRef) fiber.Handler {
 		started := time.Now()
 		err := c.Next()
 		took := time.Since(started)
+		// Destructive log-management endpoints suppress their own record:
+		// a clear would otherwise immediately be followed by its own entry,
+		// and a delete would re-add the row just removed. Auditing still
+		// records the operation through platform.auditFrom.
+		if skip, ok := c.Locals("skip_api_call_log").(bool); ok && skip {
+			return err
+		}
 
 		entry := APICallEntry{
 			TS:        started,
