@@ -64,6 +64,7 @@ $result.results[0].engines.baidu
 - [6. 控制平面 `/api/*`（管理 API，JWT）](#6-控制平面-api管理-apijwt)
 - [7. 错误码总表](#7-错误码总表)
 - [8. 限流与 Retry-After](#8-限流与-retry-after)
+- [8.2 客户端调用规范：避免触发引擎冷却](#82-客户端调用规范避免触发引擎冷却)
 - [9. 计费口径](#9-计费口径)
 
 ---
@@ -1148,6 +1149,81 @@ curl -s -X DELETE "$BASE/api/api-calls/01a22a27-adeb-70b4-a37d-98ec429ca351" -H 
 - 运维干预：`POST /web-tool/api/engines/{name}/cooldown/reset`（强制恢复）、`POST /web-tool/api/engines/{name}/cooldown/force {"minutes":N}`（强制冷却），见 §6.8；控制台「引擎状态」页（`#/engines`）提供同能力。
 
 熔断器（`circuit_breaker.{failures,recovery_seconds,successes}`）与冷却状态机是**两套独立机制**：熔断针对连续请求失败（技术性失败），冷却针对反爬拦截（blocked/captcha）。两者同时生效时，冷却检查在前（不发真实请求）。
+
+
+### 8.2 客户端调用规范：避免触发引擎冷却
+
+冷却由引擎的 **blocked / 429 / captcha** 触发，决定因素是**对同一引擎的平均请求速率与突发**，不是一天的总量。本实例默认百度 **5 次/分钟（12 秒/条）**、`rate_burst: 1`；仓库配置给百度的冷却档位是 **2 / 10 / 30 分钟**。下面是经过本实例实网验证的客户端策略，适用于无代理、单出口 IP 的部署。
+
+| 规则 | 具体要求 |
+| --- | --- |
+| 单次规模 | 一次请求 **1–2 条 URL**，且只带一个引擎（查百度就只写 `engines:["baidu"]`）。不要一次提交 20 条；20 条 × 百度会持续跑满约 4 分钟，实测其后很快触发验证码 |
+| 同引擎节奏 | 两次调用之间**随机等待 5–8 分钟**，平均约 0.25–0.4 条/分钟，远低于引擎限速 |
+| 串行 | 同一引擎严格单线程/单 worker，不并发；全局并发不超过 **2 个在途请求**（应用 `max_concurrent_requests: 2`） |
+| 提交前检查 | `GET /web-tool/engines/status`（无需鉴权），目标引擎 `state != "ok"` 时不提交，等它恢复 |
+| 收到 503 | 这是 `engine_cooldown` 快速失败。读 `retry_after_seconds`（或 `Retry-After` 头），等待该秒数 + 5–30 秒抖动后重试；**不要每秒轮询** |
+| 收到 429 / `captcha_detected` | 立即停用该引擎：第 1 次停 **10 分钟**，连续第 2 次停 **30 分钟**；不要马上重试，否则冷却阶梯会升级 |
+| 用对端点 | 业务调用用 `POST /v1/index/check`；`POST /api/playground/check` 是控制台在线调试端点，四引擎 playground 请求更容易触发风控 |
+| 用有效密钥 | 密钥被禁用/轮换后调用返回 401，不会进入引擎，但会污染日志；换用 active 的 Key |
+
+可直接照抄的 Python 客户端骨架（仅标准库，每个引擎一个 worker，按 2 条一批）：
+
+```python
+import json, random, time, urllib.error, urllib.request
+
+BASE   = "https://radar.ydsdoa.cn/web-tool"
+KEY    = "<YOUR_API_KEY>"            # 你的完整密钥
+ENGINE = "baidu"
+URLS   = ["https://a.com", "https://b.com"]   # 每次最多 2 条；多批时按此循环
+
+def get_json(path):
+    req = urllib.request.Request(BASE + path, headers={"X-API-Key": KEY})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read())
+
+def engine_ok():
+    data = get_json("/engines/status")          # 公开端点，无需鉴权
+    for e in data["engines"]:
+        if e["engine"] == ENGINE:
+            return e["state"] == "ok", e.get("until")
+    return False, None
+
+def check(batch):
+    body = json.dumps({"urls": batch, "engines": [ENGINE]}).encode()
+    req = urllib.request.Request(
+        BASE + "/v1/index/check", data=body, method="POST",
+        headers={"X-API-Key": KEY, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        try:    payload = json.loads(e.read())
+        except Exception: payload = {}
+        return e.code, payload
+
+consecutive_captcha = 0
+for i in range(0, len(URLS), 2):
+    batch = URLS[i:i + 2]
+    while True:                                  # 引擎冷却时不提交
+        ok, until = engine_ok()
+        if ok:
+            break
+        time.sleep(30)
+
+    status, payload = check(batch)
+    if status == 200:
+        consecutive_captcha = 0
+        time.sleep(random.uniform(300, 480))     # 5–8 分钟随机间隔
+    elif status == 503:                           # engine_cooldown
+        time.sleep(int(payload.get("retry_after_seconds", 60)) + random.uniform(5, 30))
+    elif status == 429 or payload.get("reason") == "captcha_detected":
+        consecutive_captcha += 1
+        time.sleep(1800 if consecutive_captcha >= 2 else 600)
+    else:
+        time.sleep(60)                            # 其他错误：告警并检查 Key/参数
+```
+
+这套策略不修改服务端配置，也不需要代理池。它不能把百度风控概率降到零（风控有随机性），但实测能把“连续触发 → 2+10+30 分钟阶梯冷却”的情况变成“偶尔一次验证码 → 10 分钟后恢复”。
 
 ---
 
