@@ -1,0 +1,101 @@
+001 业务       PASS 拒绝的收录请求返回400-i0 | status=400
+002 契约       PASS 错误信封带request_id-i0 | {'error': 'bad_request', 'code': 400, 'request_id': '01a22b37-a240-7d99-94ff-db12e7f7ebfc', 'message': 'EMPTY_QUERY: que
+003 关联       PASS 用量账本可查到同request_id-i0 | total=1
+004 关联       PASS 调用日志按request_id过滤-i0 | total=0
+005 基础设施     PASS 健康检查-i0 | status=200
+006 基础设施     PASS 控制台合并页导航-i0 | status=200
+007 基础设施     PASS 控制台脚本含双视图-i0 | status=200
+008 认证       PASS 匿名api/me返回401-i0 | status=401
+009 认证       PASS 错误密码返回401-i0 | status=401
+010 认证       PASS me角色为admin-i0 | status=200
+011 密钥       PASS 完整key不出现在列表-i0 | status=200
+012 调用日志     PASS 信封与字段完整-i0 | items=8
+013 调用日志     PASS method过滤生效-i0 | items=4
+014 调用日志     PASS status过滤生效-i0 | items=2
+015 调用日志     PASS 无效since返回400-i0 | status=400
+016 导出       PASS CSV表头与附件-i0 | status=200
+017 导出       PASS JSON数组与非法format-i0 | json=200 bad=400
+018 清理       PASS 配置含三类保留天数-i0 | body={'api_call_retention_days': 30, 'audit_retention_days': 30, 'backups': 5, 'file_logging_enabled': True, 'format': 'text'
+019 清理       PASS 清理响应含活动计数-i0 | body={'ok': True, 'pruned_active_api_calls': 0, 'pruned_active_audit': 0, 'pruned_active_serve': 0, 'removed_api_calls': 0, 'remov
+020 审计       PASS 审计端点可用-i0 | total=7
+021 业务       PASS 拒绝的收录请求返回400-i1 | status=400
+022 契约       PASS 错误信封带request_id-i1 | {'error': 'bad_request', 'code': 400, 'request_id': '01a22b37-a357-7a7c-8f41-9a284cf2dff7', 'message': 'EMPTY_QUERY: que
+023 关联       PASS 用量账本可查到同request_id-i1 | total=2
+024 关联       PASS 调用日志按request_id过滤-i1 | total=0
+025 基础设施     PASS 健康检查-i1 | status=200
+026 基础设施     PASS 控制台合并页导航-i1 | status=200
+027 基础设施     PASS 控制台脚本含双视图-i1 | status=200
+028 认证       PASS 匿名api/me返回401-i1 | status=401
+029 认证       PASS 错误密码返回401-i1 | status=401
+030 认证       PASS me角色为admin-i1 | status=200
+031 密钥       PASS 完整key不出现在列表-i1 | status=200
+032 调用日志     PASS 信封与字段完整-i1 | items=10
+033 调用日志     PASS method过滤生效-i1 | items=7
+034 调用日志     PASS status过滤生效-i1 | items=4
+035 调用日志     PASS 无效since返回400-i1 | status=400
+036 导出       PASS CSV表头与附件-i1 | status=200
+037 导出       PASS JSON数组与非法format-i1 | json=200 bad=400
+038 清理       PASS 配置含三类保留天数-i1 | body={'api_call_retention_days': 30, 'audit_retention_days': 30, 'backups': 5, 'file_logging_enabled': True, 'format': 'text'
+039 清理       PASS 清理响应含活动计数-i1 | body={'ok': True, 'pruned_active_api_calls': 0, 'pruned_active_audit': 0, 'pruned_active_serve': 0, 'removed_api_calls': 0, 'remov
+040 审计       PASS 审计端点可用-i1 | total=12
+041 业务       PASS 拒绝的收录请求返回400-i2 | status=400
+042 契约       PASS 错误信封带request_id-i2 | {'error': 'bad_request', 'code': 400, 'request_id': '01a22b37-a480-7932-97ac-24a8239235b4', 'message': 'EMPTY_QUERY: que
+043 关联       PASS 用量账本可查到同request_id-i2 | total=3
+044 关联       PASS 调用日志按request_id过滤-i2 | total=0
+045 基础设施     PASS 健康检查-i2 | status=200
+046 基础设施     PASS 控制台合并页导航-i2 | status=200
+047 基础设施     PASS 控制台脚本含双视图-i2 | status=200
+048 认证       PASS 匿名api/me返回401-i2 | status=401
+049 认证       PASS 错误密码返回401-i2 | status=401
+050 认证       PASS me角色为admin-i2 | status=200
+051 密钥       PASS 完整key不出现在列表-i2 | status=200
+052 调用日志     PASS 信封与字段完整-i2 | items=10
+053 调用日志     PASS method过滤生效-i2 | items=10
+054 调用日志     PASS status过滤生效-i2 | items=6
+055 调用日志     PASS 无效since返回400-i2 | status=400
+056 导出       PASS CSV表头与附件-i2 | status=200
+057 导出       PASS JSON数组与非法format-i2 | json=200 bad=400
+058 清理       PASS 配置含三类保留天数-i2 | body={'api_call_retention_days': 30, 'audit_retention_days': 30, 'backups': 5, 'file_logging_enabled': True, 'format': 'text'
+059 清理       PASS 清理响应含活动计数-i2 | body={'ok': True, 'pruned_active_api_calls': 0, 'pruned_active_audit': 0, 'pruned_active_serve': 0, 'removed_api_calls': 0, 'remov
+060 审计       PASS 审计端点可用-i2 | total=17
+061 业务       PASS 拒绝的收录请求返回400-i3 | status=400
+062 契约       PASS 错误信封带request_id-i3 | {'error': 'bad_request', 'code': 400, 'request_id': '01a22b37-a549-7cd9-b912-b7f19715acc6', 'message': 'EMPTY_QUERY: que
+063 关联       PASS 用量账本可查到同request_id-i3 | total=4
+064 关联       PASS 调用日志按request_id过滤-i3 | total=0
+065 基础设施     PASS 健康检查-i3 | status=200
+066 基础设施     PASS 控制台合并页导航-i3 | status=200
+067 基础设施     PASS 控制台脚本含双视图-i3 | status=200
+068 认证       PASS 匿名api/me返回401-i3 | status=401
+069 认证       PASS 错误密码返回401-i3 | status=401
+070 认证       PASS me角色为admin-i3 | status=200
+071 密钥       PASS 完整key不出现在列表-i3 | status=200
+072 调用日志     PASS 信封与字段完整-i3 | items=10
+073 调用日志     PASS method过滤生效-i3 | items=13
+074 调用日志     PASS status过滤生效-i3 | items=8
+075 调用日志     PASS 无效since返回400-i3 | status=400
+076 导出       PASS CSV表头与附件-i3 | status=200
+077 导出       PASS JSON数组与非法format-i3 | json=200 bad=400
+078 清理       PASS 配置含三类保留天数-i3 | body={'api_call_retention_days': 30, 'audit_retention_days': 30, 'backups': 5, 'file_logging_enabled': True, 'format': 'text'
+079 清理       PASS 清理响应含活动计数-i3 | body={'ok': True, 'pruned_active_api_calls': 0, 'pruned_active_audit': 0, 'pruned_active_serve': 0, 'removed_api_calls': 0, 'remov
+080 审计       PASS 审计端点可用-i3 | total=22
+081 业务       PASS 拒绝的收录请求返回400-i4 | status=400
+082 契约       PASS 错误信封带request_id-i4 | {'error': 'bad_request', 'code': 400, 'request_id': '01a22b37-a64f-71e1-8e41-4bdf7c41d5ea', 'message': 'EMPTY_QUERY: que
+083 关联       PASS 用量账本可查到同request_id-i4 | total=5
+084 关联       PASS 调用日志按request_id过滤-i4 | total=0
+085 基础设施     PASS 健康检查-i4 | status=200
+086 基础设施     PASS 控制台合并页导航-i4 | status=200
+087 基础设施     PASS 控制台脚本含双视图-i4 | status=200
+088 认证       PASS 匿名api/me返回401-i4 | status=401
+089 认证       PASS 错误密码返回401-i4 | status=401
+090 认证       PASS me角色为admin-i4 | status=200
+091 密钥       PASS 完整key不出现在列表-i4 | status=200
+092 调用日志     PASS 信封与字段完整-i4 | items=10
+093 调用日志     PASS method过滤生效-i4 | items=16
+094 调用日志     PASS status过滤生效-i4 | items=10
+095 调用日志     PASS 无效since返回400-i4 | status=400
+096 导出       PASS CSV表头与附件-i4 | status=200
+097 导出       PASS JSON数组与非法format-i4 | json=200 bad=400
+098 清理       PASS 配置含三类保留天数-i4 | body={'api_call_retention_days': 30, 'audit_retention_days': 30, 'backups': 5, 'file_logging_enabled': True, 'format': 'text'
+099 清理       PASS 清理响应含活动计数-i4 | body={'ok': True, 'pruned_active_api_calls': 0, 'pruned_active_audit': 0, 'pruned_active_serve': 0, 'removed_api_calls': 0, 'remov
+100 审计       PASS 审计端点可用-i4 | total=27
+SUMMARY r050 100/100 evidence=E:\onlinedown—tool\web2api\.tmp\audit10000-v2\results-r050.json
