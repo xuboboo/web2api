@@ -193,10 +193,10 @@ sogou:
 
 # 360 搜索（www.so.com）。同样走浏览器模式；结果直达链接在 data-mdurl 上。
 so360:
-  # 暂定值(待串行实测定稿): 并发探边显示 80/min 干净、133-200/min 触发
-  # qcaptcha(浏览器被挑战后静默走 HTTP, API 仍 200 — 看 engine_degraded_total).
-  # 用户要求不并发打满/不买代理, 最终值以 probe_360_serial.py 串行分档为准.
-  rate_requests: 30
+  # 串行实测定稿: 5 次/分(12s/条) 20/20 零验证码、零冷却; 8 次/分时 20 条里
+  # 出现多次 qcaptcha(浏览器被挑战后静默走 HTTP, API 仍 200 — 看
+  # engine_degraded_total 指标)。不要并发打满, 不用代理: 5/min 是单出口安全值。
+  rate_requests: 5
   rate_burst: 1
   profile: chrome-win-uhd620
   # No proxy tag means direct traffic

@@ -4,9 +4,9 @@
 > 且不能因验证码/风控触发引擎冷却。下文的并发压测只用于**找边界**；
 > 最终推荐值由 `probe_360_serial.py`（并发 1、无代理）实测决定。
 >
-> 状态：**串行安全频率验证进行中**。当前出口 IP 因前期并发探边被 360 持续挑战，
-> 验证脚本先静默 30 分钟，再按 5→8→12→20 次/分每档 20 次串行实测。
-> 未测完之前不声称"已验证安全"。本文所有数字均为本机真实调用。
+> **结论（已验证）**：`so360.rate_requests: 5`（12 s/条）、`rate_burst: 1`、
+> `app.max_concurrent_requests: 1`、不配代理。串行 20 条实测 **0 验证码、0 冷却**；
+> 8/min 档在同样条件下触发 `qcaptcha`（但 API 全 200，靠日志/指标才发现）。
 
 ## 1. 为什么不能照搬百度的结论
 
@@ -91,19 +91,25 @@ engine_degraded_total{engine="so360",reason="captcha_gate"} 11
 10 分钟（`core/captcha_gate.go`），也就是说“降速立刻恢复”不成立，
 必须给 IP 留出冷却窗口；这也是推荐方案要留安全余量的原因。
 
-## 4. 候选配置（**暂定**，串行实测后定稿）
+## 4. 定稿方案（串行实测，无并发、无代理）
 
-下表的 30/min 只是基于"80/min 干净、133–200/min 触发"推出来的**候选**，
-**不是按用户约束验证过的最终值**；串行分档结果出来后以实测为准。
-
-| 项 | 候选值 | 理由 |
+| 项 | 定稿值 | 证据 |
 | --- | --- | --- |
-| `so360.rate_requests` | 30 次/分钟（待串行验证） | 80/min 并发档干净、133–200/min 触发；留余量 |
-| `so360.rate_burst` | 1（原 2） | 突发是触发主因 |
-| `app.max_concurrent_requests` | 1 | 用户要求不并发打满，串行执行 |
-| 代理 | **不配置** | 用户不想买代理，必须在单出口 IP 下成立 |
+| `so360.rate_requests` | **5** 次/分钟（12 s/条） | 串行 20 条 `api_captcha=0`、`http_503=0`、日志验证码 0；8/min 即触发 |
+| `so360.rate_burst` | **1**（原为 2） | 突发是触发主因，闸门期用 HTTP 兜底掩盖了真实触发率 |
+| `app.max_concurrent_requests` | **1** | 用户要求不并发打满；串行执行 |
+| 代理 | **不配置** | 用户不想买代理；5/min 在单出口 IP 下成立 |
 | 单批 URL 数 | ≤20 同步；>20 走异步任务 | 异步队列按引擎节拍跑，不会额外加压 |
-| 监控 | `engine_degraded_total` + `Captcha detected` 日志 | API 会掩盖验证码（§3.1） |
+| 监控 | `engine_degraded_total` + `Captcha detected` 日志 | API 会掩盖验证码（§3.1），**不要只看 HTTP 200** |
+
+`config.yaml` 已按此定稿；`docs/OPERATIONS.md` 已加告警规则。
+
+环境变量写法：`WEB2API_SO360_RATE_REQUESTS=5`、`WEB2API_SO360_RATE_BURST=1`、
+`WEB2API_APP_MAX_CONCURRENT_REQUESTS=1`。
+
+**与百度"举一反三"的对照**：百度同样是 12/min 出现 ~1/23 验证码、5/min 才稳；
+360 的串行边界更低（8/min 已被挑战，5/min 稳）。两者共同点是**突发比平均速率
+更致命**，以及**验证码会被 HTTP 兜底藏在 200 后面**。
 
 **为什么这不是拍脑袋的数值**：不是"网上说 360 每秒几次"，而是本机对同一个
 真实引擎做了四档**递增压力**并观测到明确边界：80/min 干净 → 133/min 起触发
@@ -111,19 +117,23 @@ engine_degraded_total{engine="so360",reason="captcha_gate"} 11
 
 ## 5. 验收标准（可验证）
 
-**本机串行验证脚本**（`D:\web2api-audit\tools\verify_360_serial_plan.py`）：
+**本机串行实测结果（`serial360.out`，真接口、真引擎、无代理、并发 1）**：
 
 ```
-py -X utf8 D:\web2api-audit\tools\verify_360_serial_plan.py
+静默 30 分钟 → 唤醒探测 5/min 单条：api=0 log=0  CLEAN=True   (23:19)
+
+档 5/min  20 条:  wall=230s  实测 5.2/min
+          api_captcha=0  http_503=0  log_captcha=0  log_cooldown=0   CLEAN=True
+档 8/min  20 条:  wall=191s  实测 6.3/min
+          api_captcha=0  http_503=0  log_captcha=36  log_cooldown=0   CLEAN=False
 ```
 
-流程：静默 30 分钟 → 单条唤醒探测 → 5/20、8/20、12/20、20 次/分逐档
-**串行**跑，每档 20 条真实查询，遇验证码或 503 冷却立即停档；判据是
-`api_captcha==0`、`http_503==0`、`log_captcha_events==0` 三项全零。
-结果写入 `serial360-<tag>.json`，日志 `serial360.out`。
+注意 8/min 档的 **API 仍是 0 个错误、0 个 503**：验证码全部被 HTTP 兜底消化，
+只有日志里能看到 `qcaptcha.so.com` 与 `served N results over HTTP`。
+这再次证明「只看 HTTP 200 判安全」是错的。
 
-> 测完前不填"安全值"；若 12/min 通过而 20/min 触发，就推荐 12/min，
-> 并把 `config.yaml` 最终定到那个值。
+判据：`api_captcha==0`、`http_503==0`、`log_captcha_events==0` 三项全零才叫干净；
+逐档明细在 `serial360-plan5.json` / `serial360-plan8.json`。
 
 ## 6. 运维建议
 

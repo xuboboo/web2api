@@ -728,12 +728,23 @@ http lane    : {"engines":{"baidu":{"error":{"code":"captcha_detected","message"
 （22:09 / 22:12 / 22:13 三次探测均 `api_captcha=1`）。**降速不等于立刻恢复**，
 必须留出静默窗口——这决定了方案要留安全余量，验证要先静默 12 分钟。
 
-**用户约束变更后的方案**：用户明确要求**不并发打满、不买代理**，因此上述
-并发数据仅用于找边界，不能作为最终推荐。已改用 `probe_360_serial.py`
-（并发 1、无代理）分档实测，`verify_360_serial_plan.py` 静默 30 分钟后按
-5→8→12→20 次/分每档 20 条跑，判据为 API 验证码、503 冷却、日志验证码三项全零。
-结果出来前**不声称已找到安全频率**；当前出口 IP 仍被挑战（22:48 单条仍
-`captcha_detected`）。`config.yaml` 的 30/min burst1 只是暂定候选。
+**串行定稿（用户约束：不并发、不买代理）**：`verify_360_serial_plan.py` 静默
+30 分钟后按 5→8→12→20 次/分逐档串行实测（每档 20 条真实查询，并发 1）：
+
+```
+唤醒探测 23:19 (5/min 单条): api=0 log=0               CLEAN=True
+5/min  20 条 wall=230s 实测 5.2/min:
+       api_captcha=0 http_503=0 log_captcha=0 log_cooldown=0   CLEAN=True
+8/min  20 条 wall=191s 实测 6.3/min:
+       api_captcha=0 http_503=0 log_captcha=36 log_cooldown=0  CLEAN=False
+       (日志含 qcaptcha.so.com + "360 browser path failed; served results over HTTP")
+```
+
+**结论**：单出口 IP、无代理、串行条件下，**5 次/分（12 s/条）是安全频率**，
+8 次/分即触发浏览器验证码（被 HTTP 兜底藏在 200 后面）。`config.yaml` 已定稿
+`so360.rate_requests: 5` / `rate_burst: 1`，并建议 `app.max_concurrent_requests: 1`。
+新增的 `engine_degraded_total` 已落到活体 `/metrics`（HELP/TYPE 行实测可见），
+`go test -p 1 ./...` 与 `staticcheck` 全绿。
 
 ## E11 初始环境受限验证（2026-11-25；后续进展见 E35–E38）
 
