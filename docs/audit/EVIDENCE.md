@@ -728,12 +728,12 @@ http lane    : {"engines":{"baidu":{"error":{"code":"captcha_detected","message"
 （22:09 / 22:12 / 22:13 三次探测均 `api_captcha=1`）。**降速不等于立刻恢复**，
 必须留出静默窗口——这决定了方案要留安全余量，验证要先静默 12 分钟。
 
-**最终方案**：因出口 IP 挑战态持续 >35 分钟（22:09–22:38 六次探测均为
-`captcha_detected`，静默 12 分钟也无效），**30 次长样本验证本机未完成，
-不声称通过**；可验证脚本 `verify_360_plan.py` 已交付，换未被挑战的出口 IP
-后运行即可。已按实测边界把 `config.yaml` 的 so360 改为 `rate_requests: 30` /
-`rate_burst: 1`，并把告警指标 `engine_degraded_total` 落到活体 `/metrics`
-（HELP/TYPE 行实测可见）、`go test -p 1 ./...` 与 `staticcheck` 全绿。
+**用户约束变更后的方案**：用户明确要求**不并发打满、不买代理**，因此上述
+并发数据仅用于找边界，不能作为最终推荐。已改用 `probe_360_serial.py`
+（并发 1、无代理）分档实测，`verify_360_serial_plan.py` 静默 30 分钟后按
+5→8→12→20 次/分每档 20 条跑，判据为 API 验证码、503 冷却、日志验证码三项全零。
+结果出来前**不声称已找到安全频率**；当前出口 IP 仍被挑战（22:48 单条仍
+`captcha_detected`）。`config.yaml` 的 30/min burst1 只是暂定候选。
 
 ## E11 初始环境受限验证（2026-11-25；后续进展见 E35–E38）
 
