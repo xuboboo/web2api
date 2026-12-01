@@ -61,6 +61,7 @@ $result.results[0].engines.baidu
 - [3. 搜索端点 `/{engine}/search`](#3-搜索端点-enginesearch)
 - [4. 健康与观测端点](#4-健康与观测端点)
 - [5. Agent 平面（MCP / openapi.yaml / llms.txt）](#5-agent-平面)
+  - [5.4 MCP 小白入门：从零开始](#54-mcp-小白入门从零开始)
 - [6. 控制平面 `/api/*`（管理 API，JWT）](#6-控制平面-api管理-apijwt)
 - [7. 错误码总表](#7-错误码总表)
 - [8. 限流与 Retry-After](#8-限流与-retry-after)
@@ -770,6 +771,155 @@ OpenAPI 3.1 规范，覆盖 `/v1/*`、`/{engine}/search`、`/web-tool/mcp` 与�
 
 Agent 友好的能力清单（平台简介、端点、鉴权约定、四引擎语义）。LLM/Agent 可先抓取该文件决定如何调用。
 
+### 5.4 MCP 小白入门：从零开始
+
+第一次接触 MCP 不用担心：把它想成一个**工具插槽**。你的 AI 客户端（Claude Desktop / Claude Code、Dify、n8n、LangChain，或你自己写的程序）向 `/web-tool/mcp` 发一个 JSON-RPC 请求，我们返回“有哪些工具”和“工具结果”。整个流程只有 HTTP POST，不需要额外软件。下面从头到尾照做一遍就能跑通。
+
+**准备两样东西**：
+
+1. 服务地址 `{BASE}`：本实例是 `https://radar.ydsdoa.cn/web-tool`，**必须保留 `/web-tool` 前缀**，MCP 完整地址是 `{BASE}/mcp`。
+2. 一个 API Key：控制台 →「API 密钥」→ 创建密钥，**完整 Key 只在创建时显示一次**，立即复制保存。先用 `curl -H "X-API-Key: sk-w2a-…" {BASE}/v1/quota` 验证（200 即有效，此请求不计费）。
+
+#### 第 1 步：握手 initialize（拿到会话 ID）
+
+```bash
+curl -i -X POST {BASE}/mcp \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -H "X-API-Key: sk-w2a-你的完整密钥" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"my-agent","version":"0.1.0"}}}'
+```
+
+响应头里的 `Mcp-Session-Id: <一串十六进制字符>` 就是会话 ID，复制下来；响应体的 `result` 会给出协议版本和 `serverInfo`。建议请求头带上 `Accept: application/json, text/event-stream`（兼容主流客户端）。
+
+#### 第 2 步（推荐）：通知 initialized
+
+```bash
+curl -i -X POST {BASE}/mcp \
+  -H "Content-Type: application/json" -H "X-API-Key: sk-w2a-你的完整密钥" \
+  -H "Mcp-Session-Id: <第 1 步的会话 ID>" \
+  -d '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+```
+
+成功返回 HTTP 204、无响应体。这一步可以省略（服务端允许无状态调用），但正规客户端都会发。
+
+#### 第 3 步：查看有哪些工具 tools/list
+
+```bash
+curl -X POST {BASE}/mcp \
+  -H "Content-Type: application/json" -H "X-API-Key: sk-w2a-你的完整密钥" \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
+```
+
+返回 6 个工具：`web_search`（搜索）、`check_indexed`（收录判定）、`get_index_job`（任务进度）、`cancel_index_job`（取消任务）、`get_quota`（配额）、`list_engines`（引擎状态）。不计费。
+
+| 工具名 | 传什么参数 | 干什么 | 计费 |
+| --- | --- | --- | --- |
+| `web_search` | `query`（必填）、`engine`（默认 baidu）、`limit`（默认 10） | 按关键词搜索，返回 rank/title/url/snippet | **1 unit/次** |
+| `check_indexed` | `urls`（1–5000 条）、`engines`（缺省四引擎） | 判断 URL 是否被收录；≤20 条同步返回，>20 条返回 `job_id` | **URL 数 × 引擎数** |
+| `get_index_job` | `job_id`、`include_results`、`offset`、`limit` | 查异步任务进度/结果 | 免费 |
+| `cancel_index_job` | `job_id` | 取消排队/运行中的任务 | 免费 |
+| `get_quota` | 无 | 当前 Key 的配额与用量 | 免费 |
+| `list_engines` | 无 | 四引擎的冷却/熔断状态 | 免费 |
+
+#### 第 4 步：调用工具 tools/call
+
+搜索示例：
+
+```bash
+curl -X POST {BASE}/mcp \
+  -H "Content-Type: application/json" -H "X-API-Key: sk-w2a-你的完整密钥" \
+  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"web_search","arguments":{"query":"golang 并发模型","engine":"baidu","limit":5}}}'
+```
+
+收录判定示例：
+
+```bash
+curl -X POST {BASE}/mcp \
+  -H "Content-Type: application/json" -H "X-API-Key: sk-w2a-你的完整密钥" \
+  -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"check_indexed","arguments":{"urls":["https://example.com/post-1"],"engines":["baidu","bing"]}}}'
+```
+
+**结果怎么读**：`result.content[0].text` 是一个**JSON 字符串**，要再解析一次才是真正的对象；`isError:false` 表示工具执行成功。工具级失败（如引擎冷却、验证码）时 HTTP 仍是 200，但 `isError:true`，`content[0].text` 里是错误信封（含 `retry_after_seconds`），务必检查。
+
+`check_indexed` 提交 >20 条时返回 `{"job_id":"job_…","status":"queued",…}`，随后用 `get_index_job` 传 `{"job_id":"job_…","include_results":true}` 轮询进度和结果。
+
+#### 第 5 步（收尾）：关闭会话
+
+```bash
+curl -i -X DELETE {BASE}/mcp \
+  -H "X-API-Key: sk-w2a-你的完整密钥" \
+  -H "Mcp-Session-Id: <第 1 步的会话 ID>"
+```
+
+成功返回 204；不关闭也会在服务端超时后自动回收。
+
+#### 可直接复制的 Python 客户端（仅标准库）
+
+```python
+import json, urllib.request
+
+BASE = "https://radar.ydsdoa.cn/web-tool"   # 你的服务地址，保留 /web-tool
+KEY  = "<YOUR_API_KEY>"                 # 控制台创建的完整 Key
+
+def rpc(method, params=None, req_id=1, session=None):
+    body = {"jsonrpc": "2.0", "method": method}
+    if params is not None: body["params"] = params
+    if req_id is not None: body["id"] = req_id
+    headers = {"Content-Type": "application/json",
+               "Accept": "application/json, text/event-stream",
+               "X-API-Key": KEY}
+    if session: headers["Mcp-Session-Id"] = session
+    req = urllib.request.Request(BASE + "/mcp", data=json.dumps(body).encode(),
+                                 headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=300) as r:
+        return r.headers.get("Mcp-Session-Id"), (json.loads(r.read()) if r.status != 204 else {})
+
+# 1) 握手；2) 通知 initialized（无返回体）
+sid, init = rpc("initialize", {"protocolVersion": "2025-06-18",
+              "capabilities": {}, "clientInfo": {"name": "demo", "version": "1"}}, 1)
+rpc("notifications/initialized", {}, None, sid)
+print("server:", init["result"]["serverInfo"])
+
+# 3) 搜索
+_, out = rpc("tools/call", {"name": "web_search",
+           "arguments": {"query": "golang", "engine": "baidu", "limit": 3}}, 2, sid)
+payload = json.loads(out["result"]["content"][0]["text"])   # 注意：text 是 JSON 字符串
+print("isError:", out["result"].get("isError", False))
+for row in payload.get("results", []): print(row["rank"], row["title"], row["url"])
+
+# 4) 收录判定
+_, chk = rpc("tools/call", {"name": "check_indexed",
+           "arguments": {"urls": ["https://www.python.org"], "engines": ["bing"]}}, 3, sid)
+print(json.loads(chk["result"]["content"][0]["text"]))
+```
+
+#### 在常见 AI 客户端里配置
+
+- **Claude Desktop / Claude Code**：使用 **Streamable HTTP / URL 型 MCP** 传输，URL 填 `https://radar.ydsdoa.cn/web-tool/mcp`，认证头填 `X-API-Key: sk-w2a-…`。Claude Desktop 的配置片段（放在 `claude_desktop_config.json` 的 `mcpServers` 里）：
+
+```json
+{"mcpServers":{"web2api":{"type":"http","url":"https://radar.ydsdoa.cn/web-tool/mcp","headers":{"X-API-Key":"sk-w2a-你的完整密钥"}}}}
+```
+
+- **Dify**：工具 → 自定义工具 → 导入 OpenAPI，地址填 `{BASE}/openapi.yaml`；鉴权选 API Key、Header 名填 `X-API-Key`。
+- **n8n**：HTTP Request 节点，方法 POST、URL `{BASE}/mcp`，Authentication 选 Header Auth（Name=`X-API-Key`），Body 发上面的 JSON-RPC。
+- **LangChain / 自研 Agent**：用 `{BASE}/openapi.yaml` 生成工具定义；或直接用上面的 Python `rpc()` 函数。
+
+#### 常见错误与坑（先看这里）
+
+| 现象 | 原因 | 处理 |
+| --- | --- | --- |
+| `401 unauthorized` | Key 无效/被禁用，或 JWT 过期 | 去控制台检查 Key 状态；JWT 登录重新获取 |
+| `403 insufficient_role` | 用 JWT 但账号不是 admin 或缺少 `sid` | 换用 API Key，或用管理员账号重新登录 |
+| `429 quota_exceeded` | Key 配额用尽 | 读 `Retry-After`，次日零点恢复；控制台调高配额 |
+| `tools/call` 返回 `isError:true`，text 里有 `engine_cooldown` | 引擎冷却中 | 读 `retry_after_seconds`，等待后再调用；**不要每秒轮询** |
+| `405 method_not_allowed` | 用了 GET 访问 `/mcp` | MCP 只接受 POST |
+| JSON-RPC `-32601` / `-32700` / `-32602` | 方法不存在 / JSON 解析失败 / 参数非法 | 检查方法名、JSON 格式和参数（如 `query` 必填） |
+| 改密码后 MCP 突然失效 | 旧 JWT 立即失效，会话随之作废 | 重新登录握手 |
+| 结果读不出来 | `content[0].text` 是 JSON 字符串 | 再 `json.loads()` 一次 |
+
+**计费提醒**：API Key 身份调用 `web_search` 计 1 unit、`check_indexed` 计 URL 数 × 引擎数；`get_quota`/`list_engines`/任务查询与取消免费。管理员 JWT 身份调用不计费。引擎冷却/验证码失败的单元不计费，HTTP 200 不等于每个单元都成功。
 ---
 
 ## 6. 控制平面 `/api/*`（管理 API，JWT）
