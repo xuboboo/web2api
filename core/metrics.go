@@ -8,6 +8,7 @@ package core
 // loopback-only).
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"sort"
@@ -28,6 +29,7 @@ type metricsRegistry struct {
 	loginFailures    atomic.Int64
 	httpRequests     sync.Map // route|code -> *atomic.Int64
 	engineCalls      sync.Map // engine|ok -> *atomic.Int64
+	engineDegraded   sync.Map // engine|reason -> *atomic.Int64
 	durationCount    atomic.Int64
 	durationSumMicro atomic.Int64
 	durationBucketsM sync.Map // bucket-index -> *atomic.Int64
@@ -83,6 +85,40 @@ func (m *metricsRegistry) IncEngineCall(engine string, ok bool) {
 		okKey = "true"
 	}
 	m.counterMap(&m.engineCalls, engine+"|"+okKey).Add(1)
+}
+
+// IncEngineDegraded counts a request that was answered by an engine's
+// plain-HTTP fallback after its browser path was challenged or failed. This is
+// deliberately separate from IncEngineCall(ok=true): so360/baidu answer HTTP 200
+// with normal-looking results on this path, so success counters alone hide an
+// active anti-bot challenge. Operators scrape this metric instead of guessing
+// from API status codes.
+func (m *metricsRegistry) IncEngineDegraded(engine, reason string) {
+	engine = strings.TrimSpace(engine)
+	if engine == "" {
+		engine = "unknown"
+	}
+	if reason = strings.TrimSpace(reason); reason == "" {
+		reason = "unknown"
+	}
+	m.counterMap(&m.engineDegraded, engine+"|"+reason).Add(1)
+}
+
+// DegradedReason maps the browser-path error that triggered a fallback to a
+// stable metric label. Keep it shared so baidu and so360 cannot drift apart.
+func DegradedReason(err error) string {
+	switch {
+	case errors.Is(err, ErrCaptcha):
+		return "captcha"
+	case errors.Is(err, ErrSearchTimeout):
+		return "timeout"
+	case errors.Is(err, ErrBlocked):
+		return "blocked"
+	case errors.Is(err, ErrParser):
+		return "parser"
+	default:
+		return "unknown"
+	}
 }
 
 // ObserveRequestDuration records one request latency in seconds.
@@ -149,6 +185,19 @@ func (m *metricsRegistry) RenderOpenMetrics() string {
 	for _, row := range engineRows {
 		parts := strings.SplitN(row.k, "|", 2)
 		w("engine_calls_total{engine=%q,ok=%q} %d", escapeLabel(parts[0]), parts[1], row.v)
+	}
+
+	w("# HELP engine_degraded_total Requests served by the plain-HTTP fallback after a browser challenge/failure.")
+	w("# TYPE engine_degraded_total counter")
+	var degradedRows []kv
+	m.engineDegraded.Range(func(key, value any) bool {
+		degradedRows = append(degradedRows, kv{key.(string), value.(*atomic.Int64).Load()})
+		return true
+	})
+	sort.Slice(degradedRows, func(i, j int) bool { return degradedRows[i].k < degradedRows[j].k })
+	for _, row := range degradedRows {
+		parts := strings.SplitN(row.k, "|", 2)
+		w("engine_degraded_total{engine=%q,reason=%q} %d", escapeLabel(parts[0]), escapeLabel(parts[1]), row.v)
 	}
 
 	w("# HELP request_duration_seconds Request duration in seconds (sparse histogram).")

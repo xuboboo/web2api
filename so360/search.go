@@ -101,6 +101,7 @@ func (eng *So360) Search(ctx context.Context, query core.Query) ([]core.SearchRe
 	// first: it stays usable much longer on a shared exit IP.
 	if eng.gate.Blocked() {
 		if raw, rawErr := SearchRaw(ctx, rawQuery); rawErr == nil && len(raw) > 0 {
+			core.Metrics().IncEngineDegraded("so360", "captcha_gate")
 			return raw, nil
 		}
 	}
@@ -113,6 +114,7 @@ func (eng *So360) Search(ctx context.Context, query core.Query) ([]core.SearchRe
 	if errors.Is(err, core.ErrCaptcha) || errors.Is(err, core.ErrSearchTimeout) || errors.Is(err, core.ErrBlocked) || errors.Is(err, core.ErrParser) {
 		eng.gate.Trip(0)
 		if raw, rawErr := SearchRaw(ctx, rawQuery); rawErr == nil && len(raw) > 0 {
+			core.Metrics().IncEngineDegraded("so360", core.DegradedReason(err))
 			eng.logger.WithRequest(ctx).Info("360 browser path failed (%v); served %d results over HTTP", err, len(raw))
 			return raw, nil
 		}

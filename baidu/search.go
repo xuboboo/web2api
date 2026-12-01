@@ -130,6 +130,7 @@ func (baid *Baidu) Search(ctx context.Context, query core.Query) ([]core.SearchR
 	// first: it stays usable much longer on a shared exit IP.
 	if baid.gate.Blocked() {
 		if raw, rawErr := SearchRaw(ctx, rawQuery); rawErr == nil && len(raw) > 0 {
+			core.Metrics().IncEngineDegraded("baidu", "captcha_gate")
 			return raw, nil
 		}
 	}
@@ -142,6 +143,7 @@ func (baid *Baidu) Search(ctx context.Context, query core.Query) ([]core.SearchR
 	if errors.Is(err, core.ErrCaptcha) || errors.Is(err, core.ErrSearchTimeout) || errors.Is(err, core.ErrBlocked) || errors.Is(err, core.ErrParser) {
 		baid.gate.Trip(0)
 		if raw, rawErr := SearchRaw(ctx, rawQuery); rawErr == nil && len(raw) > 0 {
+			core.Metrics().IncEngineDegraded("baidu", core.DegradedReason(err))
 			baid.logger.WithRequest(ctx).Info("baidu browser path failed (%v); served %d results over HTTP", err, len(raw))
 			return raw, nil
 		}

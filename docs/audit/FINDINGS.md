@@ -55,6 +55,7 @@
 | F-47 | P2 | 备份、任务结果与审计读取忽略 I/O 关闭/同步错误；成功状态可能掩盖未完整落盘 | 已修复（错误显式返回；当前树 lint、单测与 race 通过） |
 | F-48 | P2 | Compose 缺少一致的最小权限和日志轮转基线 | 已修复（静态配置/契约测试与 E60 容器运行检查通过） |
 | F-49 | P2 | Linux CI 浏览器 wrapper 测试用有头 Chrome，导致无 DISPLAY runner 全量测试失败 | 已修复（fixture 改 headless；本机回归通过，GitHub 复跑待完成） |
+| F-52 | **P2** | 360/百度浏览器被验证码后静默走 HTTP 兜底，API 仍 200，调用方与监控完全看不出被风控 | 已修复（新增 `engine_degraded_total` 指标 + 告警规则；见 360 频率实测 E70） |
 | F-50 | **P1** | `admin-backup --out` 指向源数据库或其硬链接时会截断平台数据库 | 已修复（拒绝同一文件；同路径/硬链接回归通过，E48） |
 | F-51 | **P1** | Docker named-volume 根目录不能 rename，完整恢复在最后切换阶段失败 | 已修复（挂载点原地恢复 + 外部 preserve；单测/真实卷往返通过，E60） |
 | F-52 | **P1** | `trust_proxy_headers` 只控制 HSTS，TLS 反代后的限速、登录锁定和审计仍看到反代 IP | 已修复（仅受信 peer 的 `X-Real-IP` 生效；单测、跨容器 HTTPS 与审计实测通过，E63） |
@@ -893,3 +894,50 @@ q.GuardPrivateNetworks = true   // 调用方给的 URL 一律走私有网段防�
 **验证**：E60 用 `docker-volume-audit-key` 的真实完整归档在三个独立 named volumes 上完成往返；恢复后容器 `healthy`/`bbolt`，管理员登录和 Key 恢复成功，旧卷标记保留在 preserve，删除并重建容器后状态仍在。`TestApplyStagedAdminBundleInPlacePreservesMountedVolumeContents` 覆盖旧 bbolt、独有文件和配置的留档/替换。
 
 **回滚**：停止恢复验证容器，删除新恢复卷，继续挂载 preserve 卷或原数据卷；正式切换前必须保留旧卷，禁止执行 `docker compose down -v`。
+
+---
+
+## F-52 浏览器被验证码后静默走 HTTP 兜底，API 与监控全绿（P2，已修复）
+
+**怎么发现的**：做 360 收录查询频率实测（E70 / `docs/audit/360-rate-study.md`）时，
+120/min 并发 8 打了 20 次真查询：
+
+```
+API:  status={200: 20}  api_captcha=0  indexed 正常
+日志: 8 次 "Captcha detected: https://qcaptcha.so.com/..."
+      8 次 "360 browser path failed (captcha detected); served N results over HTTP"
+```
+
+**根因**：`so360/search.go` 与 `baidu/search.go` 在浏览器路径被验证码/超时/封禁时，
+会 Trip 一个 10 分钟的 `CaptchaGate`，然后**静默改用纯 HTTP 通道**并正常返回结果。
+这是有意的降级设计（保证可用性），但**没有留下任何调用方可观测的信号**：
+HTTP 状态 200、结果结构完整、`meta` 没有降级字段、`engine_calls_total{ok=true}`
+照常 +1。
+
+**影响**：
+
+1. 调用方以为结果来自正常浏览器 SERP，实际来自质量更弱的 HTTP 兜底；
+2. 运维 dashboards 只看成功率/engine_calls 时，**看不出出口 IP 正在被反爬**；
+3. 一旦 IP 进入挑战态需要数分钟恢复（本次实测 6 分钟后仍被弹验证码），
+   但没有任何指标会提示“该降速了”。
+
+**修复**：新增 OpenMetrics 计数器 `engine_degraded_total{engine,reason}`，
+在两个引擎的兜底分支计数：
+
+```go
+core.Metrics().IncEngineDegraded("so360", core.DegradedReason(err))
+core.Metrics().IncEngineDegraded("baidu", "captcha_gate")
+```
+
+`reason` 由 `core.DegradedReason` 统一映射为 `captcha` / `captcha_gate` /
+`timeout` / `blocked` / `parser`，两个引擎口径一致；新增 `core/metrics_test.go`
+覆盖渲染与标签。运维文档 `docs/OPERATIONS.md` 增加告警规则：5 分钟内该指标
+> 0 就检查出口 IP，`captcha_gate` 表示仍处于 10 分钟闸门期。
+
+**验证**：`go vet ./...`、`go test -p 1 ./...` 全绿；容器/本机 `/metrics` 可直接
+读到新指标（实测见 E70）。**没有改变降级行为本身**，只让它可观测，回滚只需
+移除计数调用。
+
+**教训**：**可用性兜底必须留下可观测痕迹**。一个"成功但走了备用路径"的响应，
+如果和正常响应完全同形，就等于把风控状态藏了起来——这类问题不会被任何
+"HTTP 200 比例"告警发现。

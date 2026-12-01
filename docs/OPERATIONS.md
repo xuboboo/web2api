@@ -30,6 +30,17 @@ curl -s $BASE/stats -H "X-API-Key: $KEY"   # 进程级统计
 | 请求延迟 | 单条查询耗时 | P95 > 20 s |
 | 进程 RSS | 浏览器池内存 | > 70% 物理内存 |
 | 进程句柄数（长跑观察） | 泄漏迹象（含 Chrome 子进程） | 预热后**持续单调上涨**才报警；稳态小幅摆动正常 |
+| **`engine_degraded_total{engine,reason}`** | 浏览器路径被验证码/超时/封禁后，**改用 HTTP 兜底**回答的次数 | 5 分钟内 > 0 就查出口 IP；`reason="captcha"` / `captcha_gate"` 表示引擎正在被反爬 |
+
+**为什么必须看 `engine_degraded_total`**：360 与百度被弹验证码时会静默切到纯 HTTP 通道，**照样返回 HTTP 200 和正常结果**（见 `docs/audit/360-rate-study.md`）。只看成功率会完全漏掉被风控这件事。读数：
+
+```bash
+curl -s $BASE/metrics | grep engine_degraded_total
+# engine_degraded_total{engine="so360",reason="captcha"} 3
+# engine_degraded_total{engine="so360",reason="captcha_gate"} 11
+```
+
+`captcha_gate` 是验证码后 10 分钟内的闸门期——这段时间内即使没有新的验证码事件，也说明出口 IP 仍在挑战态。
 
 **长跑判读（30 分钟实测定标，见 `docs/audit/EVIDENCE.md` E31）**：RSS 冷启动 17MB → 稳态 27MB（峰值 31MB），goroutine 常驻 10（查询瞬间 19 后回落），句柄启动 162 → 预热后 407–415 饱和。**要看斜率，不要看绝对值**：
 
