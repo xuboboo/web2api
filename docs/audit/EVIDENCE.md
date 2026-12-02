@@ -746,6 +746,35 @@ http lane    : {"engines":{"baidu":{"error":{"code":"captcha_detected","message"
 新增的 `engine_degraded_total` 已落到活体 `/metrics`（HELP/TYPE 行实测可见），
 `go test -p 1 ./...` 与 `staticcheck` 全绿。
 
+## E71 用真实 URL 独立复核定稿配置（2026-12-02，14/14 通过）
+
+不是让用户去试，而是我自己按**最终落库配置**（`config.yaml`：so360 5/min、
+burst 1、`app.max_concurrent_requests: 1`、无代理）从干净目录重建 release
+二进制（`go build -trimpath -ldflags="-s -w"`），fire 6 个真实 URL，按 12 s
+间隔串行调用（工具 `tools/verify_360_real_urls.py`）：
+
+```
+PASS  https://www.qq.com/                          200 3.1s indexed=True  match=exact
+PASS  https://www.baidu.com/                       200 2.3s indexed=True  match=exact
+PASS  https://www.163.com/                         200 1.9s indexed=True  match=exact
+PASS  https://www.sohu.com/                        200 2.0s indexed=True  match=exact
+PASS  https://www.qq.com/?definitely-not-indexed…  200 2.4s indexed=False match=none  ← 负样本对
+PASS  https://www.sina.com.cn/                     200 2.1s indexed=True  match=exact
+PASS  no engine_failed usage rows (6 rows, 0 failed)
+PASS  quota counted exactly 6 units (used_today=6)
+PASS  no captcha in server log (0)
+PASS  no engine cooldown in server log (0)
+PASS  no HTTP-fallback degradation (0)
+PASS  engine_degraded_total = 0（计数器未增长）
+PASS  health still 200 after the run
+14/14 passed
+```
+
+**意义**：不仅"没触发风控"，而且**业务结果是对的**——5 个已知收录页全部
+`indexed=true / match=exact`，伪造路径正确返回 `indexed=false / match=none`，
+没有假阳性。配额精确 6 单元、无 engine_failed、无降级、无冷却。
+这验证了 E70 定稿的 5/min 串行方案在真实 URL 上确实可用。
+
 ## E11 初始环境受限验证（2026-11-25；后续进展见 E35–E38）
 
 | 项 | 原因 | 影响 |
