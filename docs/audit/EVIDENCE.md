@@ -788,6 +788,36 @@ PASS  health still 200 after the run
 - 至此边界钉死：5/min 安全（两次独立实测 + 6 个真实 URL 14/14），8/min 与
   12/min 不安全（均在确认 IP 干净后触发）。5/min 是已验证的上限，不是保守猜测。
 
+## E72 重试验证时遭遇 so.com 域名整体不可达（2026-12-03，非频率问题）
+
+用户要求"再试试"后，先确认 IP 已恢复（`quiet90-1` 唤醒探测 5/min 单条
+`clean=True`），再用 6 个真实 URL 按 5/min 串行复核。结果**14 项中 7 项失败**：
+所有查询返回 `engine_internal`，耗时 14–24 s。查服务端日志：
+
+```
+[warning][engine=index_check][code=engine_internal]
+  error="all 2 attempts failed for so360: navigation failed: net::ERR_CONNECTION_CLOSED"
+```
+
+**根因不在本项目、也不在频率**——裸 curl 直连与经代理访问 so.com 均返回 `000`：
+
+```
+https://www.so.com/      直连 000   /  代理 000
+https://www.so.com/s?q=x 直连 000
+https://www.baidu.com/   200
+https://github.com/      200
+www.so.com → CNAME so.qss-lb.com → 171.8.167.22（DNS 正常，连接失败）
+www.haosou.com / so.com  均 000
+```
+
+即 **360 的整个域名族从本机网络不可达**（DNS 正常、TCP/TLS 连接被关闭），
+而其它站点正常。这是网络链路/360 侧问题，不能算作 5/min 方案失败，也不能
+据此否定之前的干净实测（E70/E71）。
+
+**处置**：启动 `retry_360_reachable.py`——每 30 分钟用裸 curl 探一次 so.com，
+一旦恢复 2xx/3xx 就自动跑 6 个真实 URL 的完整验证，结果写入 `retryreach.out`。
+在域名恢复前不声称"方案通过"也不声称"方案失败"。
+
 ## E11 初始环境受限验证（2026-11-25；后续进展见 E35–E38）
 
 | 项 | 原因 | 影响 |
