@@ -30,7 +30,10 @@ app:
   leave_head: false # Keep tabs open after request
   block_resources: "image,font,css,media" # Block heavy subresources in browser mode
   block_trackers: true # Block known tracker domains
-  max_concurrent_requests: 2 # 0=unlimited; cap in-flight requests to bound peak browser memory
+  # 实测: 并发 2 在 360 上即使总速率不高也会触发 qcaptcha(浏览器被挑战后
+  # 静默走 HTTP, API 仍 200)。默认改为 1 = 串行; 需要更高吞吐请用代理池,
+  # 而不是用并发压单出口 IP。0=不限。
+  max_concurrent_requests: 1
   max_processes: 1 # Concurrent Chrome processes (低内存: 每代理一个 Chrome, 1.4G 机器保持 1)
   idle_ttl: 45s # close idle Chrome quickly: saves ~300MB steady-state on small servers
 

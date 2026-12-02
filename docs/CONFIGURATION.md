@@ -54,7 +54,7 @@ CLI 参数  >  WEB2API_* 环境变量  >  config.yaml  >  代码内置默认值
 | `debug_endpoints` | `false` | — | 旧配置键，HTTP 调试路由已移除。指纹诊断使用本机 `web2api fingerprint-check` 命令。 |
 | `max_processes` | `4` | `1` | 并发 Chrome 进程上限（代码默认 4；本仓库为低内存场景固定为 1） |
 | `idle_ttl` | `10m` | `45s` | 空闲 Chrome 回收时间（低内存优化；默认 10m） |
-| `max_concurrent_requests` | `0`（不限） | `2` | 在途搜索/收录请求并发上限，0=不限。小内存机器用它压峰值内存，超出排队 |
+| `max_concurrent_requests` | `0`（不限） | `1` | 在途搜索/收录请求并发上限，0=不限。实测并发 2 就会让 360 触发 qcaptcha，本仓库默认改为串行 1；超出排队 |
 
 ## platform（收录查询平台：管理控制台 + /v1/* 公网 API + /api/* 管理 API）
 
@@ -252,7 +252,7 @@ baidu: { rate_requests: 5, rate_burst: 1, profile: chrome-win-uhd620,
          index_title_probe: true, cookie_rotate_every: 8, homepage_warm_on_rotate: true }
 bing:  { rate_requests: 60, rate_burst: 3, search_box: true }
 sogou: { rate_requests: 8,  rate_burst: 1, profile: chrome-win-uhd620 }
-so360: { rate_requests: 20, rate_burst: 2, profile: chrome-win-uhd620 }
+so360: { rate_requests: 5, rate_burst: 1, profile: chrome-win-uhd620 }
 stability: { engine_cooldown: { per_engine: { baidu: { steps_minutes: [2, 10, 30] } } }, index_check: { max_retries: 1 } }
 circuit_breaker: { failures: 8, recovery_seconds: 20, successes: 1 }
 platform: { enabled: true, data_dir: ./data, admin_username: admin, admin_password: admin123, jwt_expire_hours: 24 }
