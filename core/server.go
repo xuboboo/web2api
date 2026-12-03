@@ -1044,16 +1044,13 @@ func parseIndexCheckRequest(c *fiber.Ctx) ([]string, []string, *APIError) {
 	case len(urls) == 0:
 		return nil, nil, errEmptyQuery()
 	}
+	// Validate each URL with the SAME rules the sync/async entrances use. Do
+	// NOT call ValidateIndexCheckURLs here: it enforces the ≤20 sync ceiling,
+	// while this parser also feeds the >20 async job path. Only the per-URL
+	// rules are duplicated here (kept in one helper below).
 	for i, u := range urls {
-		if _, bad := unsupportedScheme(u); bad {
-			return nil, nil, errInvalidParam(fmt.Sprintf("urls[%d]: %q uses an unsupported scheme", i, u))
-		}
-		key, ok := indexURLKeyFrom(u)
-		if !ok {
-			return nil, nil, errInvalidParam(fmt.Sprintf("urls[%d]: %q is not a valid absolute URL", i, u))
-		}
-		if !strings.Contains(strings.SplitN(key.host, ":", 2)[0], ".") {
-			return nil, nil, errInvalidParam(fmt.Sprintf("urls[%d]: %q has no public domain (a dot-separated host is required)", i, u))
+		if _, apiErr := validateIndexURL(i, u); apiErr != nil {
+			return nil, nil, apiErr
 		}
 	}
 	return urls, rawEngines, nil
@@ -1261,20 +1258,9 @@ func ValidateIndexCheckURLs(urls []string) ([]string, *APIError) {
 	unique := make([]string, 0, len(cleaned))
 	seen := make(map[indexURLKey]struct{}, len(cleaned))
 	for i, u := range cleaned {
-		// Scheme first: it produces a message that names the actual problem,
-		// while the URL-shape check would only say "not a valid absolute URL".
-		if scheme, bad := unsupportedScheme(u); bad {
-			return nil, errInvalidParam(fmt.Sprintf("urls[%d]: %q uses unsupported scheme %q (only http and https can be indexed)", i, u, scheme))
-		}
-		key, ok := indexURLKeyFrom(u)
-		if !ok {
-			return nil, errInvalidParam(fmt.Sprintf("urls[%d]: %q is not a valid absolute URL", i, u))
-		}
-		// A single-label host ("not-a-url", "localhost") can never appear in a
-		// public search index. Accepting it would return indexed=false and bill a
-		// unit for a question nobody asked, which reads like a real answer.
-		if !strings.Contains(strings.SplitN(key.host, ":", 2)[0], ".") {
-			return nil, errInvalidParam(fmt.Sprintf("urls[%d]: %q has no public domain (a dot-separated host is required)", i, u))
+		key, apiErr := validateIndexURL(i, u)
+		if apiErr != nil {
+			return nil, apiErr
 		}
 		if _, dup := seen[key]; dup {
 			continue
@@ -1283,6 +1269,28 @@ func ValidateIndexCheckURLs(urls []string) ([]string, *APIError) {
 		unique = append(unique, u)
 	}
 	return unique, nil
+}
+
+// validateIndexURL applies the per-URL rules shared by EVERY index-check
+// entrance (sync, async job parser, GET query). Returns the normalized key so
+// callers can dedupe without re-parsing. Having one implementation is what
+// keeps error codes/messages identical across entrances.
+func validateIndexURL(i int, u string) (indexURLKey, *APIError) {
+	// Scheme first: it names the real problem instead of "not a valid URL".
+	if scheme, bad := unsupportedScheme(u); bad {
+		return indexURLKey{}, errInvalidParam(fmt.Sprintf("urls[%d]: %q uses unsupported scheme %q (only http and https can be indexed)", i, u, scheme))
+	}
+	key, ok := indexURLKeyFrom(u)
+	if !ok {
+		return indexURLKey{}, errInvalidParam(fmt.Sprintf("urls[%d]: %q is not a valid absolute URL", i, u))
+	}
+	// A single-label host ("not-a-url", "localhost") can never appear in a
+	// public search index. Answering indexed=false for it would bill a unit
+	// for a question nobody asked.
+	if !strings.Contains(strings.SplitN(key.host, ":", 2)[0], ".") {
+		return indexURLKey{}, errInvalidParam(fmt.Sprintf("urls[%d]: %q has no public domain (a dot-separated host is required)", i, u))
+	}
+	return key, nil
 }
 
 // unsupportedScheme reports a scheme other than http/https. Inputs without a

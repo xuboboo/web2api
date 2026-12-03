@@ -937,6 +937,29 @@ MCP 三条路径仍按原始 URL 条数计费：
 
 **验证**：`go test -p 1 ./...` 11 包全绿；`go vet` 通过；`staticcheck` 0。
 
+## E75 校验口径统一与一次"自我引入又撤回"的回归（2026-12-03）
+
+用户要求继续审计"改全了没"。发现 `core/server.go` 的 `parseIndexCheckRequest`
+（同步入口与 >20 异步入口共用的参数解析器）**自己实现了一遍 URL 校验**，
+与 `ValidateIndexCheckURLs` 分叉：错误文案不含 scheme 名、口径可能漂移——
+这是 F-42/E74 之后残留的第四处重复实现。
+
+**修复**：抽出 `validateIndexURL(i, u)` 单一实现，`ValidateIndexCheckURLs` 和
+`parseIndexCheckRequest` 共用；返回归一化 key 供去重，错误码/文案全仓一致。
+
+**过程中的自我纠错（重要，记录在案）**：我第一版把 `parseIndexCheckRequest`
+改成直接调用 `ValidateIndexCheckURLs`，编译通过但**该函数内置 ≤20 上限**——
+而 parser 还要服务 >20 的异步任务入口，这会破坏批量提交。全套测试中的
+`TestIndexCheckLargeBatchReturnsJob` 会抓到这个回归。我发现后立即撤回，
+改为只共用"单 URL 规则"helper，把长度判断留在各自入口。回归测试全绿证明
+>20 批量未受影响。
+
+**教训**："复用同一个函数"不等于"复用同一段逻辑"——当两个入口的**上限语义
+不同**（同步 ≤20 vs 异步 ≤5000）时，只能共用底层规则，不能共用含业务上限的
+整段校验。这正是"改全了没"的反面教材：修重复实现时差点引入新缺陷。
+
+**验证**：`go test -p 1 ./...` 11 包全绿，`go vet` 通过。
+
 ## E11 初始环境受限验证（2026-11-25；后续进展见 E35–E38）
 
 | 项 | 原因 | 影响 |
