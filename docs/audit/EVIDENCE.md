@@ -1034,6 +1034,33 @@ ALL PASS (8 batches)
 负样本正确判未收录，且全程无验证码/冷却/降级，计费精确。明细在
 `paced360.json` / `paced360.out`。
 
+## E78 用户要求的 10 批节奏复核（ALL PASS，2026-12-03 22:40–22:59）
+
+用户要求"再次审计 10 次，没问题就推送"。按 E77 同样节奏（每批 1 个 URL、
+随机 1–3 分钟间隔、无并发、无代理、当前落库配置）跑 10 批：
+
+```
+批 1  qq.com            22:40:03 200 3.2s indexed=true  match=exact
+批 2  baidu.com         22:41:53 200 3.0s indexed=true  match=exact  (sleep 107s)
+批 3  163.com           22:43:29 200 3.0s indexed=true  match=exact  (sleep 93s)
+批 4  sohu.com          22:45:53 200 3.0s indexed=true  match=exact  (sleep 140s)
+批 5  sina.com.cn       22:48:37 200 2.6s indexed=true  match=exact  (sleep 162s)
+批 6  news.qq.com       22:50:48 200 2.8s indexed=true  match=exact  (sleep 128s)
+批 7  ifeng.com         22:52:47 200 3.2s indexed=true  match=exact  (sleep 116s)
+批 8  people.com.cn     22:54:26 200 2.7s indexed=true  match=exact  (sleep 95s)
+批 9  cctv.com          22:57:27 200 2.8s indexed=true  match=exact  (sleep 178s)
+批10  qq.com+伪造路径   22:59:25 200 2.8s indexed=false match=none   (sleep 115s)
+PASS engine_failed 用量行 0
+PASS 配额 used_today=10（精确）
+PASS 日志 验证码 0 / 冷却 0 / HTTP 兜底降级 0
+PASS engine_degraded_total 未增长
+ALL PASS (10 batches)
+```
+
+加上 E77 的 8 批，本节奏累计 **18 批真实查询零验证码、零冷却、零降级**；
+9 个已知收录页全部判对，2 次负样本正确判未收录。明细 `paced360.json` /
+`paced360-10.out`。代码无新改动需要推送，本条证据为最终复核记录。
+
 ## E11 初始环境受限验证（2026-11-25；后续进展见 E35–E38）
 
 | 项 | 原因 | 影响 |
