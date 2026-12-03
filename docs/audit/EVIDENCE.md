@@ -832,6 +832,31 @@ www.haosou.com / so.com  均 000
 如需再次真实验证，必须在国内站点可达的网络环境下运行 `verify_360_real_urls.py`
 （或 `retry_360_reachable.py`）；在本机链路恢复前，任何验证结果都不可信。
 
+### E72b 网络恢复后复验：14/14 全过（2026-12-03 15:22）
+
+用户开启代理、国内站点恢复可达后复测（直连与经 `127.0.0.1:7897` 代理
+so.com / baidu.com / github.com 均 200），按**当前落库配置**
+（so360 5/min、burst 1、`app.max_concurrent_requests: 1`、无显式代理配置）
+重建 release 二进制，6 个真实 URL 串行 12 s 间隔：
+
+```
+PASS  qq.com        200 3.2s indexed=true  match=exact
+PASS  baidu.com     200 2.3s indexed=true  match=exact
+PASS  163.com       200 2.0s indexed=true  match=exact
+PASS  sohu.com      200 2.0s indexed=true  match=exact
+PASS  qq.com+伪造路径 200 2.1s indexed=false match=none   ← 负样本正确
+PASS  sina.com.cn   200 2.0s indexed=true  match=exact
+PASS  engine_failed 用量行 0（6 rows）
+PASS  配额精确 6 单元
+PASS  日志验证码 0 / 冷却 0 / HTTP 兜底降级 0
+PASS  engine_degraded_total 未增长
+PASS  运行后 /health 200
+14/14 passed
+```
+
+**至此 E72 的"不可达"是纯网络故障，已被排除**；5/min 串行方案在链路正常时
+两次独立通过（E71 + E72b），配置无需改动。
+
 ## E11 初始环境受限验证（2026-11-25；后续进展见 E35–E38）
 
 | 项 | 原因 | 影响 |
