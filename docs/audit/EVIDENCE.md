@@ -44,6 +44,8 @@ stats (no key)    : 401      # data_plane_auth=true 生效
 
 配置 `app.max_concurrent_requests: 2`、`BodyLimit=10MB`、`ReadTimeout=60s`、`WriteTimeout` 由批量预算推导、`IdleTimeout=120s`。
 
+> 注：以上是**当时测试时的配置**。后续 360 频率实测发现并发生成 `qcaptcha`，本仓库默认已把 `app.max_concurrent_requests` 改为 **1**（见 F-52 与 E70/E71/E72b），此条历史记录不改写。
+
 ## E4 异步任务越权（F-09 修复前 → 修复后）
 
 创建 key A 提交 21 条 → `202 job_20261124T071313_d5f7dca9c1`；用 key B 访问：
