@@ -116,6 +116,26 @@ func (p *Platform) parseIndexRequest(c *fiber.Ctx) (urls []string, engines []str
 				urls = append(urls, u)
 			}
 		}
+		// Count DISTINCT URLs, not raw entries: the core handler normalizes and
+		// dedupes (case, default port, trailing slash). Counting raw entries
+		// here made a 20-copy submission reserve 20 units while only 1 was
+		// queried and billed — users lost quota for URLs never checked.
+		seen := make(map[string]struct{}, len(urls))
+		distinct := make([]string, 0, len(urls))
+		for _, u := range urls {
+			key := core.NormalizedIndexURLKey(u)
+			if key == "" {
+				// Malformed input is rejected by the handler; keep the raw entry
+				// so the conservative pre-check still reserves one unit.
+				key = u
+			}
+			if _, dup := seen[key]; dup {
+				continue
+			}
+			seen[key] = struct{}{}
+			distinct = append(distinct, u)
+		}
+		urls = distinct
 		if len(urls) == 0 {
 			return nil, nil, false
 		}

@@ -485,6 +485,17 @@ func IndexSERPContains(targetURL string, results []SearchResult) (string, bool) 
 	return "", false
 }
 
+// NormalizedIndexURLKey is the exported form of indexURLKeyFrom for callers
+// that must count distinct URLs (quota pre-checks) but do not need the key
+// struct. Returns "" for input that cannot carry a host.
+func NormalizedIndexURLKey(raw string) string {
+	key, ok := indexURLKeyFrom(raw)
+	if !ok {
+		return ""
+	}
+	return key.host + "\x00" + key.path + "\x00" + key.query
+}
+
 // indexURLKey is the canonical comparison key for one URL.
 type indexURLKey struct {
 	host     string

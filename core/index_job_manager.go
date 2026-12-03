@@ -505,11 +505,15 @@ func (m *IndexJobManager) submit(ctx context.Context, urls []string, engines []s
 		return nil, &APIError{HTTPStatus: 501, ErrorCode: "not_implemented", Reason: "NOT_IMPLEMENTED", Message: "index jobs are not enabled"}
 	}
 	clean := make([]string, 0, len(urls))
-	seen := make(map[string]bool, len(urls))
+	// Dedupe on the SAME normalized key the synchronous path and the response
+	// cache use. Raw-string dedupe let "https://EXAMPLE.com/a" and
+	// "https://example.com/a/" through as two billable units on the async path
+	// while the sync path collapsed them to one.
+	seen := make(map[indexURLKey]bool, len(urls))
 	var urlBytes int64
 	for _, raw := range urls {
 		u := strings.TrimSpace(raw)
-		if u == "" || seen[u] {
+		if u == "" {
 			continue
 		}
 		if len(u) > DefaultIndexJobMaxURLBytes {
@@ -529,7 +533,10 @@ func (m *IndexJobManager) submit(ctx context.Context, urls []string, engines []s
 		if !strings.Contains(strings.SplitN(key.host, ":", 2)[0], ".") {
 			return nil, errInvalidParam(fmt.Sprintf("%q has no public domain (a dot-separated host is required)", u))
 		}
-		seen[u] = true
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = true
 		clean = append(clean, u)
 		urlBytes += int64(len(u))
 	}

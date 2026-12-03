@@ -71,13 +71,20 @@ func TestIndexJobSubmitValidation(t *testing.T) {
 		t.Fatalf("oversized batch: got %+v", apiErr)
 	}
 
-	// Duplicates collapse so the same page is never queried twice.
-	job, apiErr := m.Submit(context.Background(), []string{"https://example.test/a", " https://example.test/a ", "https://example.test/b"}, nil)
+	// Duplicates collapse on the SAME normalized key as the sync path, not on
+	// the raw string. Case, default port and trailing slash are ignored —
+	// otherwise the async path billed 2 units for what the sync path treated
+	// as one URL (and re-queried the same page).
+	job, apiErr := m.Submit(context.Background(), []string{
+		"https://example.test/a", " https://example.test/a ",
+		"HTTPS://EXAMPLE.TEST/a/", "https://example.test:443/a",
+		"https://example.test/b",
+	}, nil)
 	if apiErr != nil {
 		t.Fatalf("submit: %+v", apiErr)
 	}
 	if job.Total != 2 {
-		t.Fatalf("duplicate URLs must collapse: total=%d", job.Total)
+		t.Fatalf("normalized duplicate URLs must collapse: total=%d, want 2", job.Total)
 	}
 	if len(job.URLs) != 0 {
 		t.Fatalf("the accepted response must not echo the URL list: %v", job.URLs)

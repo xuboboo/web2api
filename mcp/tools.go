@@ -232,7 +232,24 @@ func ParseToolQuotaRequest(body []byte) ToolQuotaRequest {
 		}
 	case toolCheckIndexed:
 		if urls, engines, err := parseCheckIndexedArgs(args); err == nil {
-			return ToolQuotaRequest{URLCount: len(urls), Engines: engines, Async: len(urls) > maxCheckURLs}
+			// Count DISTINCT pages with the same normalization core uses for
+			// sync/async index checks. The old len(urls) over-charged duplicate
+			// spellings (case, default port, trailing slash) that core collapses
+			// to a single engine query.
+			seen := make(map[string]struct{}, len(urls))
+			distinct := 0
+			for _, u := range urls {
+				key := core.NormalizedIndexURLKey(u)
+				if key == "" {
+					key = strings.TrimSpace(u) // malformed: let the handler reject it
+				}
+				if _, dup := seen[key]; dup {
+					continue
+				}
+				seen[key] = struct{}{}
+				distinct++
+			}
+			return ToolQuotaRequest{URLCount: distinct, Engines: engines, Async: distinct > maxCheckURLs}
 		}
 	}
 	return ToolQuotaRequest{}

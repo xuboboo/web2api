@@ -907,6 +907,36 @@ PASS  运行后 /health 200
   文档契约脚本报的 `/api/notices/`、`/api/index/check/jobs?limit=500` 是路径
   写法误报——实机 GET 均返回 200（`check_endpoints.py`）。
 
+## E74 全面代码审计发现的计费一致性缺陷（2026-12-03，已修）
+
+用户要求"全面审计，有问题直接改"。深挖 F-42 去重修复的覆盖面，发现三处
+**同一缺陷的不同入口**——F-42 只修了同步 REST 路径，异步任务、配额预检、
+MCP 三条路径仍按原始 URL 条数计费：
+
+1. **`core/index_job_manager.go`**：异步 `Submit` 用 `seen[string]`（原始字符串）
+   去重，`https://EXAMPLE.com/a` 与 `https://example.com/a/` 算 2 条、查 2 次、
+   计 2 单元；同步路径用归一化键只算 1 条。→ 改为 `map[indexURLKey]`。
+2. **`platform/middleware.go`**：配额预检 `parseIndexRequest` 按原始 URL 条数算
+   units，用户提交 20 个等价 URL 会**预留 20 单元甚至触发 429**，而 core 只查
+   1 条、只计 1 单元。→ 用新增的 `core.NormalizedIndexURLKey` 去重。
+   `platform/job_submit.go` 复用同一个 parseIndexRequest，批量提交计费同步修好。
+3. **`mcp/tools.go`**：`ParseToolQuotaRequest` 用 `len(urls)`，同样多扣；而且
+   21 个重复 URL 会被误判成异步任务。→ 同样的归一化去重，且在判断 async
+   之前执行。
+
+**根因**：F-42 修的是"实现"，没有找齐"同一契约的所有入口"——这正是用户反复
+追问的"改全了没"。这次把归一化键导出为 `NormalizedIndexURLKey`，让三条路径
+共用同一口径，杜绝再次分叉。
+
+**回归测试**：
+- `core/index_job_test.go`：5 种等价写法提交 → `Total=2`（含不同路径）
+- `platform/quota_dedupe_test.go`：6 种写法（含 fragment、端口、大小写、空格）→
+  `units=1`、`used_today=1`（不是 5）
+- `mcp/quota_dedupe_test.go`：6 种写法 → `URLCount=2`；21 个相同 URL →
+  `URLCount=1, Async=false`
+
+**验证**：`go test -p 1 ./...` 11 包全绿；`go vet` 通过；`staticcheck` 0。
+
 ## E11 初始环境受限验证（2026-11-25；后续进展见 E35–E38）
 
 | 项 | 原因 | 影响 |
