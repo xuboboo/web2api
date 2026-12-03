@@ -1061,6 +1061,33 @@ ALL PASS (10 batches)
 9 个已知收录页全部判对，2 次负样本正确判未收录。明细 `paced360.json` /
 `paced360-10.out`。代码无新改动需要推送，本条证据为最终复核记录。
 
+## E79 30 秒–2 分钟间隔实测：触发风控，方案不采纳（2026-12-03）
+
+用户提议把 1–3 分钟间隔缩短到随机 30 秒–2 分钟。按同样方式实测 10 批
+（每批 1 URL、无并发、无代理、当前落库配置），间隔实际 45–112 秒：
+
+**业务结果全对，但风控被触发**：
+
+```
+批 1-3  (间隔 1xx/1xx s): indexed=true，无验证码
+批 4-10 (23:07:47 起): 连续 7 批浏览器通道被 qcaptcha 拦截
+   [error] Captcha detected: https://qcaptcha.so.com/?ret=...
+   [info] 360 browser path failed (captcha detected); served N results over HTTP
+   engine_degraded_total{engine="so360",reason="captcha"} 7
+```
+
+**关键点**：HTTP 兜底把结果救回来了，所以 API 层全 200、`indexed` 全对、
+`engine_failed` 用量 0、无 503 冷却——**光看状态码/结果会以为完全正常**，
+只有日志和 `engine_degraded_total` 指标能看出浏览器通道已被风控 7 次
+（这正是 F-52 加该指标的价值）。
+
+**对比**：1–3 分钟间隔累计 18 批（E77 8 批 + E78 10 批）零验证码；
+30 秒–2 分钟间隔 10 批里 7 批触发。边界明确。
+
+**决定**：不采纳该间隔，**不改代码/配置**。产品默认保持 5/min（12 s/条）、
+并发 1；客户端节奏建议维持 1–3 分钟（见 docs/API.md）。明细
+`paced360-30s.out` / `paced360-30s.json`。
+
 ## E11 初始环境受限验证（2026-11-25；后续进展见 E35–E38）
 
 | 项 | 原因 | 影响 |
