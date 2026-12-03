@@ -1003,8 +1003,36 @@ ALL PASS
 核对：engine_failed 用量行、配额精确 8 单元、日志验证码/冷却/HTTP 兜底、
 `engine_degraded_total`。
 
-**状态（2026-12-03 22:00）**：so.com 直连与代理均 `000`（baidu/github 正常），
-脚本仍在等待域名恢复，**验证尚未运行，不声称通过或失败**。
+**状态：已完成，ALL PASS（8 批，2026-12-03 22:14–22:30）**。so.com 在 22:12
+恢复（200）后立即启动，按用户指定节奏逐批执行：
+
+```
+PASS  batch 1/8 22:14:01 200 3.4s indexed=True  match=exact  qq.com
+      sleep 132s（随机 1-3 分）
+PASS  batch 2/8 22:16:16 200 3.4s indexed=True  match=exact  baidu.com
+      sleep 83s
+PASS  batch 3/8 22:17:43 200 2.9s indexed=True  match=exact  163.com
+      sleep 161s
+PASS  batch 4/8 22:20:26 200 3.1s indexed=True  match=exact  sohu.com
+      sleep 85s
+PASS  batch 5/8 22:21:54 200 3.0s indexed=True  match=exact  sina.com.cn
+      sleep 174s
+PASS  batch 6/8 22:24:51 200 3.0s indexed=True  match=exact  news.qq.com
+      sleep 169s
+PASS  batch 7/8 22:27:44 200 3.0s indexed=True  match=exact  ifeng.com
+      sleep 144s
+PASS  batch 8/8 22:30:11 200 3.2s indexed=False match=none   qq.com+伪造路径（负样本对）
+PASS  engine_failed 用量行 0
+PASS  配额 used_today=8（精确 8 单元）
+PASS  日志 验证码 0 / 冷却 0 / HTTP 兜底降级 0
+PASS  engine_degraded_total 未增长
+ALL PASS (8 batches)
+```
+
+**意义**：这是最贴近真实用户用法的验证——每批只查 1 个 URL、随机间隔
+1–3 分钟（实际 83–174 s），远低于 5/min 上限。7 个已知收录页全部判对，
+负样本正确判未收录，且全程无验证码/冷却/降级，计费精确。明细在
+`paced360.json` / `paced360.out`。
 
 ## E11 初始环境受限验证（2026-11-25；后续进展见 E35–E38）
 
