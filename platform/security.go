@@ -353,7 +353,10 @@ func (p *Platform) adminRateGuard() fiber.Handler {
 		reservation := p.adminLimiter.Reserve()
 		if !reservation.OK() {
 			core.Metrics().IncRateLimited()
-			return errRateLimited(c, sec.AdminRatePerMinute*60)
+			// The other two branches use the per-minute helper / the real
+			// delay. Multiplying rate by 60 told clients to wait an hour
+			// (60*60s) for a 60/min limiter — never do that.
+			return errRateLimited(c, retryAfterSecondsForRate(sec.AdminRatePerMinute))
 		}
 		if delay := reservation.DelayFrom(time.Now()); delay > 0 {
 			reservation.Cancel()

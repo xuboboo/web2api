@@ -960,6 +960,39 @@ MCP 三条路径仍按原始 URL 条数计费：
 
 **验证**：`go test -p 1 ./...` 11 包全绿，`go vet` 通过。
 
+## E76 安全/限速路径审计发现的两处 Retry-After 缺陷（2026-12-03，已修）
+
+用户要求继续"全面审计 + 有问题直接改"。审计限流响应口径发现：
+
+1. **`platform/security.go` `adminRateGuard`**：`reservation.OK()==false` 分支用
+   `errRateLimited(c, sec.AdminRatePerMinute*60)`——60/min 配置会算出 **3600 秒
+   （1 小时）**，而其它分支都用 `retryAfterSecondsForRate()`（60/min → 1 秒）。
+   一旦 token bucket 突发耗尽触发该分支，客户端会被误导"1 小时后重试"。
+   → 改为 `retryAfterSecondsForRate(sec.AdminRatePerMinute)`，并全仓搜索确认
+   没有其它 `rate*60` 当秒数的残留。
+2. **`platform/errors.go` `errQuotaExceeded`**：header 与 JSON body 各调用一次
+   `secondsUntilLocalMidnight(time.Now())`，两次 `time.Now()` 跨午夜时会给出
+   不同值，导致 `Retry-After` 头与 body 的 `retry_after_seconds` 不一致。
+   → 只算一次 `retry`，两处复用。
+
+**实机安全验证**（`verify_security_paths.py`，release 二进制 + 本仓库配置）：
+
+```
+5 次错误密码来自 5 个不同 X-Forwarded-For: [401,401,401,401,401]
+新 IP 用正确密码: 429                    → 锁定按用户名跨 IP 生效
+管理面无 JWT: 401                        → 鉴权生效
+数据面无 key: 401                        → 鉴权生效
+ALL PASS
+```
+
+**配置覆盖核对**：`config.yaml` 新增的 5 个 `index_jobs.*` 键全部在
+`cmd/serve.go`、`cmd/root.go`、`core/index_job_manager.go` 有对应接线；
+`ScheduleInterval` 用 Viper 默认 duration hook 解析 `"1h"`，与 `app.idle_ttl`
+同机制。登录锁定/限速配置在所有入口同口径（代码默认值 5 次/15 分钟、跨 IP
+聚合，实机验证通过）。
+
+**验证**：`go build`、`go test -p 1 ./...` 11 包全绿、`go vet` 通过。
+
 ## E11 初始环境受限验证（2026-11-25；后续进展见 E35–E38）
 
 | 项 | 原因 | 影响 |

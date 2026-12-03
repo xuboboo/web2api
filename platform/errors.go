@@ -30,11 +30,13 @@ func errUnauthorized(c *fiber.Ctx) error {
 func errQuotaExceeded(c *fiber.Ctx) error {
 	// Daily quotas reset at local midnight — that is the earliest a blocked
 	// key can succeed again, so it is the Retry-After value (契约 B: 所有 429
-	// 带 Retry-After).
-	c.Set(fiber.HeaderRetryAfter, itoa(secondsUntilLocalMidnight(time.Now())))
+	// 带 Retry-After). Compute ONCE: two separate time.Now() calls can straddle
+	// midnight and put different values in the header and the JSON body.
+	retry := secondsUntilLocalMidnight(time.Now())
+	c.Set(fiber.HeaderRetryAfter, itoa(retry))
 	return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{
 		"error":               "quota_exceeded",
-		"retry_after_seconds": secondsUntilLocalMidnight(time.Now()),
+		"retry_after_seconds": retry,
 	})
 }
 
