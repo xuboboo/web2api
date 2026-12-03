@@ -140,6 +140,11 @@ environment:
 | `index_jobs.max_urls` | `WEB2API_INDEX_JOBS_MAX_URLS` | 5000 | 否 | 单任务 URL 上限 |
 | `index_jobs.chunk` | `WEB2API_INDEX_JOBS_CHUNK` | 1 | 否 | 每 N 条落一次进度 |
 | `index_jobs.max_unit_retries` | `WEB2API_INDEX_JOBS_MAX_UNIT_RETRIES` | 6 | 否 | 单条被冷却/验证码挡住后的重排次数 |
+| `index_jobs.max_queued_urls` | `WEB2API_INDEX_JOBS_MAX_QUEUED_URLS` | 20000 | 否 | 所有排队/执行任务累计 URL 数上限，超限返回 503 + Retry-After |
+| `index_jobs.max_queued_url_bytes` | `WEB2API_INDEX_JOBS_MAX_QUEUED_URL_BYTES` | 33554432 | 否 | 所有排队 URL 字符串总字节上限（32 MiB） |
+| `index_jobs.retention_days` | `WEB2API_INDEX_JOBS_RETENTION_DAYS` | 0 | 否 | 已结束任务保留天数，0=长期保留 |
+| `index_jobs.schedule_enabled` | `WEB2API_INDEX_JOBS_SCHEDULE_ENABLED` | false | 否 | 定时巡检总开关，新装默认关闭 |
+| `index_jobs.schedule_interval` | `WEB2API_INDEX_JOBS_SCHEDULE_INTERVAL` | 1h | 否 | 定时任务调度检查间隔 |
 
 ### 引擎：百度（`baidu.*`）
 

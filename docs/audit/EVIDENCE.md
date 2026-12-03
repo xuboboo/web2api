@@ -859,6 +859,54 @@ PASS  运行后 /health 200
 **至此 E72 的"不可达"是纯网络故障，已被排除**；5/min 串行方案在链路正常时
 两次独立通过（E71 + E72b），配置无需改动。
 
+## E73 360 策略"是否真改全/真生效"专项核对（2026-12-03）
+
+用户要求核对"代码配置层是否改了、生效没、是否改全了"。三层核对结果：
+
+**① 配置值（已改，且已提交推送）**
+
+| 配置项 | 改前 | 当前 |
+| --- | --- | --- |
+| `app.max_concurrent_requests` | 2 | **1** |
+| `so360.rate_requests` | 20 | **5** |
+| `so360.rate_burst` | 2 | **1** |
+
+提交 `b2da128`（并发）、`d5cc0cf`（so360 频率）。代码内置默认
+（`app.max_concurrent_requests=0`、`core.SearchEngineOptions.RateRequests=6`）
+**保持通用值是有意分层**——`docs/CONFIGURATION.md` §开头明确区分"代码内置默认"
+与"本仓库 config.yaml"，只有百度有内置特殊默认。compose / Dockerfile 均未覆盖
+这三个键。
+
+**② 实际生效（实机验证，`verify_effective_config.py`）**
+
+不带任何 `WEB2API_SO360_*` / `WEB2API_APP_MAX_CONCURRENT_REQUESTS` 环境变量，
+用本仓库 `config.yaml` 启动 release 二进制：
+
+```
+3 次串行查询的起始间隔: [21.5s, 17.8s]   ≥12s → PASS（5/min 节奏生效）
+同时提交 2 个请求: 耗时 [26.7s, 48.1s]   → PASS（并发闸门串行化生效）
+```
+
+（当时 so.com 恰好又不可达，查询返回 `engine_internal`，但限速器/并发闸门
+在引擎调用前生效，与上游可达性无关，因此这两项验证有效。）
+
+**③ 改全了没（发现的遗漏与修复）**
+
+- 仓库残留的 `web2api.exe` 是 11-25 旧二进制（29.4 MB，不含 `engine_degraded_total`）→
+  已用当前源码重建（30.7 MB，确认含新指标）。
+- `docs/API.md` 客户端限速表仍写"全局并发 2" → 已改为 1 并补 360 实测值。
+- `docs/audit/EVIDENCE.md` E1 的历史配置是当时的真实值，保留不改写，加注说明当前已变。
+- `docs/ENVIRONMENT.md` 缺 5 个 `index_jobs.*` 环境变量（`max_queued_urls`、
+  `max_queued_url_bytes`、`retention_days`、`schedule_enabled`、`schedule_interval`）
+  → 已补齐；这些不是本次 360 改动引入的，是全面审计发现的既有缺口。
+
+**全面审计结果**：
+- `go test -p 1 ./...` 11 包全绿；`go vet` 通过；`staticcheck` 0；
+  `govulncheck` 0 可达漏洞（1 个 require 模块漏洞但不被调用）。
+- 前端 37 个 API 路径静态核对**全部匹配**后端路由（`audit_routes_static.py`）；
+  文档契约脚本报的 `/api/notices/`、`/api/index/check/jobs?limit=500` 是路径
+  写法误报——实机 GET 均返回 200（`check_endpoints.py`）。
+
 ## E11 初始环境受限验证（2026-11-25；后续进展见 E35–E38）
 
 | 项 | 原因 | 影响 |
