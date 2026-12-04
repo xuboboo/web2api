@@ -277,6 +277,9 @@ func TestPlaygroundAcceptsLargeBatchAsJob(t *testing.T) {
 	if resp.StatusCode != http.StatusAccepted || !strings.Contains(payload, "job_id") {
 		t.Fatalf("playground must accept a large batch as a job: status=%d body=%s", resp.StatusCode, payload)
 	}
+	if !strings.Contains(payload, "/api/index/check/jobs/") || strings.Contains(payload, "\"/v1/index/check/jobs/") {
+		t.Fatalf("playground job self links must use the console job API: body=%s", payload)
+	}
 }
 
 // With the job queue disabled, a large batch is still rejected (nothing to
@@ -300,6 +303,25 @@ func TestPlaygroundLargeBatchRejectedWithoutJobs(t *testing.T) {
 	payload := readAll(t, resp)
 	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(payload, "TOO_MANY_URLS") {
 		t.Fatalf("playground without jobs must keep the ceiling: status=%d body=%s", resp.StatusCode, payload)
+	}
+}
+
+// The playground is mounted under /web-tool/api. Its 202 self links must point
+// at the console job API, never at the API-key-guarded /v1 plane.
+func TestJobURLsPlaygroundUsesConsoleJobPath(t *testing.T) {
+	app := fiber.New()
+	var poll, results, csv string
+	app.Post("/web-tool/api/playground/check", func(c *fiber.Ctx) error {
+		poll, results, csv = jobURLs(c, "job_x")
+		return c.SendStatus(fiber.StatusAccepted)
+	})
+	req := httptest.NewRequest(http.MethodPost, "/web-tool/api/playground/check", nil)
+	if _, err := app.Test(req, -1); err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	want := "/web-tool/api/index/check/jobs/job_x"
+	if poll != want || results != want+"/results" || csv != want+"/results?format=csv" {
+		t.Fatalf("playground job URLs = %q / %q / %q, want %q family", poll, results, csv, want)
 	}
 }
 

@@ -33,18 +33,25 @@ func errJobsUnavailable() error {
 	}
 }
 
+// consoleJobContext binds the authenticated JWT principal into the request
+// context so index jobs created by console surfaces carry an owner and stay
+// visible to the user who submitted them (admins see all). It is shared by the
+// console job routes and the playground's async submission path.
+func (p *Platform) consoleJobContext(c *fiber.Ctx) error {
+	userID, _ := c.Locals(localAdminUserID).(string)
+	role, _ := c.Locals(localAdminRole).(string)
+	if userID == "" {
+		return errUnauthorized(c)
+	}
+	ctx := core.WithConsoleJobAccess(c.UserContext(), userID, role == RoleAdmin)
+	c.SetUserContext(core.WithJobUser(ctx, userID))
+	return c.Next()
+}
+
 // RegisterConsoleJobs gives console users access to their own jobs and admins
 // access to all jobs. JWT authorization is evaluated on every request.
 func (p *Platform) RegisterConsoleJobs(app fiber.Router, h IndexJobHandlers) {
-	principal := func(c *fiber.Ctx) error {
-		userID, _ := c.Locals(localAdminUserID).(string)
-		role, _ := c.Locals(localAdminRole).(string)
-		if userID == "" {
-			return errUnauthorized(c)
-		}
-		c.SetUserContext(core.WithConsoleJobAccess(c.UserContext(), userID, role == RoleAdmin))
-		return c.Next()
-	}
+	principal := p.consoleJobContext
 	limiter, auth, role := p.adminRateGuard(), p.jwtGuard(), p.requireRole(RoleViewer)
 	app.Post("/api/index/check/jobs", limiter, auth, p.requireRole(RoleOperator), p.submitConsoleJob)
 	app.Get("/api/index/check/jobs-retention-preview", limiter, auth, p.requireRole(RoleAdmin), func(c *fiber.Ctx) error {

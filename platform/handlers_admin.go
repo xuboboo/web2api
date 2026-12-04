@@ -143,7 +143,10 @@ func (p *Platform) RegisterAdmin(app fiber.Router, indexCheck fiber.Handler, eng
 	app.Get("/api/logs/config", limiter, p.jwtGuard(), p.requireRole(RoleViewer), p.handleLogsConfig)
 	app.Post("/api/logs/cleanup", limiter, p.jwtGuard(), p.requireRole(RoleAdmin), p.handleLogsCleanup)
 	if indexCheck != nil {
-		app.Post("/api/playground/check", limiter, p.jwtGuard(), p.requireRole(RoleViewer), indexCheck)
+		// The playground can create async jobs for >20 URLs. Bind the same JWT
+		// principal used by /api/index/check/jobs so those jobs are owned by the
+		// submitter instead of being invisible to non-admin console users.
+		app.Post("/api/playground/check", limiter, p.jwtGuard(), p.requireRole(RoleViewer), p.consoleJobContext, indexCheck)
 	}
 }
 

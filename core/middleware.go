@@ -107,8 +107,9 @@ func IsIndexCheckPath(p string) bool {
 }
 
 // IsPlaygroundIndexCheckPath reports whether the request targets the console
-// playground. The playground renders the synchronous envelope only, so it keeps
-// the 20-URL ceiling even when the async job queue is enabled.
+// playground. It is retained for request classification (deadline/header
+// handling); the playground no longer has a 20-URL ceiling — large batches take
+// the same async job path as the public API.
 func IsPlaygroundIndexCheckPath(p string) bool {
 	return strings.HasSuffix(strings.TrimSuffix(strings.ToLower(p), "/"), "/playground/check")
 }

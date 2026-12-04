@@ -19,7 +19,7 @@ func TestAPIKeyGuardQuotaPrecheckDedupesNormalizedURLs(t *testing.T) {
 			"https://EXAMPLE.TEST/a/",
 			"https://example.test:443/a",
 			" https://example.test/a ",
-			"http://example.test/a", // scheme differs → distinct key
+			"http://example.test/a", // scheme is ignored by the normalization key → still one page
 		},
 		"engines": []string{"baidu"},
 	}

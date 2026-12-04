@@ -1075,8 +1075,8 @@ func parseIndexCheckRequest(c *fiber.Ctx) ([]string, []string, *APIError) {
 //
 // Up to MaxIndexCheckURLs (20) URLs answer synchronously with the contract
 // envelope; a larger batch is accepted into the async job queue and answers 202
-// with a job id (see index_job_http.go). The console playground keeps the
-// 20-URL ceiling because it renders the synchronous shape only.
+// with a job id (see index_job_http.go). This applies to the console playground
+// too: it submits the same job path and polls /api/index/check/jobs/{id}.
 //
 // Every (URL × engine) unit runs through the resilient pipeline; engine-level
 // failures (403/429/captcha/circuit open/cooldown/timeout) are reported inside
@@ -1103,10 +1103,8 @@ func (s *Server) IndexCheckHandler(c *fiber.Ctx) error {
 	seen := make(map[string]struct{}, len(urls))
 	distinct := make([]string, 0, len(urls))
 	for _, u := range urls {
-		key := ""
-		if k, ok := indexURLKeyFrom(u); ok {
-			key = k.host + "\x00" + k.path + "\x00" + k.query
-		} else {
+		key := NormalizedIndexURLKey(u)
+		if key == "" {
 			key = strings.TrimSpace(u)
 		}
 		if _, dup := seen[key]; dup {

@@ -274,6 +274,12 @@ func jobURLs(c *fiber.Ctx, id string) (poll, results, csv string) {
 			poll = path[:idx] + "/api/index/check/jobs/" + id
 			return poll, poll + "/results", poll + "/results?format=csv"
 		}
+		// The console playground submits through /api/playground/check. Its job
+		// status lives on the console job API, not the API-key-guarded /v1 plane.
+		if idx := strings.Index(path, "/playground/check"); idx >= 0 {
+			poll = path[:idx] + "/index/check/jobs/" + id
+			return poll, poll + "/results", poll + "/results?format=csv"
+		}
 		if idx := strings.Index(path, "/v1/index/check"); idx >= 0 {
 			prefix = path[:idx]
 		}

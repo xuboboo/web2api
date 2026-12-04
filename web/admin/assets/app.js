@@ -3201,9 +3201,9 @@
     var urlsTa = el('textarea', {
       class: 'input pg-textarea',
       'aria-label': 'URL 列表',
-      placeholder: '每行一个 URL,最多 20 条\nhttps://example.com/blog/post-1\nhttps://example.com/blog/post-2'
+      placeholder: '每行一个 URL,最多 5000 条;超过 20 条自动转后台任务\nhttps://example.com/blog/post-1\nhttps://example.com/blog/post-2'
     });
-    var urlCount = el('span', { class: 'pg-count-num', text: '0 / 20' });
+    var urlCount = el('span', { class: 'pg-count-num', text: '0 / 5000' });
     var countHint = el('span', { text: '0 条 URL × 4 个引擎 = 0 组检测' });
     var countRow = el('div', { class: 'pg-count' }, countHint, urlCount);
 
@@ -3217,8 +3217,8 @@
     function updateCount() {
       var lines = urlsTa.value.split('\n').filter(function (l) { return l.trim() !== ''; });
       var ec = checkedEngineCount();
-      urlCount.textContent = lines.length + ' / 20';
-      var over = lines.length > 20;
+      urlCount.textContent = lines.length + ' / 5000';
+      var over = lines.length > 5000;
       urlCount.className = 'pg-count-num' + (over ? ' over' : '');
       urlCount.parentElement.classList.toggle('over', over);
       countHint.textContent = lines.length + ' 条 URL × ' + ec + ' 个引擎 = ' + (lines.length * ec) + ' 组检测';
@@ -3273,7 +3273,7 @@
       el('div', { class: 'card-head' }, el('h2', { class: 'card-title', text: '收录判定' })),
       el('div', { class: 'card-body' },
         el('div', { class: 'field' },
-          el('label', { class: 'field-label', text: 'URL 列表(每行一个,1–20 条)' }),
+          el('label', { class: 'field-label', text: 'URL 列表(每行一个,1–5000 条;>20 条转后台任务)' }),
           urlsTa,
           countRow),
         el('div', { class: 'field' },
@@ -3365,10 +3365,6 @@
         urlsTa.focus();
         return;
       }
-      if (urls.length > 20) {
-        showFormErr('单次最多 20 条 URL,当前输入了 ' + urls.length + ' 条,请删减后重试。');
-        return;
-      }
       if (!engines.length) {
         showFormErr('请至少勾选 1 个检测引擎。');
         return;
@@ -3393,7 +3389,57 @@
      * 即停,保留已出的结果并标注失败批次。 */
     var PG_CHUNK_SIZE = 6;
 
+    /* 大批量(>20)走与公共 API 相同的异步任务:一次提交,轮询任务进度,
+     * 终态后读取结果并按同一渲染管线展示,不再在客户端按 6 条分块。 */
+    function runAsyncCheck(urls, engines, startedAt) {
+      var jobID = '';
+      function paint(rows, extra) {
+        var meta = {
+          request_id: jobID,
+          took_ms: Date.now() - startedAt,
+          units: urls.length * engines.length
+        };
+        if (extra) Object.keys(extra).forEach(function (key) { meta[key] = extra[key]; });
+        pgState.lastData = { id: jobID, results: rows || [], meta: meta };
+        pgState.lastStatus = 200;
+        setFootStatus(200);
+        renderResult();
+      }
+      function poll() {
+        return api('GET', '/api/index/check/jobs/' + encodeURIComponent(jobID)).then(function (st) {
+          paint([], { progress: { chunk: st.completed || 0, chunks: st.total || urls.length } });
+          if (st.status === 'done' || st.status === 'failed' || st.status === 'cancelled') {
+            return api('GET', '/api/index/check/jobs/' + encodeURIComponent(jobID) + '/results?limit=5000')
+              .then(function (payload) {
+                paint(Array.isArray(payload.results) ? payload.results : [], { job_status: st.status });
+              });
+          }
+          return new Promise(function (resolve) {
+            setTimeout(function () { resolve(poll()); }, 2000);
+          });
+        });
+      }
+      return api('POST', '/api/playground/check', { urls: urls, engines: engines })
+        .then(function (data) {
+          if (data && data.job_id) {
+            jobID = data.job_id;
+            return poll();
+          }
+          paint(Array.isArray(data.results) ? data.results : [], {});
+        })
+        .catch(function (e) {
+          pgState.lastStatus = typeof e.status === 'number' ? e.status : 0;
+          setFootStatus(pgState.lastStatus);
+          termBody.classList.remove('is-busy');
+          termBody.innerHTML = '';
+          termBody.appendChild(errorNode(e, function () { submitBtn.click(); }));
+          throw e;
+        })
+        .then(function () { setBtnLoading(submitBtn, false); });
+    }
+
     function runBatchCheck(urls, engines, startedAt) {
+      if (urls.length > 20) return runAsyncCheck(urls, engines, startedAt);
       var chunks = [];
       for (var i = 0; i < urls.length; i += PG_CHUNK_SIZE) {
         chunks.push(urls.slice(i, i + PG_CHUNK_SIZE));
