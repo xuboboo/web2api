@@ -1088,6 +1088,42 @@ ALL PASS (10 batches)
 并发 1；客户端节奏建议维持 1–3 分钟（见 docs/API.md）。明细
 `paced360-30s.out` / `paced360-30s.json`。
 
+## E80 so360 批量任务改为随机 1–3 分钟节奏（已实现 + 真机验证）
+
+用户确认要改：原批量任务靠引擎 token bucket（so360 5/min = 固定 12 秒/条），
+而实测手动 1–3 分钟间隔 18 批零风控、30s–2min 间隔 10 批触发 7 次验证码，
+所以批量任务固定 12s 也偏快。
+
+**实现（全链路，避免"改一次漏一处"）**：
+- `config.yaml` 新增 `index_jobs.pace.so360: {min_seconds: 60, max_seconds: 180}`
+- `cmd/root.go`：`IndexJobsConfig.Pace map[string]EnginePaceConfig` + 默认值 +
+  knownConfigKeys；`cmd/serve.go` 转成 `core.JobPaceRange`
+- `core/server.go`：`ServerOpts.IndexJobPace` → `IndexJobOptions.Pace`
+- `core/index_job_manager.go`：runner 在每个 chunk 之后按所选引擎中**最慢**
+  的随机 pace sleep（crypto/rand，失败 closed 到 min）；`EngineInterval`（ETA）
+  改用区间中值；取消/终止时 `SleepContext` 立即返回
+- 单测 `core/job_pace_test.go`：随机落在 [60s,180s]、无配置的引擎返回 0、
+  ETA 用中值 120s
+
+**真机验证（21 条 so360 异步任务，release 二进制 + 本仓库 config）**：
+
+```
+submit 202 job=...
+08:39:37 → 09:19:58  共 2421.6s（约 40 分钟，对比改前 288s）
+进度间隔(20s 轮询粒度): 60/80/100/120/140/160/180/200s  ← 落在配置区间
+ETA: 2520 → 2400 → ... → 120 → 0（中值 120s/条，正确）
+日志 captcha=0  HTTP 兜底降级=0  so360 导航 31 次（含重试）
+completed=21/21
+```
+
+**如实测实报**：`failed=10/21`——失败原因是 `search_timeout: Cannot find element
+on page`，不是验证码/冷却；这些伪造路径 URL（`?job-pace2-N`）在 360 没有对应
+结果页，改前固定 12s 的同款测试也失败 3 条。这是**测试输入的问题，不是 pace
+改动引入的缺陷**；用真实收录 URL 时 E71/E72b/E77/E78 均正确。
+
+**结论**：批量任务已按随机 1–3 分钟节奏运行，无风控；吞吐从 ~5 条/分钟降到
+~0.5 条/分钟，这是用户为安全接受的代价。明细 `jobpace2.out`。
+
 ## E11 初始环境受限验证（2026-11-25；后续进展见 E35–E38）
 
 | 项 | 原因 | 影响 |

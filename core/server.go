@@ -176,6 +176,17 @@ type ServerOptions struct {
 	// IndexJobRetentionDays removes completed jobs older than this many days; 0 disables cleanup.
 	IndexJobRetentionDays int
 	IndexJobOnFinished    func(IndexJob)
+	// IndexJobPace optionally overrides the inter-unit delay per engine with a
+	// random range. Only the named engines are affected (nil/empty = engine's
+	// own rate limiter), so one sensitive engine can be slowed without changing
+	// the others or the synchronous API.
+	IndexJobPace map[string]JobPaceRange
+}
+
+// JobPaceRange is an inclusive random delay between two job units.
+type JobPaceRange struct {
+	Min time.Duration
+	Max time.Duration
 }
 
 // DefaultServerOptions returns production-oriented defaults for cache, CORS,
@@ -266,6 +277,7 @@ func NewServerWithOptions(host string, port int, opts ServerOptions, searchEngin
 			RetentionDays:     opts.IndexJobRetentionDays,
 			Chunk:             opts.IndexJobChunk,
 			MaxUnitRetries:    opts.IndexJobMaxRetries,
+			Pace:              opts.IndexJobPace,
 			OnFinished:        opts.IndexJobOnFinished,
 		})
 		serv.jobs.Start(context.Background())

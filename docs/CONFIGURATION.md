@@ -253,6 +253,9 @@ baidu: { rate_requests: 5, rate_burst: 1, profile: chrome-win-uhd620,
 bing:  { rate_requests: 60, rate_burst: 3, search_box: true }
 sogou: { rate_requests: 8,  rate_burst: 1, profile: chrome-win-uhd620 }
 so360: { rate_requests: 5, rate_burst: 1, profile: chrome-win-uhd620 }
+# 批量任务节奏(按引擎覆盖, 随机区间秒): 360 实测 1-3min 间隔零风控,
+# 30s-2min 触发 qcaptcha 7/10; 默认固定 12s/条偏快, 故显式放慢。
+index_jobs: { pace: { so360: { min_seconds: 60, max_seconds: 180 } } }
 stability: { engine_cooldown: { per_engine: { baidu: { steps_minutes: [2, 10, 30] } } }, index_check: { max_retries: 1 } }
 circuit_breaker: { failures: 8, recovery_seconds: 20, successes: 1 }
 platform: { enabled: true, data_dir: ./data, admin_username: admin, admin_password: admin123, jwt_expire_hours: 24 }

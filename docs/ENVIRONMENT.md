@@ -145,6 +145,8 @@ environment:
 | `index_jobs.retention_days` | `WEB2API_INDEX_JOBS_RETENTION_DAYS` | 0 | 否 | 已结束任务保留天数，0=长期保留 |
 | `index_jobs.schedule_enabled` | `WEB2API_INDEX_JOBS_SCHEDULE_ENABLED` | false | 否 | 定时巡检总开关，新装默认关闭 |
 | `index_jobs.schedule_interval` | `WEB2API_INDEX_JOBS_SCHEDULE_INTERVAL` | 1h | 否 | 定时任务调度检查间隔 |
+| `index_jobs.pace.<engine>.min_seconds` | —（用 config.yaml 配置） | 0 | 否 | 批量任务在该引擎上的随机间隔下限；0=沿用引擎限速。示例见 `config.yaml` 的 `so360: 60–180` |
+| `index_jobs.pace.<engine>.max_seconds` | —（用 config.yaml 配置） | 0 | 否 | 随机间隔上限 |
 
 ### 引擎：百度（`baidu.*`）
 

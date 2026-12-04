@@ -12,6 +12,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"math/big"
 	"fmt"
 	"io/fs"
 	"os"
@@ -45,7 +46,11 @@ type IndexJobOptions struct {
 	MaxUnitRetries int
 	// WaitPollCap bounds one cooldown wait (0 = 60s).
 	WaitPollCap time.Duration
-	OnFinished  func(IndexJob)
+	// Pace optionally replaces the engine's own token-bucket pace for the
+	// named engines: a random delay in [Min,Max] is inserted between job units.
+	// No entry = the engine's rate limiter alone governs the pace.
+	Pace    map[string]JobPaceRange
+	OnFinished func(IndexJob)
 }
 
 // DefaultIndexJobMaxURLs is the per-job ceiling: one export is ~800 URLs, and
@@ -1012,8 +1017,65 @@ func (m *IndexJobManager) runJob(parent context.Context, id string) {
 		st.pending = append(st.pending, retry...)
 		st.job.UpdatedAt = time.Now().UTC()
 		m.saveJobLocked(st)
+		hasPending := len(st.pending) > 0
 		st.mu.Unlock()
+
+		// Engine-specific pacing (e.g. so360 60-180s) applies BETWEEN units,
+		// on top of the engine token bucket already awaited by the search.
+		// Skipped when the job is finished or cancelled so no needless wait.
+		if hasPending && jobCtx.Err() == nil {
+			if pace := m.jobPaceFor(selected); pace > 0 {
+				if err := SleepContext(jobCtx, pace); err != nil {
+					m.suspend(st)
+					return
+				}
+			}
+		}
 	}
+}
+
+// randomDuration returns a uniform duration in [min,max], failing closed on
+// randomness errors so a pace setting never silently degrades to zero.
+func randomDuration(min, max time.Duration) (time.Duration, error) {
+	if max <= min {
+		return min, nil
+	}
+	n, err := rand.Int(rand.Reader, big.NewInt(int64(max-min)))
+	if err != nil {
+		return 0, err
+	}
+	return min + time.Duration(n.Int64()), nil
+}
+
+// jobPaceFor returns the random delay before the next unit of a job whose
+// selected engines are given. The SLOWEST configured engine wins: a job that
+// mixes engines must respect the most sensitive one. Returns 0 when no engine
+// has an override (the engine's own token bucket then governs the pace).
+func (m *IndexJobManager) jobPaceFor(engines []SearchEngine) time.Duration {
+	var slowest time.Duration
+	for _, engine := range engines {
+		pace, ok := m.opts.Pace[engine.Name()]
+		if !ok || pace.Max <= 0 {
+			continue
+		}
+		min := pace.Min
+		if min <= 0 {
+			min = pace.Max
+		}
+		if max := pace.Max; max < min {
+			min, max = max, min
+		}
+		d, err := randomDuration(min, pace.Max)
+		if err != nil || d <= 0 {
+			// Fail closed: fall back to the minimum rather than hammering the
+			// engine with a zero delay when randomness is unavailable.
+			d = min
+		}
+		if d > slowest {
+			slowest = d
+		}
+	}
+	return slowest
 }
 
 // selectedEngines resolves the job's engines against the live registry.
@@ -1170,17 +1232,23 @@ func (m *IndexJobManager) finish(st *jobState, status IndexJobStatus, lastErr st
 	}
 }
 
-// EngineInterval reports the slowest selected engine's token interval, which is
-// the pace a job drains at (used for the ETA).
+// EngineInterval reports the pace a job drains at (used for the ETA): an
+// explicit per-engine pace range takes precedence over the engine token bucket
+// so a slowed engine's ETA stays honest. With several engines the slowest wins.
 func (m *IndexJobManager) EngineInterval(engines []string) time.Duration {
 	selected := m.selectedEngines(engines)
 	var slowest time.Duration
 	for _, engine := range selected {
-		limiter := engine.GetRateLimiter()
-		if limiter == nil || limiter.Limit() <= 0 {
-			continue
+		interval := time.Duration(0)
+		if pace, ok := m.opts.Pace[engine.Name()]; ok && pace.Max > 0 {
+			min := pace.Min
+			if min <= 0 {
+				min = pace.Max
+			}
+			interval = min + (pace.Max-min)/2 // midpoint of the random range
+		} else if limiter := engine.GetRateLimiter(); limiter != nil && limiter.Limit() > 0 {
+			interval = time.Duration(float64(time.Second) / float64(limiter.Limit()))
 		}
-		interval := time.Duration(float64(time.Second) / float64(limiter.Limit()))
 		if interval > slowest {
 			slowest = interval
 		}

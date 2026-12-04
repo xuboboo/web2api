@@ -707,6 +707,15 @@ func buildServerOptions(corsCfg core.CORSConfig, proxyCfg core.ProxyConfig) core
 		opts.IndexJobChunk = config.IndexJobs.Chunk
 		opts.IndexJobMaxRetries = config.IndexJobs.MaxUnitRetries
 		opts.IndexJobRetentionDays = config.IndexJobs.RetentionDays
+		if len(config.IndexJobs.Pace) > 0 {
+			opts.IndexJobPace = make(map[string]core.JobPaceRange, len(config.IndexJobs.Pace))
+			for name, p := range config.IndexJobs.Pace {
+				opts.IndexJobPace[strings.ToLower(strings.TrimSpace(name))] = core.JobPaceRange{
+					Min: time.Duration(p.MinSeconds) * time.Second,
+					Max: time.Duration(p.MaxSeconds) * time.Second,
+				}
+			}
+		}
 	}
 	return opts
 }

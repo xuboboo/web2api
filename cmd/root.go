@@ -131,6 +131,17 @@ type IndexJobsConfig struct {
 	RetentionDays    int           `mapstructure:"retention_days"`
 	ScheduleEnabled  bool          `mapstructure:"schedule_enabled"`
 	ScheduleInterval time.Duration `mapstructure:"schedule_interval"`
+	// Pace optionally overrides the inter-unit delay for specific engines,
+	// e.g. so360: {min_seconds: 60, max_seconds: 180}. A random interval in
+	// this range is applied between jobs units instead of the engine's fixed
+	// token-bucket pace. Empty = use the engine's own rate limiter.
+	Pace map[string]EnginePaceConfig `mapstructure:"pace"`
+}
+
+// EnginePaceConfig is an inclusive [min,max] random delay in seconds.
+type EnginePaceConfig struct {
+	MinSeconds int `mapstructure:"min_seconds"`
+	MaxSeconds int `mapstructure:"max_seconds"`
 }
 
 type ResilienceConfig struct {
@@ -504,6 +515,7 @@ var knownConfigKeys = map[string]bool{
 	"index_jobs.max_unit_retries": true,
 	"index_jobs.retention_days":   true,
 	"index_jobs.schedule_enabled": true, "index_jobs.schedule_interval": true,
+	"index_jobs.pace":             true,
 
 	"resilience.max_retries": true, "resilience.allow_endpoint_fallback": true,
 	"circuit_breaker.failures": true, "circuit_breaker.recovery_seconds": true,
@@ -698,6 +710,7 @@ func setConfigDefaults(v *viper.Viper) {
 	v.SetDefault("index_jobs.retention_days", 0)
 	v.SetDefault("index_jobs.schedule_enabled", false)
 	v.SetDefault("index_jobs.schedule_interval", "1h")
+	v.SetDefault("index_jobs.pace", map[string]any{})
 	// 收录查询的节奏与判定策略（见 docs/CONFIGURATION.md）：
 	// 标题探测消除 URL 短语漏判，Cookie 每 8 次轮换把验证码触发压到 ~1/130。
 	v.SetDefault("baidu.index_title_probe", true)
