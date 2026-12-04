@@ -1,0 +1,66 @@
+{
+  "batch_select": {
+    "value": "baidu,so360",
+    "options": [
+      {
+        "value": "baidu",
+        "text": "百度",
+        "selected": false
+      },
+      {
+        "value": "bing",
+        "text": "Bing",
+        "selected": false
+      },
+      {
+        "value": "sogou",
+        "text": "搜狗",
+        "selected": false
+      },
+      {
+        "value": "so360",
+        "text": "360 搜索",
+        "selected": false
+      },
+      {
+        "value": "baidu,bing",
+        "text": "百度 + Bing",
+        "selected": false
+      },
+      {
+        "value": "baidu,so360",
+        "text": "百度 + 360",
+        "selected": true
+      },
+      {
+        "value": "baidu,sogou,so360,bing",
+        "text": "全部（四引擎）",
+        "selected": false
+      }
+    ]
+  },
+  "requests": [
+    {
+      "t": 1796403827.8,
+      "urls": [
+        "https://example.test/browser-1",
+        "https://example.test/browser-2"
+      ],
+      "engines": [
+        "baidu"
+      ]
+    },
+    {
+      "t": 1796404227.9,
+      "urls": [
+        "https://example.test/browser-3"
+      ],
+      "engines": [
+        "baidu"
+      ]
+    }
+  ],
+  "gaps": [
+    0.0
+  ]
+}

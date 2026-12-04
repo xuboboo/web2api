@@ -43,7 +43,9 @@ func (baid *Baidu) CheckIndexed(ctx context.Context, targetURL string, runtime c
 			// An empty slice is a verdict ("百度没有这条结果"), not a failure;
 			// errors (captcha/block/timeout) stay errors and are never retried
 			// here by spending a second Baidu request on the URL phrase.
-			return baid.Search(ctx, core.IndexCheckQuery(title, runtime))
+			q := core.IndexCheckQuery(title, runtime)
+			q.IndexTitleProbeUsed = true
+			return baid.Search(ctx, q)
 		}
 		baid.logger.Debug("No page title for %s; falling back to the URL-phrase index check", targetURL)
 	}

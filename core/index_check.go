@@ -817,7 +817,7 @@ func runIndexCheckUnit(ctx context.Context, rs *ResilientSearcher, engine Search
 		} else {
 			success := EvaluateIndexSERP(ctx, url, serp, IndexResolveOptions{
 				Query:      runtimeQ,
-				TitleMatch: titleMatch,
+				TitleMatch: titleMatch && runtimeQ.IndexTitleProbeUsed,
 			})
 			outcome = IndexCheckEngineOutcome{success: &success}
 		}

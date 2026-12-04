@@ -696,12 +696,22 @@
     var token = getToken();
     if (token) headers['Authorization'] = 'Bearer ' + token;
 
-    return fetch(API_BASE + path, {
+    var controller = null, timeoutTimer = null;
+    if (opts.timeoutMs > 0 && typeof AbortController === 'function') {
+      controller = new AbortController();
+      timeoutTimer = setTimeout(function () { controller.abort(); }, opts.timeoutMs);
+    }
+    var fetchOpts = {
       method: method,
       headers: headers,
       credentials: 'same-origin', // B-12: httpOnly 会话 cookie 与 Bearer 双轨
       body: (body !== undefined && body !== null) ? JSON.stringify(body) : undefined
-    }).catch(function (fetchErr) {
+    };
+    if (controller) {
+      fetchOpts.signal = controller.signal;
+      if (typeof opts.onController === 'function') opts.onController(controller);
+    }
+    return fetch(API_BASE + path, fetchOpts).catch(function (fetchErr) {
       /* D-03: 网络层失败(fetch reject, 典型: 服务端 IdleTimeout 关闭 keep-alive
        * 连接后的 TypeError: Failed to fetch)不会经过下方 extractErrMsg——它只在
        * 拿到 HTTP 响应时执行。这里统一映射为中文提示, 英文原文不进全中文界面;
@@ -741,6 +751,8 @@
         }
         return data;
       });
+    }).finally(function () {
+      if (timeoutTimer) clearTimeout(timeoutTimer);
     });
   }
 
@@ -1016,6 +1028,7 @@
   }
 
   function pageJobs(root) {
+    var scheduleEngineChoice = null;
     var writable = currentRole() !== 'viewer';
     var statuses = { billing_pending: '等待计费确认', queued: '排队中', running: '运行中', waiting: '等待中', done: '已完成', cancelled: '已取消', failed: '失败' };
     var card = el('section', { class: 'card' });
@@ -1034,7 +1047,10 @@
     var keySelect = el('select', { class: 'input', 'aria-label': '计费密钥' });
     var urlsInput = el('textarea', { class: 'input', rows: '7', placeholder: 'https://example.com/page', 'aria-label': '批量 URL', 'aria-describedby': 'batch-url-hint batch-preview', spellcheck: 'false' });
     var enginesInput = el('select', { class: 'input', 'aria-label': '批量查询引擎' },
-      el('option', { value: 'baidu', text: '百度' }), el('option', { value: 'bing', text: 'Bing' }), el('option', { value: 'so360', text: '360 搜索' }), el('option', { value: 'baidu,bing', text: '百度 + Bing' }), el('option', { value: 'baidu,so360', text: '百度 + 360', selected: true }), el('option', { value: 'baidu,bing,so360', text: '全部（百度+Bing+360）' }));
+      el('option', { value: 'baidu', text: '百度' }), el('option', { value: 'bing', text: 'Bing' }),
+      el('option', { value: 'sogou', text: '搜狗' }), el('option', { value: 'so360', text: '360 搜索' }),
+      el('option', { value: 'baidu,bing', text: '百度 + Bing' }), el('option', { value: 'baidu,so360', text: '百度 + 360', selected: true }),
+      el('option', { value: 'baidu,sogou,so360,bing', text: '全部（四引擎）' }));
     var preview = el('p', { id: 'batch-preview', class: 'form-hint', role: 'status' });
     var submit = el('button', { class: 'btn btn-primary', type: 'button', text: '提交批量任务', onclick: submitJob });
     var csv = el('input', { type: 'file', accept: '.csv,text/csv', 'aria-label': '导入 CSV' });
@@ -1160,6 +1176,8 @@
         var scheduleFrequency = el('select', { class: 'input', 'aria-label': '巡检周期' }, el('option', { value: 'daily', text: '每日' }), el('option', { value: 'weekly', text: '每周' }));
         var scheduleEngines = enginesInput.cloneNode(true);
         scheduleEngines.setAttribute('aria-label', '巡检查询引擎');
+        if (scheduleEngineChoice) scheduleEngines.value = scheduleEngineChoice;
+        scheduleEngines.addEventListener('change', function () { scheduleEngineChoice = scheduleEngines.value; });
         scheduleKey = el('select', { class: 'input', 'aria-label': '巡检计费密钥' });
         var createSchedule = el('button', { class: 'btn btn-primary btn-sm', type: 'button', text: '创建暂停计划', onclick: function () {
           var urls = scheduleURLs.value.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
@@ -3186,7 +3204,9 @@
       if (colon) return '<span class="jx-key">' + m + '</span>';
       return '<span class="jx-str">' + m + '</span>';
     });
-    escaped = escaped.replace(/\b(-?\d+(?:\.\d+)?)\b/g, '<span class="jx-num">$1</span>');
+    // 跳过 HTML 数字实体(如 &#39;),否则数字高亮会拆坏实体导致显示成字面量
+    escaped = escaped.replace(/(^|[^&#\d])(-?\d+(?:\.\d+)?)(?![\d;])/g,
+      '$1<span class="jx-num">$2</span>');
     escaped = escaped.replace(/\b(true|false)\b/g, '<span class="jx-bool">$1</span>');
     escaped = escaped.replace(/\bnull\b/g, '<span class="jx-null">null</span>');
     return escaped;
@@ -3195,7 +3215,10 @@
   /* ================= 8. 页面:在线调试 ================= */
 
   function pagePlayground(root) {
-    var pgState = { view: 'table', lastData: null, lastReq: null, lastStatus: null };
+    var pgState = {
+      view: 'table', lastData: null, lastReq: null, lastStatus: null,
+      _paceTimer: null, _controllers: []
+    };
 
     /* 左:参数表单(仅真实控件:urls + engines,请求体 { urls, engines }) */
     var urlsTa = el('textarea', {
@@ -3264,6 +3287,10 @@
     var submitBtn = el('button', {
       class: 'btn btn-primary btn-block', type: 'button', text: '开始检测'
     });
+    var stopBtn = el('button', {
+      class: 'btn btn-ghost btn-block', type: 'button', text: '终止检测',
+      onclick: function () { cancelPlaygroundRun(); }
+    });
     var curlBtn = el('button', {
       class: 'btn btn-outline btn-block', type: 'button',
       html: ICONS.copy + '<span>复制等价 curl</span>'
@@ -3279,10 +3306,11 @@
         el('div', { class: 'field' },
           el('label', { class: 'field-label', text: '检测引擎' }),
           checksBox,
-          el('div', { class: 'form-hint', text: '在线调试不计费。百度按 1–2 条/次、间隔 2–5 分钟；360 按 1 条/次、间隔 1–3 分钟；其余引擎按 6 条/块。所有请求只带单个引擎。' })),
+          el('div', { class: 'form-hint', text: '在线调试不计费。≤20 条时百度按 1–2 条/次、间隔 2–5 分钟，360 按 1 条/次、间隔 1–3 分钟（节奏引擎每次请求只带一个引擎）；>20 条自动转后台任务。' })),
         formErr,
         submitBtn,
         el('div', { style: 'height:8px;' }),
+        stopBtn,
         curlBtn));
 
     /* 右:终端卡(§4.6:三圆点 + pill Tab + 主体 + 底部状态条) */
@@ -3298,7 +3326,7 @@
       el('div', { class: 'term-tabs' }, segTable, segJson));
     var termBody = el('div', { class: 'card-body' });
     var footPath = el('span', { text: 'POST /web-tool/api/playground/check' });
-    var footStatus = el('span', { class: 'term-status' }, el('i'), el('span', { text: '待发起' }));
+    var footStatus = el('span', { class: 'term-status', role: 'status', 'aria-live': 'polite' }, el('i'), el('span', { text: '待发起' }));
     var termFoot = el('div', { class: 'term-foot' }, footPath, footStatus);
     var resultCard = el('div', { class: 'term' }, termHead, termBody, termFoot);
     termBody.appendChild(emptyNode('尚未发起检测', '在左侧填写 URL 并勾选引擎,点击「开始检测」。百度按 1–2 条/次、间隔 2–5 分钟；360 按 1 条/次、间隔 1–3 分钟；查询会真实访问各引擎的搜索结果页。'));
@@ -3379,11 +3407,18 @@
         termBody.classList.add('is-busy');
       }
       setFootStatus(null);
-      pgRunToken++;
-      if (pgState._paceTimer) {
-        if (pgState._paceTimer.timer) clearTimeout(pgState._paceTimer.timer);
-        if (pgState._paceTimer.resolve) pgState._paceTimer.resolve();
-        pgState._paceTimer = null;
+      cancelPlaygroundRun();
+      if (urls.length > 5000) {
+        showFormErr('单次最多 5000 条 URL,当前输入了 ' + urls.length + ' 条,请删减后重试。');
+        return;
+      }
+      var badUrl = urls.find(function (u) {
+        try { var p = new URL(u); return p.protocol !== 'http:' && p.protocol !== 'https:'; }
+        catch (e) { return true; }
+      });
+      if (badUrl) {
+        showFormErr('存在非法 URL,仅接受 http/https 绝对地址:' + badUrl.slice(0, 80));
+        return;
       }
       setBtnLoading(submitBtn, true, '检测中…');
       runBatchCheck(urls, engines, Date.now());
@@ -3398,62 +3433,104 @@
     /* 大批量(>20)走与公共 API 相同的异步任务:一次提交,轮询任务进度,
      * 终态后读取结果并按同一渲染管线展示,不再在客户端按 6 条分块。 */
     function runAsyncCheck(urls, engines, startedAt) {
+      var token = ++pgRunToken;
       var jobID = '';
+      function active() { return token === pgRunToken && location.hash === '#/playground'; }
       function paint(rows, extra) {
+        if (!active()) return;
         var meta = {
           request_id: jobID,
           took_ms: Date.now() - startedAt,
           units: urls.length * engines.length
         };
         if (extra) Object.keys(extra).forEach(function (key) { meta[key] = extra[key]; });
+        if (meta.job_status && meta.job_status !== 'done') {
+          pgState.lastStatus = 409;
+          setFootStatus(409);
+          meta.error = { chunk: 'job', message: '任务状态 ' + meta.job_status };
+        } else {
+          pgState.lastStatus = 200;
+          setFootStatus(200);
+        }
         pgState.lastData = { id: jobID, results: rows || [], meta: meta };
-        pgState.lastStatus = 200;
-        setFootStatus(200);
         renderResult();
       }
       function poll() {
-        return api('GET', '/api/index/check/jobs/' + encodeURIComponent(jobID)).then(function (st) {
+        if (!active()) return Promise.reject(new Error('cancelled'));
+        return api('GET', '/api/index/check/jobs/' + encodeURIComponent(jobID), {
+          onController: registerController
+        }).then(function (st) {
+          if (!active()) throw new Error('cancelled');
           paint([], { progress: { chunk: st.completed || 0, chunks: st.total || urls.length } });
           if (st.status === 'done' || st.status === 'failed' || st.status === 'cancelled') {
-            return api('GET', '/api/index/check/jobs/' + encodeURIComponent(jobID) + '/results?limit=5000')
-              .then(function (payload) {
-                paint(Array.isArray(payload.results) ? payload.results : [], { job_status: st.status });
-              });
+            return api('GET', '/api/index/check/jobs/' + encodeURIComponent(jobID) + '/results?limit=5000', {
+              onController: registerController
+            }).then(function (payload) {
+              if (!active()) throw new Error('cancelled');
+              paint(Array.isArray(payload.results) ? payload.results : [], { job_status: st.status });
+            });
+          }
+          if (st.status === 'cancelled' || st.status === 'failed') {
+            paint([], { job_status: st.status });
+            return;
           }
           return new Promise(function (resolve) {
             setTimeout(function () { resolve(poll()); }, 2000);
           });
         });
       }
-      return api('POST', '/api/playground/check', { urls: urls, engines: engines })
-        .then(function (data) {
-          if (data && data.job_id) {
-            jobID = data.job_id;
-            return poll();
-          }
-          paint(Array.isArray(data.results) ? data.results : [], {});
-        })
-        .catch(function (e) {
-          pgState.lastStatus = typeof e.status === 'number' ? e.status : 0;
-          setFootStatus(pgState.lastStatus);
-          termBody.classList.remove('is-busy');
-          termBody.innerHTML = '';
-          termBody.appendChild(errorNode(e, function () { submitBtn.click(); }));
-          throw e;
-        })
-        .then(function () { setBtnLoading(submitBtn, false); });
+      pgState.lastReq = { urls: urls.slice(), engines: engines.slice() };
+      return api('POST', '/api/playground/check', { urls: urls, engines: engines }, {
+        onController: registerController
+      }).then(function (data) {
+        if (!active()) throw new Error('cancelled');
+        if (data && data.job_id) {
+          jobID = data.job_id;
+          return poll();
+        }
+        paint(Array.isArray(data.results) ? data.results : [], {});
+      }).catch(function (e) {
+        if (!active()) return;
+        var err = e || { status: 0, message: '已终止' };
+        pgState.lastStatus = typeof err.status === 'number' ? err.status : 0;
+        setFootStatus(pgState.lastStatus);
+        termBody.classList.remove('is-busy');
+        termBody.innerHTML = '';
+        termBody.appendChild(errorNode(err, function () { submitBtn.click(); }));
+        throw err;
+      }).then(function () {
+        if (active()) setBtnLoading(submitBtn, false);
+      });
     }
 
     /* 百度节奏路径：每次请求 1–2 条 URL，请求体只带 baidu 一个引擎，
      * 两次调用间随机等待 2–5 分钟；360 也按 1 条/次、1–3 分钟节奏串行。
      * 运行令牌避免切页/重新提交时旧循环继续发请求。 */
     var pgRunToken = 0;
+    function cancelPlaygroundRun() {
+      pgRunToken++;
+      if (pgState._paceTimer) {
+        if (pgState._paceTimer.timer) clearTimeout(pgState._paceTimer.timer);
+        if (pgState._paceTimer.resolve) pgState._paceTimer.resolve();
+        pgState._paceTimer = null;
+      }
+      (pgState._controllers || []).forEach(function (c) {
+        try { if (c && !c.signal.aborted) c.abort(); } catch (e) { /* ignore */ }
+      });
+      pgState._controllers = [];
+      termBody.classList.remove('is-busy');
+      setBtnLoading(submitBtn, false);
+    }
+    function registerController(c) {
+      pgState._controllers = pgState._controllers || [];
+      pgState._controllers.push(c);
+    }
     function runPacedBaidu(urls, engines, startedAt) {
       var token = ++pgRunToken;
       var baiduOn = engines.indexOf('baidu') >= 0;
       var so360On = engines.indexOf('so360') >= 0;
       var otherEngines = engines.filter(function (e) { return e !== 'baidu' && e !== 'so360'; });
-      var acc = { id: '', cooldowns: null, results: [], done: 0, total: urls.length };
+      var acc = { id: '', cooldowns: null, results: [], done: 0, total: 0 };
       function isActive() { return token === pgRunToken && pgState.lastReq !== null && location.hash === '#/playground'; }
       function chunkSizeFor(eng) {
         if (eng === 'baidu') return (Math.random() < 0.5 ? 1 : 2);
@@ -3504,10 +3581,14 @@
           var sz = Math.min(chunkSizeFor(eng), engUrls.length - i);
           var chunk = engUrls.slice(i, i + sz);
           i += sz;
+          acc.total += 1;
           (function (chunk, eng) {
             chain = chain.then(function () {
               if (!isActive()) throw new Error('cancelled');
-              return api('POST', '/api/playground/check', { urls: chunk, engines: [eng] })
+              pgState.lastReq = { urls: chunk.slice(), engines: [eng] };
+              return api('POST', '/api/playground/check', { urls: chunk, engines: [eng] }, {
+                timeoutMs: 60000, onController: registerController
+              })
                 .then(function (data) {
                   merge(data);
                   renderProgress(0);
@@ -3542,7 +3623,8 @@
         renderResult();
       }).catch(function () {
         if (!isActive()) return;
-        pgState.lastStatus = typeof acc.err.status === 'number' ? acc.err.status : 0;
+        var finalErr = acc.err || { status: 0, message: '已终止' };
+        pgState.lastStatus = typeof finalErr.status === 'number' ? finalErr.status : 0;
         setFootStatus(pgState.lastStatus);
         if (acc.results.length) {
           pgState.lastData = currentData(true, 0);
@@ -3550,7 +3632,7 @@
         } else {
           termBody.classList.remove('is-busy');
           termBody.innerHTML = '';
-          termBody.appendChild(errorNode(acc.err, function () { submitBtn.click(); }));
+          termBody.appendChild(errorNode(finalErr, function () { submitBtn.click(); }));
         }
       }).then(function () {
         if (isActive()) setBtnLoading(submitBtn, false);
@@ -3559,9 +3641,13 @@
     }
 
     function runBatchCheck(urls, engines, startedAt) {
-      /* 含 baidu 时走客户端节奏路径（1–2 条/次、间隔 2–5 分钟），避免一次提交 20 条百度 */
-      if (engines.indexOf('baidu') >= 0) return runPacedBaidu(urls, engines, startedAt);
+      /* >20 条统一转后台任务，与表单文案一致；≤20 条含节奏引擎时走客户端节奏路径 */
       if (urls.length > 20) return runAsyncCheck(urls, engines, startedAt);
+      if (engines.indexOf('baidu') >= 0 || engines.indexOf('so360') >= 0) {
+        return runPacedBaidu(urls, engines, startedAt);
+      }
+      var token = ++pgRunToken;
+      function active() { return token === pgRunToken && location.hash === '#/playground'; }
       var chunks = [];
       for (var i = 0; i < urls.length; i += PG_CHUNK_SIZE) {
         chunks.push(urls.slice(i, i + PG_CHUNK_SIZE));
@@ -3596,11 +3682,15 @@
         renderResult();
       }
 
+      pgState.lastReq = { urls: urls.slice(), engines: engines.slice() };
       var chain = Promise.resolve();
       chunks.forEach(function (chunk, idx) {
         chain = chain.then(function () {
-          return api('POST', '/api/playground/check', { urls: chunk, engines: engines })
-            .then(function (data) {
+          if (!active()) throw new Error('cancelled');
+          return api('POST', '/api/playground/check', { urls: chunk, engines: engines }, {
+            timeoutMs: 60000, onController: registerController
+          }).then(function (data) {
+              if (!active()) throw new Error('cancelled');
               merge(data);
               renderProgress();
             })
@@ -3613,12 +3703,15 @@
       });
 
       chain.then(function () {
+        if (!active()) return;
         pgState.lastData = currentData(true);
         pgState.lastStatus = 200;
         setFootStatus(200);
         renderResult();
       }).catch(function () {
-        pgState.lastStatus = typeof acc.err.status === 'number' ? acc.err.status : 0;
+        if (!active()) return;
+        var finalErr = acc.err || { status: 0, message: '已终止' };
+        pgState.lastStatus = typeof finalErr.status === 'number' ? finalErr.status : 0;
         setFootStatus(pgState.lastStatus);
         if (acc.results.length) {
           /* 部分批次已出结果:保留已有行,失败批次以警示条标注 */
@@ -3627,10 +3720,10 @@
         } else {
           termBody.classList.remove('is-busy');
           termBody.innerHTML = '';
-          termBody.appendChild(errorNode(acc.err, function () { submitBtn.click(); }));
+          termBody.appendChild(errorNode(finalErr, function () { submitBtn.click(); }));
         }
       }).then(function () {
-        setBtnLoading(submitBtn, false);
+        if (active()) setBtnLoading(submitBtn, false);
       });
     }
 
@@ -3653,7 +3746,13 @@
           metaBits.push('计费 ' + okUnitCount(results) + ' / ' + data.meta.units + ' 次');
         }
       }
-      var metaRow = el('div', { class: 'pg-meta', style: 'margin-bottom:14px;' });
+      if (data.meta && data.meta.waiting_ms) {
+        metaBits.push('下次请求等待 ' + Math.ceil(data.meta.waiting_ms / 1000) + ' 秒');
+      }
+      var metaRow = el('div', {
+        class: 'pg-meta', style: 'margin-bottom:14px;',
+        role: 'status', 'aria-live': 'polite'
+      });
       metaBits.forEach(function (b) {
         metaRow.appendChild(el('span', { class: 'mchip', text: b }));
       });

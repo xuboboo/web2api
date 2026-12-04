@@ -44,6 +44,15 @@ jobs:
       - name: Build
         run: go build .
 
+      - name: Check frontend syntax
+        run: node --check web/admin/assets/app.js
+
+      - name: Check pacing contract
+        run: node docs/audit/pace-checks/check.js
+
+      - name: Audit source contract (fresh rounds)
+        run: python3 docs/audit/pace-checks/audit.py 10
+
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@4afd733a84b1f43292c63897423277bb7f4313a9 # v8
         with:

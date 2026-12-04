@@ -1,0 +1,66 @@
+GATES 2026-12-05T00:55:41.5581367+08:00
+?   	github.com/xuboboo/web2api	[no test files]
+ok  	github.com/xuboboo/web2api/baidu	2.056s
+ok  	github.com/xuboboo/web2api/bing	2.544s
+ok  	github.com/xuboboo/web2api/cmd	4.774s
+ok  	github.com/xuboboo/web2api/core	5.661s
+ok  	github.com/xuboboo/web2api/core/browser	0.620s
+?   	github.com/xuboboo/web2api/core/fpcheck	[no test files]
+ok  	github.com/xuboboo/web2api/core/fpcheck/detectors	0.848s
+ok  	github.com/xuboboo/web2api/core/region	0.450s
+ok  	github.com/xuboboo/web2api/mcp	3.291s
+ok  	github.com/xuboboo/web2api/platform	18.753s
+ok  	github.com/xuboboo/web2api/so360	2.367s
+ok  	github.com/xuboboo/web2api/sogou	2.203s
+?   	github.com/xuboboo/web2api/testutil	[no test files]
+?   	github.com/xuboboo/web2api/testutil/ithelper	[no test files]
+=== TEST 0 ===
+=== VET 0 ===
+?   	github.com/xuboboo/web2api	[no test files]
+ok  	github.com/xuboboo/web2api/baidu	3.656s
+ok  	github.com/xuboboo/web2api/bing	3.565s
+ok  	github.com/xuboboo/web2api/cmd	26.494s
+ok  	github.com/xuboboo/web2api/core	8.755s
+ok  	github.com/xuboboo/web2api/core/browser	1.714s
+?   	github.com/xuboboo/web2api/core/fpcheck	[no test files]
+ok  	github.com/xuboboo/web2api/core/fpcheck/detectors	2.278s
+ok  	github.com/xuboboo/web2api/core/region	1.606s
+ok  	github.com/xuboboo/web2api/mcp	4.188s
+ok  	github.com/xuboboo/web2api/platform	180.872s
+ok  	github.com/xuboboo/web2api/so360	4.582s
+ok  	github.com/xuboboo/web2api/sogou	3.579s
+?   	github.com/xuboboo/web2api/testutil	[no test files]
+?   	github.com/xuboboo/web2api/testutil/ithelper	[no test files]
+=== RACE 0 ===
+=== BUILD 0 ===
+=== NODE 0 ===
+PASS batch UI has so360 option
+PASS batch UI default includes so360
+PASS paced path exists
+PASS baidu chunk 1-2
+PASS baidu wait 120000-300000
+PASS so360 chunk 1
+PASS so360 wait 60000-180000
+PASS single engine per request
+PASS baidu OR so360 routes to paced path
+PASS submit invalidates old run
+PASS route change stops old loop
+PASS pending timer is cancellable
+PASS fetch timeout supported
+PASS curl reflects actual paced request
+PASS waiting time shown
+PASS progress announced
+PASS timeout timer always cleared
+PASS old 20-cap removed
+PASS no stale empty-state ceiling
+PASS DefaultEngines contains so360
+PASS config pace so360 60..180
+PASS stop control exists
+PASS cancel helper exists
+PASS in-flight fetch aborts
+PASS config pace baidu 120..300
+PASS report present
+SUMMARY 26/26
+=== PACE 0 ===
+SUMMARY rounds=100 checks=2600 passed=2600 failed=[] hashes_stable=True
+=== AUDIT100 0 ===

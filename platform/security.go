@@ -446,7 +446,7 @@ func (p *Platform) AuthAny() fiber.Handler {
 						idempotency = "mcp-" + newUserID()
 					}
 					c.SetUserContext(core.WithIndexJobSubmission(c.UserContext(), func(ctx context.Context, urls, engines []string) (*core.IndexJob, error) {
-						job, _, err := p.enqueueBilled(ctx, "", key.ID, idempotency, urls, engines, c.IP(), true)
+						job, _, err := p.enqueueBilled(withBillingEndpoint(ctx, core.BasePath+"/mcp"), "", key.ID, idempotency, urls, engines, c.IP(), true)
 						return job, err
 					}))
 				}

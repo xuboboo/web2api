@@ -1,0 +1,42 @@
+const fs = require('fs');
+const path = require('path');
+const root = process.cwd();
+const src = fs.readFileSync(path.join(root, 'web/admin/assets/app.js'), 'utf8');
+const cfg = fs.readFileSync(path.join(root, 'config.yaml'), 'utf8');
+const model = fs.readFileSync(path.join(root, 'platform/model.go'), 'utf8');
+const report = fs.readFileSync(path.join(root, 'docs/audit/2026-12-05_pace-360-baidu.md'), 'utf8');
+const checks = [
+  ['batch UI has so360 option', /value: 'so360', text: '360 搜索'/.test(src)],
+  ['batch UI default includes so360', /value: 'baidu,so360', text: '百度 \+ 360', selected: true/.test(src)],
+  ['paced path exists', /function runPacedBaidu\(urls, engines, startedAt\)/.test(src)],
+  ['baidu chunk 1-2', /if \(eng === 'baidu'\) return \(Math\.random\(\) < 0\.5 \? 1 : 2\);/.test(src)],
+  ['baidu wait 120000-300000', /if \(eng === 'baidu'\) return 120000 \+ Math\.floor\(Math\.random\(\) \* 180001\);/.test(src)],
+  ['so360 chunk 1', /if \(eng === 'so360'\) return 1;/.test(src)],
+  ['so360 wait 60000-180000', /if \(eng === 'so360'\) return 60000 \+ Math\.floor\(Math\.random\(\) \* 120001\);/.test(src)],
+  ['single engine per request', /api\('POST', '\/api\/playground\/check', \{ urls: chunk, engines: \[eng\] \}/.test(src)],
+  ['baidu OR so360 routes to paced path', /engines\.indexOf\('baidu'\) >= 0 \|\| engines\.indexOf\('so360'\) >= 0/.test(src)],
+  ['submit invalidates old run', /pgRunToken\+\+;/.test(src)],
+  ['route change stops old loop', /location\.hash === '#\/playground'/.test(src)],
+  ['pending timer is cancellable', /pgState\._paceTimer = \{ timer: t, resolve: resolve \}/.test(src)],
+  ['fetch timeout supported', /opts\.timeoutMs > 0/.test(src) && /controller\.abort\(\)/.test(src)],
+  ['curl reflects actual paced request', /pgState\.lastReq = \{ urls: chunk\.slice\(\), engines: \[eng\] \}/.test(src)],
+  ['waiting time shown', /下次请求等待 /.test(src) && /waiting_ms/.test(src)],
+  ['progress announced', /'aria-live': 'polite'/.test(src) && /role: 'status'/.test(src)],
+  ['timeout timer always cleared', /\.finally\(function \(\) \{/.test(src) && /clearTimeout\(timeoutTimer\)/.test(src)],
+  ['old 20-cap removed', !/单次最多 20 条 URL/.test(src)],
+  ['no stale empty-state ceiling', !/单次 1–20 条 URL/.test(src)],
+  ['DefaultEngines contains so360', /"so360"/.test(model) && /DefaultEngines/.test(model)],
+  ['config pace so360 60..180', /min_seconds: 60/.test(cfg) && /max_seconds: 180/.test(cfg)],
+  ['stop control exists', /text: '终止检测'/.test(src)],
+  ['cancel helper exists', /function cancelPlaygroundRun\(/.test(src)],
+  ['in-flight fetch aborts', /c\.abort\(\)/.test(src)],
+  ['config pace baidu 120..300', /baidu:\s*\n\s*min_seconds: 120\s*\n\s*max_seconds: 300/.test(cfg)],
+  ['report present', /批量任务 360 默认引擎/.test(report) && /百度 \+ 360/.test(report)],
+];
+let pass = 0;
+for (const [name, ok] of checks) {
+  console.log((ok ? 'PASS ' : 'FAIL ') + name);
+  if (ok) pass++;
+}
+console.log('SUMMARY ' + pass + '/' + checks.length);
+process.exit(pass === checks.length ? 0 : 1);

@@ -1,0 +1,32 @@
+[2026-12-05 01:11:45][info][admin_rate_per_ip=5000][admin_rate_per_minute=5000][allow_request_proxy_url=false][api_rate_per_minute=0][cors_allow_origins=*][data_plane_auth=true][host=127.0.0.1][port=19420][trust_proxy_headers=false][unauth_rate_per_minute=0]["SECURITY POSTURE: http://127.0.0.1:19420/web-tool (数据面鉴权=true, CORS=*, 自带代理=false)"]
+[2026-12-05 01:11:45][info]["Resilient search enabled: retry + circuit breaker"]
+[2026-12-05 01:11:45][info][cache_max_size=1000][cache_ttl=5m0s]["Response cache enabled"]
+[2026-12-05 01:11:45][info][chunk=1][dir=D:\web2api\docs\audit\pace-checks\runtime-data\index_jobs][max_queued_url_bytes=33554432][max_queued_urls=20000][max_tries=6][max_urls=5000]["Index-check job queue enabled"]
+[2026-12-05 01:11:45][info][llms=http://127.0.0.1:19420/web-tool/llms.txt][mcp=http://127.0.0.1:19420/web-tool/mcp][openapi=http://127.0.0.1:19420/web-tool/openapi.yaml]["MCP Agent 平面已挂载: http://127.0.0.1:19420/web-tool/mcp"]
+[2026-12-05 01:11:45][info][admin_api=http://127.0.0.1:19420/web-tool/api][admin_user=admin][base_path=/web-tool][console_url=http://127.0.0.1:19420/web-tool/console/][data_dir=D:\web2api\docs\audit\pace-checks\runtime-data][public_api=http://127.0.0.1:19420/web-tool/v1][site_url=http://127.0.0.1:19420/web-tool/][storage=bbolt]["收录查询平台已挂载: 官网与 API 统一部署在 /web-tool 前缀之下, 官网地址: http://127.0.0.1:19420/web-tool/, 控制台地址: http://127.0.0.1:19420/web-tool/console/"]
+[2026-12-05 01:11:45][info][dir=web\admin][url=http://127.0.0.1:19420/web-tool/console/]["管理控制台已挂载: http://127.0.0.1:19420/web-tool/console/"]
+[2026-12-05 01:11:45][info][dir=web\site][url=http://127.0.0.1:19420/web-tool/]["官网已挂载: http://127.0.0.1:19420/web-tool/"]
+
+ ┌───────────────────────────────────────────────────┐ 
+ │                  Fiber v2.52.16                   │ 
+ │              http://127.0.0.1:19420               │ 
+ │                                                   │ 
+ │ Handlers ........... 418  Processes ........... 1 │ 
+ │ Prefork ....... Disabled  PID ............. 11928 │ 
+ └───────────────────────────────────────────────────┘ 
+
+[2026-12-05 01:11:45][info][request_id=03c0892c][ip=127.0.0.1][latency_ms=0][method=GET][path=/web-tool/health][status=200]["request completed"]
+[2026-12-05 01:11:45][info][ip=127.0.0.1]["platform: 管理员登录成功"]
+[2026-12-05 01:11:45][info][request_id=3f42f2f9][ip=127.0.0.1][latency_ms=60][method=POST][path=/web-tool/api/auth/login][status=200]["request completed"]
+[2026-12-05 01:11:45][info][request_id=ad9bcc10][ip=127.0.0.1][latency_ms=2][method=POST][path=/web-tool/api/keys][status=200]["request completed"]
+[2026-12-05 01:11:45][info][request_id=fe9cdc9e][ip=127.0.0.1][latency_ms=0][method=GET][path=/web-tool/v1/engines][status=200]["request completed"]
+[2026-12-05 01:11:45][info][engine=index_check][request_id=85479845][engines=1][units=1][urls=1]["Index check started"]
+[2026-12-05 01:11:46][info][engine=baidu][request_id=85479845][query_hash=e5ad94b89adb][browser_profile_id=chrome-win-amd][lane_id=baidu:direct]["Browser profile selected"]
+[2026-12-05 01:11:48][info][engine=index_check][request_id=85479845][browser_profile_id=chrome-win-amd][took_ms=2609]["Index check completed"]
+[2026-12-05 01:11:48][info][engine=index_check][request_id=85479845][browser_profile_id=chrome-win-amd][took_ms=2611]["Index check completed"]
+[2026-12-05 01:11:48][info][engine=index_check][request_id=85479845][browser_profile_id=chrome-win-amd][ip=127.0.0.1][latency_ms=2611][method=POST][path=/web-tool/api/playground/check][status=200]["request completed"]
+[2026-12-05 01:11:48][info][engine=index_check][request_id=296c8d4b][engines=1][units=1][urls=1]["Index check started"]
+[2026-12-05 01:11:48][info][engine=so360][request_id=296c8d4b][query_hash=e5ad94b89adb][browser_profile_id=chrome-win-amd][lane_id=so360:direct]["Browser profile selected"]
+[2026-12-05 01:11:51][info][engine=index_check][request_id=296c8d4b][browser_profile_id=chrome-win-amd][took_ms=2406]["Index check completed"]
+[2026-12-05 01:11:51][info][engine=index_check][request_id=296c8d4b][browser_profile_id=chrome-win-amd][took_ms=2407]["Index check completed"]
+[2026-12-05 01:11:51][info][engine=index_check][request_id=296c8d4b][browser_profile_id=chrome-win-amd][ip=127.0.0.1][latency_ms=2415][method=POST][path=/web-tool/v1/index/check][status=200]["request completed"]

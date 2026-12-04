@@ -87,6 +87,24 @@ func acceptedJob(job *core.IndexJob, replayed bool, prefix string) fiber.Map {
 // enqueueBilled is shared by console, public async requests and schedules.
 // Only authenticated API routes that already consumed a key rate token set keyRateChecked.
 // The durable task is staged, then charged atomically, then made runnable.
+type billingEndpointKey struct{}
+
+// withBillingEndpoint records the real public endpoint for async-job usage rows.
+func withBillingEndpoint(ctx context.Context, endpoint string) context.Context {
+	if ctx == nil || endpoint == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, billingEndpointKey{}, endpoint)
+}
+
+func billingEndpoint(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	endpoint, _ := ctx.Value(billingEndpointKey{}).(string)
+	return endpoint
+}
+
 func (p *Platform) enqueueBilled(ctx context.Context, userID, keyID, idempotency string, urls, engines []string, ip string, keyRateChecked bool) (*core.IndexJob, bool, error) {
 	// jobError leaves RetryAfterSeconds at 0; every retryable answer here must
 	// carry one (契约 B: 429/503 一律带 Retry-After — previously only the guard
@@ -213,7 +231,11 @@ func (p *Platform) enqueueBilled(ctx context.Context, userID, keyID, idempotency
 		}
 	}
 	now := time.Now()
-	rec := &UsageRecord{Time: now, KeyID: key.ID, KeyName: key.Name, Endpoint: "/api/index/check/jobs", Engines: engines, URLs: len(urls), Units: int(units), Status: 202, Outcome: OutcomeBilled}
+	endpoint := billingEndpoint(ctx)
+	if endpoint == "" {
+		endpoint = "/api/index/check/jobs"
+	}
+	rec := &UsageRecord{Time: now, KeyID: key.ID, KeyName: key.Name, Endpoint: endpoint, Engines: engines, URLs: len(urls), Units: int(units), Status: 202, Outcome: OutcomeBilled}
 	charge := jobCharge{JobID: job.ID, Fingerprint: fingerprint, KeyID: key.ID, Units: units}
 	_, replayed, err := store.CommitJobCharge(marker, charge, rec, key.ID, units, now)
 	if err != nil {

@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Fresh source audit rounds; no cached conclusions."""
+import hashlib, json, sys
+from datetime import datetime
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[3]
+TARGETS = [
+  'web/admin/assets/app.js', 'config.yaml', 'platform/model.go', 'platform/model_test.go',
+  'docs/API.md', 'docs/CONFIGURATION.md', 'docs/audit/2026-12-05_pace-360-baidu.md',
+  'docs/audit/pace-checks/check.js',
+]
+def load():
+  out = {}
+  for rel in TARGETS:
+    raw = (ROOT / rel).read_bytes()
+    out[rel] = {'text': raw.decode('utf-8','replace'), 'sha256': hashlib.sha256(raw).hexdigest()}
+  return out
+def checks(src):
+  js = src['web/admin/assets/app.js']['text']
+  cfg = src['config.yaml']['text']
+  model = src['platform/model.go']['text']
+  report = src['docs/audit/2026-12-05_pace-360-baidu.md']['text']
+  return [
+    ('batch UI has so360 option', "value: 'so360', text: '360 搜索'" in js),
+    ('batch UI default includes so360', "value: 'baidu,so360', text: '百度 + 360', selected: true" in js),
+    ('paced path exists', 'function runPacedBaidu(urls, engines, startedAt)' in js),
+    ('baidu chunk 1-2', 'Math.random() < 0.5 ? 1 : 2' in js),
+    ('baidu wait 120000-300000', '120000 + Math.floor(Math.random() * 180001)' in js),
+    ('so360 chunk 1', "if (eng === 'so360') return 1;" in js),
+    ('so360 wait 60000-180000', '60000 + Math.floor(Math.random() * 120001)' in js),
+    ('single engine per request', 'engines: [eng]' in js),
+    ('baidu OR so360 routes to paced path', "engines.indexOf('baidu') >= 0 || engines.indexOf('so360') >= 0" in js),
+    ('submit invalidates old run', 'pgRunToken++;' in js),
+    ('route change guard', "location.hash === '#/playground'" in js),
+    ('timer is cancellable', '{ timer: t, resolve: resolve }' in js),
+    ('fetch timeout supported', 'opts.timeoutMs > 0' in js and 'controller.abort()' in js),
+    ('curl reflects actual paced request', 'pgState.lastReq = { urls: chunk.slice(), engines: [eng] };' in js),
+    ('waiting time shown', '下次请求等待 ' in js and 'waiting_ms' in js),
+    ('progress announced', "'aria-live': 'polite'" in js and "role: 'status'" in js),
+    ('timeout timer always cleared', '.finally(function () {' in js and 'clearTimeout(timeoutTimer)' in js),
+    ('old 20-cap removed', '单次最多 20 条 URL' not in js),
+    ('no stale empty-state ceiling', '单次 1–20 条 URL' not in js),
+    ('DefaultEngines contains so360', '"so360"' in model and 'DefaultEngines' in model),
+    ('config pace so360 60..180', 'min_seconds: 60' in cfg and 'max_seconds: 180' in cfg),
+    ('stop control exists', "text: '终止检测'" in js),
+    ('cancel helper exists', 'function cancelPlaygroundRun(' in js),
+    ('in-flight fetch aborts', '.abort()' in js),
+    ('config pace baidu 120..300', 'min_seconds: 120' in cfg and 'max_seconds: 300' in cfg),
+    ('report present', '批量任务 360 默认引擎' in report and '百度 + 360' in report),
+  ]
+def main():
+  count = int(sys.argv[1]) if len(sys.argv) > 1 else 100
+  rounds = []
+  for i in range(1, count + 1):
+    src = load()
+    results = [{'name': n, 'pass': bool(ok)} for n, ok in checks(src)]
+    rounds.append({
+      'round': i,
+      'at': datetime.now().astimezone().isoformat(timespec='seconds'),
+      'sha256': {k: v['sha256'] for k, v in src.items()},
+      'total': len(results),
+      'passed': sum(1 for r in results if r['pass']),
+      'failures': [r['name'] for r in results if not r['pass']],
+    })
+    if rounds[-1]['failures']:
+      print('FAIL round %d: %s' % (i, rounds[-1]['failures']), flush=True)
+  summary = {
+    'count': len(rounds),
+    'checks': sum(r['total'] for r in rounds),
+    'passed': sum(r['passed'] for r in rounds),
+    'failed_rounds': [r['round'] for r in rounds if r['failures']],
+    'hashes_stable': all(r['sha256'] == rounds[0]['sha256'] for r in rounds),
+  }
+  out = ROOT / 'docs' / 'audit' / 'pace-checks' / 'audit-summary.json'
+  out.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding='utf-8')
+  print('SUMMARY rounds=%d checks=%d passed=%d failed=%s hashes_stable=%s' % (
+    summary['count'], summary['checks'], summary['passed'],
+    summary['failed_rounds'], summary['hashes_stable']), flush=True)
+  raise SystemExit(0 if summary['passed'] == summary['checks'] else 1)
+if __name__ == '__main__':
+  main()

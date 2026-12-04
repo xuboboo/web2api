@@ -285,7 +285,7 @@ curl "{BASE}/v1/index/check?url=https%3A%2F%2Fexample.com%2F&engines=360" \
 
 向同一个 `POST /web-tool/v1/index/check` 提交超过 20 条 URL。任务队列开启时，接口返回 `202`，查询在后台继续执行。默认上限为 5000 条，由 `index_jobs.max_urls` 控制。保存回执中的 `job_id` 和链接，后续查询使用提交任务时的 API Key。返回的链接已含 `/web-tool`，拼接时只加服务的协议和主机名。
 
-提交 1–20 条时可使用 `POST /web-tool/v1/index/check?async=1` 主动入队，返回同样的 202 回执。任务队列关闭时返回 501，未指定该参数时保持原有同步行为。控制台 Playground 继续使用同步接口。
+提交 1–20 条时可使用 `POST /web-tool/v1/index/check?async=1` 主动入队，返回同样的 202 回执。任务队列关闭时返回 501，未指定该参数时保持原有同步行为。控制台 Playground 在 ≤20 条时按引擎节奏同步执行，>20 条自动转异步任务。
 
 **202 Accepted**
 
@@ -348,7 +348,7 @@ curl "{BASE}/v1/index/check?url=https%3A%2F%2Fexample.com%2F&engines=360" \
 - 同一时刻只跑一个任务（引擎按出口 IP 限速，并发只会互相抢令牌）；其余任务 FIFO 排队。
 - 每条 URL 最多重排 `index_jobs.max_unit_retries` 次（默认 6）。重试用尽后记录该行最终的引擎结果，任务继续执行其他 URL。
 - 超时或连接中断时，原提交可能已入队。可先列出同一密钥的最近任务，结合时间、引擎和条数确认，再决定是否重提。直接重复提交可能创建另一个任务并再次扣费。
-- 控制台在线调试（`POST /api/playground/check`）仍是 **1–20 条同步**，不返回任务号——它的界面只渲染同步信封。
+- 控制台在线调试（`POST /api/playground/check`）：≤20 条同步返回；>20 条自动转异步任务并返回 `job_id`，进度/结果走 `/api/index/check/jobs/{id}`。
 
 **Python 示例 · 从 URL 清单提交并下载 CSV**
 
@@ -1309,7 +1309,7 @@ curl -s -X DELETE "$BASE/api/api-calls/01a22a27-adeb-70b4-a37d-98ec429ca351" -H 
 | 规则 | 具体要求 |
 | --- | --- |
 | 单次规模 | 一次请求 **1–2 条 URL**，且只带一个引擎（查百度就只写 `engines:["baidu"]`）。不要一次提交 20 条；20 条 × 百度会持续跑满约 4 分钟，实测其后很快触发验证码 |
-| 同引擎节奏 | 两次调用之间**随机等待 5–8 分钟**，平均约 0.25–0.4 条/分钟，远低于引擎限速 |
+| 同引擎节奏 | 控制台在线调试对百度按 **1–2 条/请求、请求间随机 2–5 分钟**；后端批量任务对 so360 按随机 60–180 秒间隔。以下 Python 骨架给出通用请求策略，可按引擎调整等待区间 |
 | 串行 | 同一引擎严格单线程/单 worker，不并发；本仓库已把全局 `app.max_concurrent_requests` 从 2 改为 **1**（实测并发生成 360 的 `qcaptcha`，即使总速率不高）。360 的实测安全节奏也是 5 次/分钟、12 秒/条；8 次/分钟即被挑战且被 HTTP 兜底藏起来 |
 | 批量任务（360） | `>20` 条走异步 job；本仓库已为 so360 配置 `index_jobs.pace.so360` = **随机 60–180 秒**（1–3 分钟）间隔，取代固定 12 秒/条。实测固定 12 秒偏快、30s–2min 间隔 10 批触发 7 次验证码；1–3 分钟间隔 18 批零风控。ETA 按区间中值显示 |
 | 提交前检查 | `GET /web-tool/engines/status`（无需鉴权），目标引擎 `state != "ok"` 时不提交，等它恢复 |
@@ -1365,7 +1365,7 @@ for i in range(0, len(URLS), 2):
     status, payload = check(batch)
     if status == 200:
         consecutive_captcha = 0
-        time.sleep(random.uniform(300, 480))     # 5–8 分钟随机间隔
+        time.sleep(random.uniform(120, 300))     # 百度 2–5 分钟随机间隔
     elif status == 503:                           # engine_cooldown
         time.sleep(int(payload.get("retry_after_seconds", 60)) + random.uniform(5, 30))
     elif status == 429 or payload.get("reason") == "captcha_detected":
@@ -1442,7 +1442,7 @@ Agent 平面
   DELETE /web-tool/api/sessions/:id                                    撤销会话（撤销当前会话=退出, S4）
   GET    /web-tool/api/audit?limit=&offset=                            安全审计轨迹（S4）
   GET    /web-tool/api/admin/backup                                    下载数据一致性快照（S4）
-  POST   /web-tool/api/playground/check                                控制台在线调试（不计费；仍是 1–20 条同步，不走任务队列）
+  POST   /web-tool/api/playground/check                                控制台在线调试（不计费；≤20 条同步，>20 条自动转异步任务）
   GET    /web-tool/api/users                                          用户列表（admin）
   POST   /web-tool/api/users                                          新建用户 {"username","password","role"}（admin）
   PATCH  /web-tool/api/users/:id                                     改角色/状态（admin）

@@ -213,13 +213,17 @@ func (p *Platform) APIKeyGuard() fiber.Handler {
 		}
 
 		if units > 0 {
-			if c.Method() == fiber.MethodPost && (len(urls) > 20 || c.Query("async") == "1") {
+			// Only the >20-URL threshold is a queue boundary. An explicit async=1
+			// with <=20 URLs is answered by the core handler so jobs-disabled
+			// deployments return the documented 501 not_implemented.
+			if c.Method() == fiber.MethodPost && len(urls) > 20 {
 				if p.engineControlJobsEnabled() {
 					idempotency := c.Get("Idempotency-Key")
 					if idempotency == "" {
 						idempotency = "rest-" + newUserID()
 					}
-					job, replayed, err := p.enqueueBilled(c.UserContext(), "", key.ID, idempotency, urls, engines, c.IP(), true)
+					billingCtx := withBillingEndpoint(c.UserContext(), core.BasePath+"/v1/index/check")
+					job, replayed, err := p.enqueueBilled(billingCtx, "", key.ID, idempotency, urls, engines, c.IP(), true)
 					if err != nil {
 						return err
 					}

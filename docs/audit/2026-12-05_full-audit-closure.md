@@ -1,0 +1,35 @@
+# 2026-12-05 全面审计与闭环报告
+
+## 范围
+
+对“批量任务新增 360 与在线调试百度节奏对齐”计划做 100 轮不依赖记忆审计，并联网对照 OWASP DOM XSS、AbortController 超时/取消、WCAG 状态播报最佳实践；同时审计前端交互、后端契约、安全、文档与本机部署。
+
+## 确认的真实缺陷与修复
+
+1. [High] >20 条含百度/360 仍走客户端数小时长跑，与 UI "转后台任务" 矛盾 → >20 条统一走 runAsyncCheck。
+2. [High] 无停止按钮、重提交取消逻辑不可达 → 新增“终止检测”，递增运行令牌、清除等待定时器、abort 所有 in-flight fetch。
+3. [Medium] runAsyncCheck/分块路径无取消与路由守卫 → 全部加 token/hash 守卫，终态失败显示 409 而非 200。
+4. [Medium] 进度分母错（请求数/URL 数混用）→ 按计划请求数统计。
+5. [Medium] 标题探测失败仍用静态 TitleMatch，导致 Pass 2 被跳过 → Query 新增 IndexTitleProbeUsed，按实际标题查询成功与否决定匹配分支。
+6. [Medium] async=1 且 ≤20 条在任务队列关闭时返回 400 而非 501 → middleware 只在 >20 条时拦截。
+7. [Medium] REST/MCP 异步 202 用量行端点误记为 /api/index/check/jobs → 通过 context 传递真实端点。
+8. [Medium] UI hint 声称所有请求单引擎但非节奏路径并非如此 → 文案校正；节奏引擎仍单引擎。
+9. [Low] 复制 curl 与实际请求竞态 → 首次真实请求时才写 lastReq。
+10. [Low] JSON 数字高亮破坏 HTML 实体 → 跳过 &#...; 实体。
+11. [Low] playground 未执行 5000/URL 校验 → 提交时校验。
+12. [Low] 定时巡检引擎选择重建丢失、缺搜狗/四引擎 → 持久化选择并补齐选项。
+13. [High] 审计证据在 qa/ 被 gitignore、CI 不跑 → 证据迁至 docs/audit/pace-checks 并加入 CI（node --check + check.js + audit.py）。
+14. [High] 本机 7000 部署仍是旧 UI → 更新二进制/web/config、cache-bust、重启并验证 STOP_BTN/SO360_OPT/BAIDU_PACE 均存在。
+
+## 验证
+
+- go test -count=1 ./...、go vet、go test -race、go build、node --check、check.js 26/26、audit.py 100 轮 2600/2600：全通过（gates.log）。
+- 真浏览器：批量下拉默认 baidu,so360 且含搜狗/四引擎；3 条百度 URL 产生 2 次单引擎请求（2 条 + 1 条），两次请求间隔落在 2–5 分钟策略；终止按钮点击后请求数不再增加（browser-results.json、stop-proof.txt）。
+- 运行时契约：四引擎含 so360，单引擎百度 playground 与单引擎 so360 API 均 200（verify_runtime.py）。
+- 本机部署：127.0.0.1:7000 health healthy，部署的 app.js 含终止按钮、360 选项与百度节奏代码。
+
+## 边界
+
+- 业务准确率仍是搜索引擎时点快照，Known false negatives 继续按既有文档说明。
+- 浏览器等待是前端 setTimeout；刷新页面会丢失在线调试进度（与既有在线调试一致），>20 条已转后台任务可在任务页继续。
+- 本机服务由后台作业托管，作业停止则服务停止；如需开机常驻需注册服务/计划任务。
