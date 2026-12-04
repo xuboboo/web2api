@@ -573,6 +573,11 @@ func validateUnknownConfigKeys(v *viper.Viper) error {
 		if strings.HasPrefix(key, "stability.engine_cooldown.per_engine.") {
 			continue
 		}
+		// index_jobs.pace.<engine>.{min_seconds,max_seconds} is an open map:
+		// callers may pace any engine, not just the default so360.
+		if strings.HasPrefix(key, "index_jobs.pace.") {
+			continue
+		}
 		unknown = append(unknown, key)
 	}
 	if len(unknown) == 0 {
