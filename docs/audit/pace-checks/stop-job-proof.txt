@@ -1,0 +1,2 @@
+JOB_STATUS 200 cancelled
+STOP_JOB_OK

@@ -46,6 +46,13 @@ def checks(src):
     ('cancel helper exists', 'function cancelPlaygroundRun(' in js),
     ('in-flight fetch aborts', '.abort()' in js),
     ('config pace baidu 120..300', 'min_seconds: 120' in cfg and 'max_seconds: 300' in cfg),
+    ('curl payload shell-escaped', ".replace(/'/g" in js),
+    ('stop cancels server job', "api('DELETE', '/api/index/check/jobs/'" in js),
+    ('stopped status state', "status === 'stopped'" in js and '已终止' in js),
+    ('validation before DOM changes', 'cancelPlaygroundRun();' in js and js.index('cancelPlaygroundRun();') < js.index("if (urls.length > 5000)")),
+    ('persistent live region', 'var liveRegion = el(' in js),
+    ('tab semantics', "role: 'tab'" in js and 'aria-selected' in js),
+    ('schedule URL validation', 'badScheduleUrl' in js),
     ('report present', '批量任务 360 默认引擎' in report and '百度 + 360' in report),
   ]
 def main():

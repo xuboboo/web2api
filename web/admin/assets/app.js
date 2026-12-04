@@ -1183,6 +1183,11 @@
           var urls = scheduleURLs.value.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
           var selectedScheduleKey = scheduleKey ? scheduleKey.value : '';
           if (!scheduleName.value.trim() || !selectedScheduleKey || !urls.length || urls.length > 5000) { toast('请填写计划名、可用计费密钥和 1–5000 个 URL', 'error'); return; }
+          var badScheduleUrl = urls.find(function (u) {
+            try { var p = new URL(u); return p.protocol !== 'http:' && p.protocol !== 'https:'; }
+            catch (e) { return true; }
+          });
+          if (badScheduleUrl) { toast('仅接受 http/https 绝对地址:' + badScheduleUrl.slice(0, 80), 'error'); return; }
           setBtnLoading(createSchedule, true, '创建中…');
           api('POST', '/api/index/check/schedules', { name: scheduleName.value.trim(), key_id: selectedScheduleKey, urls: urls, engines: scheduleEngines.value.split(','), frequency: scheduleFrequency.value })
             .then(function () { toast('已创建暂停计划', 'success'); return loadSchedules(); })
@@ -3314,10 +3319,17 @@
         curlBtn));
 
     /* 右:终端卡(§4.6:三圆点 + pill Tab + 主体 + 底部状态条) */
-    var segTable = el('button', { class: 'term-tab on', type: 'button', text: '表格' });
-    var segJson = el('button', { class: 'term-tab', type: 'button', text: 'JSON' });
+    var segTable = el('button', { class: 'term-tab on', type: 'button', text: '表格', role: 'tab', 'aria-selected': 'true', tabindex: '0' });
+    var segJson = el('button', { class: 'term-tab', type: 'button', text: 'JSON', role: 'tab', 'aria-selected': 'false', tabindex: '-1' });
     segTable.addEventListener('click', function () { switchView('table'); });
     segJson.addEventListener('click', function () { switchView('json'); });
+    [segTable, segJson].forEach(function (tab) {
+      tab.addEventListener('keydown', function (ev) {
+        if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+        var next = tab === segTable ? segJson : segTable;
+        next.focus(); next.click(); ev.preventDefault();
+      });
+    });
 
     var termHead = el('div', { class: 'term-head' },
       el('div', { style: 'display:flex;align-items:center;gap:12px;' },
@@ -3328,7 +3340,11 @@
     var footPath = el('span', { text: 'POST /web-tool/api/playground/check' });
     var footStatus = el('span', { class: 'term-status', role: 'status', 'aria-live': 'polite' }, el('i'), el('span', { text: '待发起' }));
     var termFoot = el('div', { class: 'term-foot' }, footPath, footStatus);
-    var resultCard = el('div', { class: 'term' }, termHead, termBody, termFoot);
+    var liveRegion = el('div', {
+      class: 'pg-live', role: 'status', 'aria-live': 'polite',
+      style: 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;'
+    });
+    var resultCard = el('div', { class: 'term' }, termHead, termBody, termFoot, liveRegion);
     termBody.appendChild(emptyNode('尚未发起检测', '在左侧填写 URL 并勾选引擎,点击「开始检测」。百度按 1–2 条/次、间隔 2–5 分钟；360 按 1 条/次、间隔 1–3 分钟；查询会真实访问各引擎的搜索结果页。'));
 
     var layout = el('div', { class: 'pg-layout' }, formCard, resultCard);
@@ -3337,12 +3353,13 @@
     function setFootStatus(status) {
       var cls = 'term-status';
       if (status === 200) cls += ' ok';
-      else if (typeof status === 'number') cls += ' err';
+      else if (typeof status === 'number' || status === 'stopped') cls += ' err';
       footStatus.className = cls;
       footStatus.innerHTML = '';
       footStatus.appendChild(el('i'));
       footStatus.appendChild(el('span', {
-        text: typeof status === 'number' ? (status + ' ' + httpReason(status)) : '待发起'
+        text: typeof status === 'number' ? (status + ' ' + httpReason(status)) :
+          (status === 'stopped' ? '已终止' : '待发起')
       }));
     }
 
@@ -3350,6 +3367,10 @@
       pgState.view = v;
       segTable.className = 'term-tab' + (v === 'table' ? ' on' : '');
       segJson.className = 'term-tab' + (v === 'json' ? ' on' : '');
+      segTable.setAttribute('aria-selected', String(v === 'table'));
+      segJson.setAttribute('aria-selected', String(v === 'json'));
+      segTable.setAttribute('tabindex', v === 'table' ? '0' : '-1');
+      segJson.setAttribute('tabindex', v === 'json' ? '0' : '-1');
       if (pgState.lastData) renderResult();
     }
 
@@ -3360,7 +3381,7 @@
       return 'curl -X POST "' + origin + '/web-tool/v1/index/check" \\\n' +
         '  -H "X-API-Key: sk-w2a-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" \\\n' +
         '  -H "Content-Type: application/json" \\\n' +
-        '  -d \'' + JSON.stringify({ urls: req.urls, engines: req.engines }) + '\'';
+        '  -d \'' + JSON.stringify({ urls: req.urls, engines: req.engines }).replace(/'/g, "'\\''") + '\'';
     }
     curlBtn.addEventListener('click', function () {
       if (!pgState.lastReq) {
@@ -3397,16 +3418,7 @@
         showFormErr('请至少勾选 1 个检测引擎。');
         return;
       }
-      pgState.lastReq = { urls: urls, engines: engines.slice() };
-      /* 首次检测显示骨架屏(空态节点不占位);此后旧结果原位降透明 */
-      if (!pgState.lastData) {
-        termBody.innerHTML = '';
-        termBody.style.padding = '';
-        termBody.appendChild(skeletonBlock([{ w: 'w30' }, { big: true, w: 'w50' }, { w: 'w80' }, { w: 'w70' }]));
-      } else {
-        termBody.classList.add('is-busy');
-      }
-      setFootStatus(null);
+      // 先取消旧任务并校验，再改 DOM / lastReq，避免非法输入留下骨架屏和假 curl
       cancelPlaygroundRun();
       if (urls.length > 5000) {
         showFormErr('单次最多 5000 条 URL,当前输入了 ' + urls.length + ' 条,请删减后重试。');
@@ -3420,6 +3432,16 @@
         showFormErr('存在非法 URL,仅接受 http/https 绝对地址:' + badUrl.slice(0, 80));
         return;
       }
+      pgState.lastReq = { urls: urls, engines: engines.slice() };
+      /* 首次检测显示骨架屏(空态节点不占位);此后旧结果原位降透明 */
+      if (!pgState.lastData) {
+        termBody.innerHTML = '';
+        termBody.style.padding = '';
+        termBody.appendChild(skeletonBlock([{ w: 'w30' }, { big: true, w: 'w50' }, { w: 'w80' }, { w: 'w70' }]));
+      } else {
+        termBody.classList.add('is-busy');
+      }
+      setFootStatus(null);
       setBtnLoading(submitBtn, true, '检测中…');
       runBatchCheck(urls, engines, Date.now());
     });
@@ -3470,10 +3492,6 @@
               paint(Array.isArray(payload.results) ? payload.results : [], { job_status: st.status });
             });
           }
-          if (st.status === 'cancelled' || st.status === 'failed') {
-            paint([], { job_status: st.status });
-            return;
-          }
           return new Promise(function (resolve) {
             setTimeout(function () { resolve(poll()); }, 2000);
           });
@@ -3486,6 +3504,7 @@
         if (!active()) throw new Error('cancelled');
         if (data && data.job_id) {
           jobID = data.job_id;
+          pgState._jobID = jobID;
           return poll();
         }
         paint(Array.isArray(data.results) ? data.results : [], {});
@@ -3518,11 +3537,22 @@
         try { if (c && !c.signal.aborted) c.abort(); } catch (e) { /* ignore */ }
       });
       pgState._controllers = [];
+      if (pgState._jobID) {
+        var jid = pgState._jobID;
+        pgState._jobID = null;
+        // 后台任务也要取消；best-effort，离线时不影响本地终止
+        api('DELETE', '/api/index/check/jobs/' + encodeURIComponent(jid)).catch(function () {});
+      }
       termBody.classList.remove('is-busy');
+      setFootStatus('stopped');
       setBtnLoading(submitBtn, false);
     }
     function registerController(c) {
       pgState._controllers = pgState._controllers || [];
+      if (pgState._controllers.length >= 50) {
+        var old = pgState._controllers.shift();
+        try { if (old && !old.signal.aborted) old.abort(); } catch (e) { /* ignore */ }
+      }
       pgState._controllers.push(c);
     }
     function runPacedBaidu(urls, engines, startedAt) {
@@ -3590,6 +3620,7 @@
                 timeoutMs: 60000, onController: registerController
               })
                 .then(function (data) {
+                  if (!isActive()) throw new Error('cancelled');
                   merge(data);
                   renderProgress(0);
                 })
@@ -3749,10 +3780,8 @@
       if (data.meta && data.meta.waiting_ms) {
         metaBits.push('下次请求等待 ' + Math.ceil(data.meta.waiting_ms / 1000) + ' 秒');
       }
-      var metaRow = el('div', {
-        class: 'pg-meta', style: 'margin-bottom:14px;',
-        role: 'status', 'aria-live': 'polite'
-      });
+      liveRegion.textContent = metaBits.join('，');
+      var metaRow = el('div', { class: 'pg-meta', style: 'margin-bottom:14px;' });
       metaBits.forEach(function (b) {
         metaRow.appendChild(el('span', { class: 'mchip', text: b }));
       });

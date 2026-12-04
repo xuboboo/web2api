@@ -1,4 +1,7 @@
 # 上线审计：实机验证证据
+> 最终上线证据以 docs/audit/pace-checks/（已纳入版本控制、CI 每次执行）与远端 CI run 为准。
+> 早期 qa/features-audit/、.tmp/ 及 D:\web2api-audit 下的截图/日志属于未纳入版本控制的历史草稿，不再作为可复核上线证据；对应结论已由 docs/audit/2026-12-05_full-audit-closure.md 与 CI 覆盖。
+> 曾误提交的隔离测试实例 secret.key 已从 HEAD 移除；该实例已删除，密钥不用于任何生产/本机部署，等同失效。CI 现行门禁禁止跟踪 secret.key、*.db、.env、*.key、*.pem。
 
 记录方式：命令 + 实际输出摘录 + 时间。所有针对接口的验证都在**独立数据目录**（`data-audit-r1`）与**独立端口 7077** 上完成，未触碰生产数据；临时配置、二进制、数据目录在验证后已删除。
 

@@ -33,3 +33,12 @@
 - 业务准确率仍是搜索引擎时点快照，Known false negatives 继续按既有文档说明。
 - 浏览器等待是前端 setTimeout；刷新页面会丢失在线调试进度（与既有在线调试一致），>20 条已转后台任务可在任务页继续。
 - 本机服务由后台作业托管，作业停止则服务停止；如需开机常驻需注册服务/计划任务。
+
+## 最终上线审计（同日 01:xx）
+
+在首轮闭环后又做了一次从磁盘重读的最终审计：100 轮共 3300 项全部通过；33 项静态契约、全量闸门、真浏览器与接口验证均通过。
+本轮新增修复：curl 命令 POSIX 单引号转义；终止按钮同时 DELETE 服务端异步任务（浏览器实测 job status=cancelled）；非法输入不再先写 lastReq/骨架屏；过期分块结果不再污染新运行；停止状态显示“已终止”；aria-live 改为持久区域；表格/JSON 标签补齐 tab 语义与方向键；控制器数量封顶；异步轮询删除死分支；定时巡检 URL 前端校验；admin 资源版本 bump。
+后端新增修复：console/retry/schedule 的用量端点补 BasePath；202 回执补 note；API 文档统一为归一化去重后的计数与计费；CI 密钥门禁扩展到 .env/*.key/*.pem；ENVIRONMENT/CONFIGURATION 补 baidu pace 说明。
+部署：本机 7000 端口已更新到最终构建（完成后再次重建以获得干净 VCS 戳），health healthy。
+安全说明：之前误提交的隔离测试 secret.key 已从 HEAD 删除，且该隔离实例已销毁、密钥不用于任何部署，实质等同失效；历史提交仍在远端，如仓库公开请按已暴露处理并必要时清理历史。CI 门禁已阻止同类文件再次入库。
+证据：docs/audit/pace-checks/（gates.log、browser-results.json、stop-job-proof.txt、check.js、audit.py）。

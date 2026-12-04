@@ -1,34 +1,34 @@
-GATES 2026-12-05T00:55:41.5581367+08:00
+RELEASE_GATES 2026-12-05T01:37:28.4192185+08:00
 ?   	github.com/xuboboo/web2api	[no test files]
-ok  	github.com/xuboboo/web2api/baidu	2.056s
-ok  	github.com/xuboboo/web2api/bing	2.544s
-ok  	github.com/xuboboo/web2api/cmd	4.774s
-ok  	github.com/xuboboo/web2api/core	5.661s
-ok  	github.com/xuboboo/web2api/core/browser	0.620s
+ok  	github.com/xuboboo/web2api/baidu	1.800s
+ok  	github.com/xuboboo/web2api/bing	2.328s
+ok  	github.com/xuboboo/web2api/cmd	4.721s
+ok  	github.com/xuboboo/web2api/core	5.747s
+ok  	github.com/xuboboo/web2api/core/browser	0.569s
 ?   	github.com/xuboboo/web2api/core/fpcheck	[no test files]
-ok  	github.com/xuboboo/web2api/core/fpcheck/detectors	0.848s
-ok  	github.com/xuboboo/web2api/core/region	0.450s
-ok  	github.com/xuboboo/web2api/mcp	3.291s
-ok  	github.com/xuboboo/web2api/platform	18.753s
-ok  	github.com/xuboboo/web2api/so360	2.367s
-ok  	github.com/xuboboo/web2api/sogou	2.203s
+ok  	github.com/xuboboo/web2api/core/fpcheck/detectors	0.791s
+ok  	github.com/xuboboo/web2api/core/region	0.445s
+ok  	github.com/xuboboo/web2api/mcp	1.399s
+ok  	github.com/xuboboo/web2api/platform	16.704s
+ok  	github.com/xuboboo/web2api/so360	1.666s
+ok  	github.com/xuboboo/web2api/sogou	1.689s
 ?   	github.com/xuboboo/web2api/testutil	[no test files]
 ?   	github.com/xuboboo/web2api/testutil/ithelper	[no test files]
 === TEST 0 ===
 === VET 0 ===
 ?   	github.com/xuboboo/web2api	[no test files]
-ok  	github.com/xuboboo/web2api/baidu	3.656s
-ok  	github.com/xuboboo/web2api/bing	3.565s
-ok  	github.com/xuboboo/web2api/cmd	26.494s
-ok  	github.com/xuboboo/web2api/core	8.755s
-ok  	github.com/xuboboo/web2api/core/browser	1.714s
+ok  	github.com/xuboboo/web2api/baidu	3.463s
+ok  	github.com/xuboboo/web2api/bing	3.391s
+ok  	github.com/xuboboo/web2api/cmd	23.077s
+ok  	github.com/xuboboo/web2api/core	8.559s
+ok  	github.com/xuboboo/web2api/core/browser	1.721s
 ?   	github.com/xuboboo/web2api/core/fpcheck	[no test files]
-ok  	github.com/xuboboo/web2api/core/fpcheck/detectors	2.278s
-ok  	github.com/xuboboo/web2api/core/region	1.606s
-ok  	github.com/xuboboo/web2api/mcp	4.188s
-ok  	github.com/xuboboo/web2api/platform	180.872s
-ok  	github.com/xuboboo/web2api/so360	4.582s
-ok  	github.com/xuboboo/web2api/sogou	3.579s
+ok  	github.com/xuboboo/web2api/core/fpcheck/detectors	2.213s
+ok  	github.com/xuboboo/web2api/core/region	1.565s
+ok  	github.com/xuboboo/web2api/mcp	3.937s
+ok  	github.com/xuboboo/web2api/platform	163.227s
+ok  	github.com/xuboboo/web2api/so360	3.345s
+ok  	github.com/xuboboo/web2api/sogou	3.290s
 ?   	github.com/xuboboo/web2api/testutil	[no test files]
 ?   	github.com/xuboboo/web2api/testutil/ithelper	[no test files]
 === RACE 0 ===
@@ -59,8 +59,15 @@ PASS stop control exists
 PASS cancel helper exists
 PASS in-flight fetch aborts
 PASS config pace baidu 120..300
+PASS curl payload shell-escaped
+PASS stop cancels server job
+PASS stopped status state
+PASS validation before DOM changes
+PASS persistent live region
+PASS tab semantics
+PASS schedule URL validation
 PASS report present
-SUMMARY 26/26
+SUMMARY 33/33
 === PACE 0 ===
-SUMMARY rounds=100 checks=2600 passed=2600 failed=[] hashes_stable=True
+SUMMARY rounds=100 checks=3300 passed=3300 failed=[] hashes_stable=True
 === AUDIT100 0 ===

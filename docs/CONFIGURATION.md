@@ -269,6 +269,6 @@ platform: { enabled: true, data_dir: ./data, admin_username: admin, admin_passwo
 | `WEB2API_SERVER_CONFIG_PATH` | 显式指定配置文件路径（等价 `--config`） |
 
 
-### index_jobs.pace.so360
+### index_jobs.pace.so360 / index_jobs.pace.baidu
 
-360 批量节奏：每批 1 条 URL、批间随机 60-180 秒（已验证 18 批零风控）。
+360 批量节奏：每批 1 条 URL、批间随机 60-180 秒（已验证 18 批零风控）。百度批量节奏：随机 120-300 秒，与控制台在线调试百度 2-5 分钟策略一致。

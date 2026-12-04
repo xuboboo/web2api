@@ -31,6 +31,13 @@ const checks = [
   ['cancel helper exists', /function cancelPlaygroundRun\(/.test(src)],
   ['in-flight fetch aborts', /c\.abort\(\)/.test(src)],
   ['config pace baidu 120..300', /baidu:\s*\n\s*min_seconds: 120\s*\n\s*max_seconds: 300/.test(cfg)],
+  ['curl payload shell-escaped', src.includes(".replace(/'/g")],
+  ['stop cancels server job', /api\('DELETE', '\/api\/index\/check\/jobs\/'/.test(src)],
+  ['stopped status state', /status === 'stopped'/.test(src) && /'已终止'/.test(src)],
+  ['validation before DOM changes', /cancelPlaygroundRun\(\);\s*if \(urls\.length > 5000\)/.test(src)],
+  ['persistent live region', /var liveRegion = el\('div'/.test(src)],
+  ['tab semantics', /role: 'tab'/.test(src) && /aria-selected/.test(src)],
+  ['schedule URL validation', /badScheduleUrl/.test(src)],
   ['report present', /批量任务 360 默认引擎/.test(report) && /百度 \+ 360/.test(report)],
 ];
 let pass = 0;

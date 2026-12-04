@@ -235,10 +235,10 @@ HTTP 503，响应带 `Retry-After` 头（与 `retry_after_seconds` 同值）。�
 
 **`urls` 的去重与校验规则**
 
-1. 同步按归一化后的 URL 去重，并保留首次出现顺序。例如 `https://a.com/x` 与 `HTTPS://A.COM/x/` 在同步结果中合为一行。异步按去掉首尾空白后的 URL 字符串去重。
+1. 同步、异步、配额预检与 MCP 预检都按同一归一化键去重（大小写、默认端口、尾部斜杠、fragment、排序参数），并保留首次出现顺序。例如 `https://a.com/x` 与 `HTTPS://A.COM/x/` 合为一行。
 2. 只接受 HTTP(S)。`ftp:`、`file:`、`javascript:`、`data:`、`mailto:` 返回 `400 INVALID_PARAM`。
 3. URL 必须含有效的公网域名。单标签主机（如 `localhost`、`intranet`）返回 `400 INVALID_PARAM`，裸域名（如 `example.com`）按 HTTP 处理。
-4. 同步与异步的 20 条分界按提交的原始条数判断，异步任务上限按去除完全重复项后的条数判断。配额预检仍按提交条数估算，建议调用方在提交前去重。
+4. 同步与异步的 20 条分界、异步任务上限、配额预检都按**归一化去重后的条数**判断；重复的不同拼写不会多扣费。
 
 参数校验错误遵循 §1.1 的核心格式。客户端可用 `reason` 判断具体参数问题。
 
@@ -343,7 +343,7 @@ curl "{BASE}/v1/index/check?url=https%3A%2F%2Fexample.com%2F&engines=360" \
 
 其它约定：
 
-- 计费在返回 202 时完成，按提交的 URL 条数 × 计费引擎数扣费，重复提交项也计入。回执中的 `total` 是去重后的任务行数。取消或单元失败不会退回额度。查询进度、读取结果和取消本身均不扣费。
+- 计费在返回 202 时完成，按**归一化去重后的 URL 条数 × 计费引擎数**扣费，重复拼写不重复计费。回执中的 `total` 是去重后的任务行数。取消或单元失败不会退回额度。查询进度、读取结果和取消本身均不扣费。
 - 断点续跑：任务状态与逐条结果落在 `index_jobs.dir`（默认 `<platform.data_dir>/index_jobs`），进程重启后自动续跑，已完成的 URL 不会重复查询。
 - 同一时刻只跑一个任务（引擎按出口 IP 限速，并发只会互相抢令牌）；其余任务 FIFO 排队。
 - 每条 URL 最多重排 `index_jobs.max_unit_retries` 次（默认 6）。重试用尽后记录该行最终的引擎结果，任务继续执行其他 URL。
@@ -736,7 +736,7 @@ curl -X POST {BASE}/mcp \
 
 #### tools/call —— check_indexed
 
-`{"name":"check_indexed","arguments":{"urls":["https://example.com/post-1"],"engines":["baidu","bing"]}}` → 输出结构与 `/web-tool/v1/index/check` 的 `results` 完全一致（§2.1）。计费：**len(urls) × len(engines) units**。
+`{"name":"check_indexed","arguments":{"urls":["https://example.com/post-1"],"engines":["baidu","bing"]}}` → 输出结构与 `/web-tool/v1/index/check` 的 `results` 完全一致（§2.1）。计费：**归一化去重后的 URL 数 × len(engines) units**。
 
 `urls` 超过 20 条且部署开启了 `index_jobs` 时，工具不再报“最多 20 条”，而是把整批放进服务端队列并立即返回：
 
@@ -745,7 +745,7 @@ curl -X POST {BASE}/mcp \
   "engines": ["baidu"], "created_at": "…", "note": "queued; … Call get_index_job …" }
 ```
 
-计费仍按提交条数 `len(urls) × len(engines)`（服务端确实会执行这么多引擎调用）。
+计费仍按归一化去重后的条数 `distinct(urls) × len(engines)`。
 
 #### tools/call —— get_index_job / cancel_index_job
 
@@ -1383,7 +1383,7 @@ for i in range(0, len(URLS), 2):
 
 - **提交时预检**：按提交的 URL 条数 × 计费引擎数计算，重复 URL 也计入。省略引擎时，配额预检按四个默认引擎估算。超过可用额度时返回 `429 quota_exceeded`。
 - **同步返回 200**：按响应中成功完成的 URL × 引擎单元计费。`indexed: false` 也属于成功完成，带 `error` 的单元不计费。`meta.units` 是实际参与查询的单元总数。服务端若无法解析单元明细，按请求单元数记账。
-- **异步返回 202**：按提交的请求单元数一次性扣费，任务中的去重、失败或取消不调整该笔用量。提交返回 4xx 或 503 时，REST 不扣费。
+- **异步返回 202**：按归一化去重后的请求单元数一次性扣费，任务中的失败或取消不调整该笔用量。提交返回 4xx 或 503 时，REST 不扣费。
 - API Key 调用 MCP `web_search` 计 1 个单元。`check_indexed` 有逐引擎明细时按成功单元扣费，其他成功 HTTP 响应（包括入队回执）按估算单元记账。工具级错误可能封装在 HTTP 200 中，应检查工具结果。
 - 查询配额、引擎状态、任务进度或结果、取消任务、管理 API 和在线调试不扣查询额度。
 - **用量日志**：REST 收录请求通过密钥、限速及配额预检后，处理器返回的参数错误和冷却拒绝会写入真实 HTTP 状态，扣费单元为 `0`。密钥鉴权、接口限速或配额预检直接拒绝的 REST 请求不进入该用量日志。记录的 `outcome` 区分 `billed`、`engine_failed` 和 `rejected`。S4 之前的存量记录没有 `outcome` 字段。

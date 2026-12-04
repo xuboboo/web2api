@@ -81,7 +81,8 @@ func (p *Platform) submitConsoleJob(c *fiber.Ctx) error {
 
 func acceptedJob(job *core.IndexJob, replayed bool, prefix string) fiber.Map {
 	path := core.BasePath + prefix + job.ID
-	return fiber.Map{"job_id": job.ID, "status": job.Status, "total": job.Total, "engines": job.Engines, "created_at": job.CreatedAt, "poll_url": path, "results_url": path + "/results", "csv_url": path + "/results?format=csv", "replayed": replayed}
+	return fiber.Map{"job_id": job.ID, "status": job.Status, "total": job.Total, "engines": job.Engines, "created_at": job.CreatedAt, "poll_url": path, "results_url": path + "/results", "csv_url": path + "/results?format=csv", "replayed": replayed,
+		"note": "queued; the server drains this batch at the engine's safe pace. Poll poll_url for progress."}
 }
 
 // enqueueBilled is shared by console, public async requests and schedules.
@@ -233,7 +234,7 @@ func (p *Platform) enqueueBilled(ctx context.Context, userID, keyID, idempotency
 	now := time.Now()
 	endpoint := billingEndpoint(ctx)
 	if endpoint == "" {
-		endpoint = "/api/index/check/jobs"
+		endpoint = core.BasePath + "/api/index/check/jobs"
 	}
 	rec := &UsageRecord{Time: now, KeyID: key.ID, KeyName: key.Name, Endpoint: endpoint, Engines: engines, URLs: len(urls), Units: int(units), Status: 202, Outcome: OutcomeBilled}
 	charge := jobCharge{JobID: job.ID, Fingerprint: fingerprint, KeyID: key.ID, Units: units}

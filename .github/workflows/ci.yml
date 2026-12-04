@@ -23,6 +23,13 @@ jobs:
           go-version: "1.26.11"
           cache: true
 
+      - name: Check no runtime secrets are tracked
+        run: |
+          if git ls-files | grep -Ev '(^|/)\.env\.example$' | grep -E '(^|/)(secret\.key|.*\.db|\.env|\.env\..*|.*\.key|.*\.pem)$'; then
+            echo "Runtime secret/database files must not be committed"
+            exit 1
+          fi
+
       - name: Check gofmt
         run: |
           unformatted=$(gofmt -l .)

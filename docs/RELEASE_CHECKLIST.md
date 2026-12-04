@@ -1,4 +1,7 @@
 # 上线检查清单（RELEASE_CHECKLIST）
+> 最终上线证据以 docs/audit/pace-checks/（已纳入版本控制、CI 每次执行）与远端 CI run 为准。
+> 早期 qa/features-audit/、.tmp/ 及 D:\web2api-audit 下的截图/日志属于未纳入版本控制的历史草稿，不再作为可复核上线证据；对应结论已由 docs/audit/2026-12-05_full-audit-closure.md 与 CI 覆盖。
+> 曾误提交的隔离测试实例 secret.key 已从 HEAD 移除；该实例已删除，密钥不用于任何生产/本机部署，等同失效。CI 现行门禁禁止跟踪 secret.key、*.db、.env、*.key、*.pem。
 
 用法：逐项执行、记录结果；**任何一项"否"都不允许上线**。命令按生产地址替换变量。
 
