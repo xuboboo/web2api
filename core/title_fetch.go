@@ -28,8 +28,15 @@ import (
 const (
 	// pageTitleCacheTTL is how long a successfully probed title stays fresh.
 	pageTitleCacheTTL = time.Hour
-	// pageTitleNegativeTTL keeps a failed probe from hammering the site.
-	pageTitleNegativeTTL = 5 * time.Minute
+	// pageTitleNegativeTTL keeps a failed probe from hammering the site. It is
+	// deliberately short: a 5-minute negative cache turned one transient timeout
+	// into a false "not indexed" for the rest of a batch (Baidu answers the bare
+	// URL phrase with an empty SERP, so the fallback cannot recover the verdict).
+	pageTitleNegativeTTL = 30 * time.Second
+	// pageTitleProbeAttempts gives a transient DNS/HTTP failure one immediate
+	// retry before the caller falls back to the weaker URL-phrase query.
+	pageTitleProbeAttempts = 2
+	pageTitleRetryDelay    = 150 * time.Millisecond
 	// pageTitleMaxEntries bounds the cache; index batches are small.
 	pageTitleMaxEntries = 4096
 	// pageTitleMaxBytes bounds how much of the document is read.
@@ -67,7 +74,24 @@ func FetchPageTitle(ctx context.Context, targetURL string, q Query) (string, boo
 	}
 
 	ctx = EnsureContext(ctx)
-	title, err := fetchPageTitle(ctx, targetURL, q)
+	var title string
+	var err error
+	for attempt := 0; attempt < pageTitleProbeAttempts; attempt++ {
+		title, err = fetchPageTitle(ctx, targetURL, q)
+		if err == nil && title != "" {
+			break
+		}
+		if ctx.Err() != nil {
+			return "", false
+		}
+		if attempt+1 < pageTitleProbeAttempts {
+			select {
+			case <-ctx.Done():
+				return "", false
+			case <-time.After(pageTitleRetryDelay):
+			}
+		}
+	}
 	if ctx.Err() != nil {
 		return "", false
 	}

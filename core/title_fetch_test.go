@@ -68,8 +68,9 @@ func TestFetchPageTitleReusesNegativeResultUntilExpiry(t *testing.T) {
 			t.Fatalf("negative probe returned title %q, ok %v", title, ok)
 		}
 	}
-	if lookups != 1 {
-		t.Fatalf("DNS lookups = %d, want 1", lookups)
+	// A failed probe is retried once before the negative result is cached.
+	if lookups != pageTitleProbeAttempts {
+		t.Fatalf("DNS lookups = %d, want %d", lookups, pageTitleProbeAttempts)
 	}
 	pageTitleCache.Lock()
 	entry := pageTitleCache.entries[target]
@@ -77,8 +78,51 @@ func TestFetchPageTitleReusesNegativeResultUntilExpiry(t *testing.T) {
 	pageTitleCache.entries[target] = entry
 	pageTitleCache.Unlock()
 	FetchPageTitle(ctx, target, Query{})
-	if lookups != 2 {
-		t.Fatalf("DNS lookups after expiry = %d, want 2", lookups)
+	if lookups != 2*pageTitleProbeAttempts {
+		t.Fatalf("DNS lookups after expiry = %d, want %d", lookups, 2*pageTitleProbeAttempts)
+	}
+}
+
+// A transient DNS failure must not turn into a false "not indexed": the probe
+// retries once and uses the successfully fetched title for the SERP query.
+func TestFetchPageTitleRetriesTransientFailure(t *testing.T) {
+	ResetPageTitleCache()
+	t.Cleanup(ResetPageTitleCache)
+
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("<html><head><title>retried article title</title></head></html>"))
+	}))
+	defer target.Close()
+	publicURL, err := url.Parse(target.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lookups atomic.Int32
+	resolver := testNetIPResolver(func(context.Context, string, string) ([]netip.Addr, error) {
+		if lookups.Add(1) == 1 {
+			return nil, errors.New("transient DNS failure")
+		}
+		return []netip.Addr{netip.MustParseAddr("1.1.1.1")}, nil
+	})
+	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, _, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, err
+		}
+		if host != "1.1.1.1" {
+			return nil, fmt.Errorf("unexpected dial address %q", addr)
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, target.Listener.Addr().String())
+	}
+	ctx := context.WithValue(t.Context(), guardedNetworkHooksKey{}, guardedNetworkHooks{
+		resolver: resolver, dial: dial,
+	})
+	title, ok := FetchPageTitle(ctx, "http://retry.web2api.test:"+publicURL.Port()+"/article", Query{})
+	if !ok || title != "retried article title" {
+		t.Fatalf("retry probe = %q, %v; want the real title", title, ok)
+	}
+	if lookups.Load() < 2 {
+		t.Fatalf("DNS lookups = %d, want a retry after the transient failure", lookups.Load())
 	}
 }
 
