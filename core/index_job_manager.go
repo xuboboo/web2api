@@ -1040,7 +1040,7 @@ func randomDuration(min, max time.Duration) (time.Duration, error) {
 	if max <= min {
 		return min, nil
 	}
-	n, err := rand.Int(rand.Reader, big.NewInt(int64(max-min)))
+	n, err := rand.Int(rand.Reader, big.NewInt(int64(max-min)+1))
 	if err != nil {
 		return 0, err
 	}
@@ -1062,10 +1062,14 @@ func (m *IndexJobManager) jobPaceFor(engines []SearchEngine) time.Duration {
 		if min <= 0 {
 			min = pace.Max
 		}
-		if max := pace.Max; max < min {
+		max := pace.Max
+		if max <= 0 {
+			max = min
+		}
+		if max < min {
 			min, max = max, min
 		}
-		d, err := randomDuration(min, pace.Max)
+		d, err := randomDuration(min, max)
 		if err != nil || d <= 0 {
 			// Fail closed: fall back to the minimum rather than hammering the
 			// engine with a zero delay when randomness is unavailable.
@@ -1245,7 +1249,11 @@ func (m *IndexJobManager) EngineInterval(engines []string) time.Duration {
 			if min <= 0 {
 				min = pace.Max
 			}
-			interval = min + (pace.Max-min)/2 // midpoint of the random range
+			max := pace.Max
+			if max < min {
+				min, max = max, min
+			}
+			interval = min + (max-min)/2 // midpoint of the random range
 		} else if limiter := engine.GetRateLimiter(); limiter != nil && limiter.Limit() > 0 {
 			interval = time.Duration(float64(time.Second) / float64(limiter.Limit()))
 		}

@@ -344,7 +344,12 @@ func TestPlatformAssemblyContract(t *testing.T) {
 		!strings.Contains(body, `"EMPTY_QUERY"`) {
 		t.Fatalf("empty urls status=%d body=%s, want 400 bad_request EMPTY_QUERY", status, body)
 	}
-	tooMany := `{"urls":[` + strings.TrimSuffix(strings.Repeat(`"https://x.example.com/",`, 21), ",") + `]}`
+	tooManyURLs := make([]string, 0, 21)
+	for i := 0; i < 21; i++ {
+		tooManyURLs = append(tooManyURLs, fmt.Sprintf("https://x.example.com/%d", i))
+	}
+	tooManyBytes, _ := json.Marshal(map[string]any{"urls": tooManyURLs})
+	tooMany := string(tooManyBytes)
 	status, body = platformRequest(t, app, http.MethodPost, core.BasePath+"/v1/index/check",
 		tooMany, map[string]string{"X-API-Key": unlimitedKey})
 	if status != http.StatusBadRequest || !strings.Contains(body, `"TOO_MANY_URLS"`) {

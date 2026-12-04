@@ -130,6 +130,22 @@ func (p *Platform) enqueueBilled(ctx context.Context, userID, keyID, idempotency
 			return fail(400, "invalid_param", "URL 不可为空")
 		}
 	}
+	// Dedupe on the same normalized key core uses for sync/async index checks,
+	// so billing units reflect distinct pages rather than raw entries (E74).
+	seen := make(map[string]struct{}, len(urls))
+	distinct := make([]string, 0, len(urls))
+	for _, u := range urls {
+		key := core.NormalizedIndexURLKey(u)
+		if key == "" {
+			key = u
+		}
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		distinct = append(distinct, u)
+	}
+	urls = distinct
 	units := int64(len(urls)) * int64(len(engines))
 	jobID, marker := billedJobIdentity(userID, keyID, idempotency)
 	canonical, _ := json.Marshal(struct {

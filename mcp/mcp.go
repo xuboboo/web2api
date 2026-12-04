@@ -419,6 +419,22 @@ func (s *server) handleToolsCall(c *fiber.Ctx, req rpcRequest) error {
 		if err != nil {
 			return respondRPCError(c, fiber.StatusOK, req.ID, codeInvalidParams, "invalid params: "+err.Error())
 		}
+		// Dedupe on the same normalized key core uses, so the async threshold
+		// and billing reflect distinct pages rather than raw entries (E74).
+		seen := make(map[string]struct{}, len(urls))
+		distinct := make([]string, 0, len(urls))
+		for _, u := range urls {
+			key := core.NormalizedIndexURLKey(u)
+			if key == "" {
+				key = strings.TrimSpace(u)
+			}
+			if _, dup := seen[key]; dup {
+				continue
+			}
+			seen[key] = struct{}{}
+			distinct = append(distinct, u)
+		}
+		urls = distinct
 		// 批量提交: a batch too large for one synchronous call becomes a job, so
 		// an agent can submit a whole export and poll instead of chunking it.
 		if len(urls) > maxCheckURLs {

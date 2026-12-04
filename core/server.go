@@ -1097,6 +1097,26 @@ func (s *Server) IndexCheckHandler(c *fiber.Ctx) error {
 		return apiErr
 	}
 
+	// Dedupe on the SAME normalized key the sync path (ValidateIndexCheckURLs)
+	// uses, so the >20 async threshold and billing reflect distinct pages
+	// rather than raw entries.
+	seen := make(map[string]struct{}, len(urls))
+	distinct := make([]string, 0, len(urls))
+	for _, u := range urls {
+		key := ""
+		if k, ok := indexURLKeyFrom(u); ok {
+			key = k.host + "\x00" + k.path + "\x00" + k.query
+		} else {
+			key = strings.TrimSpace(u)
+		}
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		distinct = append(distinct, u)
+	}
+	urls = distinct
+
 	// 批量提交: keeping the ≤20 sync contract means existing callers need no
 	// change; a bigger batch becomes a job instead of a 400, so one submission
 	// can cover a whole export and the server owns the pacing.
