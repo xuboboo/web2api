@@ -267,3 +267,8 @@ platform: { enabled: true, data_dir: ./data, admin_username: admin, admin_passwo
 | --- | --- |
 | `WEB2API_ENRICHMENT_DOMAINS_FILE` | 覆盖域名分类数据文件（`core/enrichment_domains.yaml`） |
 | `WEB2API_SERVER_CONFIG_PATH` | 显式指定配置文件路径（等价 `--config`） |
+
+
+### index_jobs.pace.so360
+
+360 批量节奏：每批 1 条 URL、批间随机 60-180 秒（已验证 18 批零风控）。

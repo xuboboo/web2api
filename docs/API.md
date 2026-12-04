@@ -152,6 +152,7 @@ HTTP 503，响应带 `Retry-After` 头（与 `retry_after_seconds` 同值）。�
 ### 2.1 POST /web-tool/v1/index/check
 
 批量收录判定：每个 (URL × 引擎) 单元在引擎内检索前 10 条结果并做归一化匹配。
+控制台「创建批量任务」默认引擎组含 so360（百度 + 360）；后端 index_jobs.pace.so360 为随机 60-180 秒。
 
 **请求体**
 

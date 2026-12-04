@@ -1034,7 +1034,7 @@
     var keySelect = el('select', { class: 'input', 'aria-label': '计费密钥' });
     var urlsInput = el('textarea', { class: 'input', rows: '7', placeholder: 'https://example.com/page', 'aria-label': '批量 URL', 'aria-describedby': 'batch-url-hint batch-preview', spellcheck: 'false' });
     var enginesInput = el('select', { class: 'input', 'aria-label': '批量查询引擎' },
-      el('option', { value: 'baidu', text: '百度' }), el('option', { value: 'bing', text: 'Bing' }), el('option', { value: 'baidu,bing', text: '百度 + Bing' }));
+      el('option', { value: 'baidu', text: '百度' }), el('option', { value: 'bing', text: 'Bing' }), el('option', { value: 'so360', text: '360 搜索' }), el('option', { value: 'baidu,bing', text: '百度 + Bing' }), el('option', { value: 'baidu,so360', text: '百度 + 360', selected: true }), el('option', { value: 'baidu,bing,so360', text: '全部（百度+Bing+360）' }));
     var preview = el('p', { id: 'batch-preview', class: 'form-hint', role: 'status' });
     var submit = el('button', { class: 'btn btn-primary', type: 'button', text: '提交批量任务', onclick: submitJob });
     var csv = el('input', { type: 'file', accept: '.csv,text/csv', 'aria-label': '导入 CSV' });
@@ -3279,7 +3279,7 @@
         el('div', { class: 'field' },
           el('label', { class: 'field-label', text: '检测引擎' }),
           checksBox,
-          el('div', { class: 'form-hint', text: '在线调试不计费。「复制等价 curl」对应 POST /v1/index/check,用 API 密钥发起等价调用时按 URL 数 × 引擎数计次。' })),
+          el('div', { class: 'form-hint', text: '在线调试不计费。百度按 1–2 条/次、间隔 2–5 分钟；360 按 1 条/次、间隔 1–3 分钟；其余引擎按 6 条/块。所有请求只带单个引擎。' })),
         formErr,
         submitBtn,
         el('div', { style: 'height:8px;' }),
@@ -3301,7 +3301,7 @@
     var footStatus = el('span', { class: 'term-status' }, el('i'), el('span', { text: '待发起' }));
     var termFoot = el('div', { class: 'term-foot' }, footPath, footStatus);
     var resultCard = el('div', { class: 'term' }, termHead, termBody, termFoot);
-    termBody.appendChild(emptyNode('尚未发起检测', '在左侧填写 URL 并勾选引擎,点击「开始检测」。查询会真实访问各引擎的搜索结果页,单次 1–20 条 URL。'));
+    termBody.appendChild(emptyNode('尚未发起检测', '在左侧填写 URL 并勾选引擎,点击「开始检测」。百度按 1–2 条/次、间隔 2–5 分钟；360 按 1 条/次、间隔 1–3 分钟；查询会真实访问各引擎的搜索结果页。'));
 
     var layout = el('div', { class: 'pg-layout' }, formCard, resultCard);
     root.appendChild(layout);
@@ -3379,6 +3379,12 @@
         termBody.classList.add('is-busy');
       }
       setFootStatus(null);
+      pgRunToken++;
+      if (pgState._paceTimer) {
+        if (pgState._paceTimer.timer) clearTimeout(pgState._paceTimer.timer);
+        if (pgState._paceTimer.resolve) pgState._paceTimer.resolve();
+        pgState._paceTimer = null;
+      }
       setBtnLoading(submitBtn, true, '检测中…');
       runBatchCheck(urls, engines, Date.now());
     });
@@ -3438,7 +3444,123 @@
         .then(function () { setBtnLoading(submitBtn, false); });
     }
 
+    /* 百度节奏路径：每次请求 1–2 条 URL，请求体只带 baidu 一个引擎，
+     * 两次调用间随机等待 2–5 分钟；360 也按 1 条/次、1–3 分钟节奏串行。
+     * 运行令牌避免切页/重新提交时旧循环继续发请求。 */
+    var pgRunToken = 0;
+    function runPacedBaidu(urls, engines, startedAt) {
+      var token = ++pgRunToken;
+      var baiduOn = engines.indexOf('baidu') >= 0;
+      var so360On = engines.indexOf('so360') >= 0;
+      var otherEngines = engines.filter(function (e) { return e !== 'baidu' && e !== 'so360'; });
+      var acc = { id: '', cooldowns: null, results: [], done: 0, total: urls.length };
+      function isActive() { return token === pgRunToken && pgState.lastReq !== null && location.hash === '#/playground'; }
+      function chunkSizeFor(eng) {
+        if (eng === 'baidu') return (Math.random() < 0.5 ? 1 : 2);
+        if (eng === 'so360') return 1;
+        return 6;
+      }
+      function waitMsFor(eng) {
+        if (eng === 'baidu') return 120000 + Math.floor(Math.random() * 180001);
+        if (eng === 'so360') return 60000 + Math.floor(Math.random() * 120001);
+        return 0;
+      }
+      function merge(chunkData) {
+        chunkData = chunkData || {};
+        var meta = chunkData.meta || {};
+        if (!acc.id && meta.request_id) acc.id = meta.request_id;
+        if (meta.engines_cooldown) acc.cooldowns = meta.engines_cooldown;
+        if (Array.isArray(chunkData.results)) acc.results = acc.results.concat(chunkData.results);
+        acc.done += 1;
+      }
+      function currentData(final, waitingMs) {
+        var meta = {
+          request_id: acc.id,
+          took_ms: Date.now() - startedAt,
+          units: urls.length * engines.length
+        };
+        if (acc.cooldowns) meta.engines_cooldown = acc.cooldowns;
+        if (!final) meta.progress = { chunk: acc.done, chunks: acc.total };
+        if (waitingMs) meta.waiting_ms = waitingMs;
+        if (acc.err) meta.error = { chunk: acc.failed, message: acc.err.message || '' };
+        return { id: acc.id, results: acc.results, meta: meta };
+      }
+      function renderProgress(waitingMs) {
+        pgState.lastData = currentData(false, waitingMs);
+        pgState.lastStatus = 200;
+        setFootStatus(200);
+        renderResult();
+      }
+      var engineQueue = [];
+      if (baiduOn) engineQueue.push('baidu');
+      if (so360On) engineQueue.push('so360');
+      otherEngines.forEach(function (e) { engineQueue.push(e); });
+
+      var chain = Promise.resolve();
+      engineQueue.forEach(function (eng) {
+        var engUrls = urls.slice();
+        var i = 0;
+        while (i < engUrls.length) {
+          var sz = Math.min(chunkSizeFor(eng), engUrls.length - i);
+          var chunk = engUrls.slice(i, i + sz);
+          i += sz;
+          (function (chunk, eng) {
+            chain = chain.then(function () {
+              if (!isActive()) throw new Error('cancelled');
+              return api('POST', '/api/playground/check', { urls: chunk, engines: [eng] })
+                .then(function (data) {
+                  merge(data);
+                  renderProgress(0);
+                })
+                .catch(function (e) {
+                  acc.err = e;
+                  acc.failed = acc.done + 1;
+                  throw e;
+                });
+            });
+            var w = waitMsFor(eng);
+            if (w > 0 && i < engUrls.length) {
+              chain = chain.then(function () {
+                if (!isActive()) throw new Error('cancelled');
+                renderProgress(w);
+                return new Promise(function (resolve) {
+                  var t = setTimeout(function () { pgState._paceTimer = null; resolve(); }, w);
+                  // 重新提交时唤醒旧等待链，避免悬挂 Promise 与后台继续请求
+                  pgState._paceTimer = { timer: t, resolve: resolve };
+                });
+              });
+            }
+          })(chunk, eng);
+        }
+      });
+
+      chain.then(function () {
+        if (!isActive()) return;
+        pgState.lastData = currentData(true, 0);
+        pgState.lastStatus = 200;
+        setFootStatus(200);
+        renderResult();
+      }).catch(function () {
+        if (!isActive()) return;
+        pgState.lastStatus = typeof acc.err.status === 'number' ? acc.err.status : 0;
+        setFootStatus(pgState.lastStatus);
+        if (acc.results.length) {
+          pgState.lastData = currentData(true, 0);
+          renderResult();
+        } else {
+          termBody.classList.remove('is-busy');
+          termBody.innerHTML = '';
+          termBody.appendChild(errorNode(acc.err, function () { submitBtn.click(); }));
+        }
+      }).then(function () {
+        if (isActive()) setBtnLoading(submitBtn, false);
+      });
+      return chain;
+    }
+
     function runBatchCheck(urls, engines, startedAt) {
+      /* 含 baidu 时走客户端节奏路径（1–2 条/次、间隔 2–5 分钟），避免一次提交 20 条百度 */
+      if (engines.indexOf('baidu') >= 0) return runPacedBaidu(urls, engines, startedAt);
       if (urls.length > 20) return runAsyncCheck(urls, engines, startedAt);
       var chunks = [];
       for (var i = 0; i < urls.length; i += PG_CHUNK_SIZE) {
