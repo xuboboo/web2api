@@ -515,7 +515,7 @@ var knownConfigKeys = map[string]bool{
 	"index_jobs.max_unit_retries": true,
 	"index_jobs.retention_days":   true,
 	"index_jobs.schedule_enabled": true, "index_jobs.schedule_interval": true,
-	"index_jobs.pace":             true,
+	"index_jobs.pace": true,
 
 	"resilience.max_retries": true, "resilience.allow_endpoint_fallback": true,
 	"circuit_breaker.failures": true, "circuit_breaker.recovery_seconds": true,

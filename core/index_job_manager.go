@@ -12,9 +12,9 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"math/big"
 	"fmt"
 	"io/fs"
+	"math/big"
 	"os"
 	"path/filepath"
 	"sort"
@@ -49,7 +49,7 @@ type IndexJobOptions struct {
 	// Pace optionally replaces the engine's own token-bucket pace for the
 	// named engines: a random delay in [Min,Max] is inserted between job units.
 	// No entry = the engine's rate limiter alone governs the pace.
-	Pace    map[string]JobPaceRange
+	Pace       map[string]JobPaceRange
 	OnFinished func(IndexJob)
 }
 
