@@ -1104,10 +1104,13 @@ func (s *Server) IndexCheckHandler(c *fiber.Ctx) error {
 	if forceAsync && s.jobs == nil {
 		return &APIError{HTTPStatus: 501, ErrorCode: "not_implemented", Reason: "NOT_IMPLEMENTED", Message: "index jobs are not enabled"}
 	}
+	// The console playground used to keep a 20-URL ceiling because it rendered
+	// the synchronous envelope only. It now accepts the same async job path as
+	// the public API: submit >20 URLs and poll /api/index/check/jobs/{id} just
+	// like /v1. IsPlaygroundIndexCheckPath() is retained for backward-compat
+	// callers but no longer hard-limits the batch size.
 	if len(urls) > MaxIndexCheckURLs || forceAsync {
-		// The console playground renders the synchronous envelope only, so it
-		// keeps the 20-URL ceiling instead of receiving a job it cannot follow.
-		if s.jobs == nil || IsPlaygroundIndexCheckPath(c.Path()) {
+		if s.jobs == nil {
 			return errTooManyURLs(fmt.Sprintf("urls accepts at most %d entries, got %d", MaxIndexCheckURLs, len(urls)))
 		}
 		return s.submitIndexJob(c, requestCtx, urls, rawEngines)

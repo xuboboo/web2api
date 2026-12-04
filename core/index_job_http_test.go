@@ -253,9 +253,11 @@ func TestIndexJobStatusUnknownIDIs404(t *testing.T) {
 	}
 }
 
-// The console playground renders the synchronous envelope only, so it must keep
-// the 20-URL ceiling even when the job queue is enabled.
-func TestPlaygroundKeepsSynchronousCeiling(t *testing.T) {
+// The console playground now uses the SAME async-job path as the public API:
+// submitting >20 URLs returns 202 + a job id that the console polls, instead of
+// a 400. This test pins the new contract so a future regression to the old
+// synchronous ceiling is caught.
+func TestPlaygroundAcceptsLargeBatchAsJob(t *testing.T) {
 	srv, _ := newJobTestServer(t, true)
 	app := srv.FiberApp()
 	app.Post("/v1/api/playground/check", srv.IndexCheckHandler)
@@ -272,8 +274,32 @@ func TestPlaygroundKeepsSynchronousCeiling(t *testing.T) {
 		t.Fatalf("request: %v", err)
 	}
 	payload := readAll(t, resp)
+	if resp.StatusCode != http.StatusAccepted || !strings.Contains(payload, "job_id") {
+		t.Fatalf("playground must accept a large batch as a job: status=%d body=%s", resp.StatusCode, payload)
+	}
+}
+
+// With the job queue disabled, a large batch is still rejected (nothing to
+// queue into). This is the only path that keeps the 20-URL ceiling.
+func TestPlaygroundLargeBatchRejectedWithoutJobs(t *testing.T) {
+	srv, _ := newJobTestServer(t, false)
+	app := srv.FiberApp()
+	app.Post("/v1/api/playground/check", srv.IndexCheckHandler)
+
+	urls := make([]string, 0, 21)
+	for i := 0; i < 21; i++ {
+		urls = append(urls, fmt.Sprintf("https://example.test/p/%d", i))
+	}
+	body, _ := json.Marshal(map[string]any{"urls": urls, "engines": []string{"baidu"}})
+	req := httptest.NewRequest(http.MethodPost, "/v1/api/playground/check", strings.NewReader(string(body)))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := app.Test(req, -1)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	payload := readAll(t, resp)
 	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(payload, "TOO_MANY_URLS") {
-		t.Fatalf("playground must stay synchronous: status=%d body=%s", resp.StatusCode, payload)
+		t.Fatalf("playground without jobs must keep the ceiling: status=%d body=%s", resp.StatusCode, payload)
 	}
 }
 
