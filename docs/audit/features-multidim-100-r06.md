@@ -19,12 +19,12 @@
   <meta name |
 | 004 | 契约 | 控制台脚本含三个新页面 | 通过 |  |
 | 005 | 契约 | 引擎状态看板 | 通过 | status=200 body={"engines":[{"breaker":{"engine":"baidu","failure_count":0,"state":"closed"},"consecutive_blocks":0,"ena |
-| 006 | 契约 | MCP OpenAPI 文档 | 通过 | status=200 body=openapi: 3.1.0
-jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
-info:
+| 006 | 契约 | MCP OpenAPI 文档 | 通过 | status=200 body=openapi: 3.1.0
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+info:
   title: Web2API |
-| 007 | 契约 | MCP llms 文档 | 通过 | status=200 body=# Web2API 网站收录查询开放平台
-
+| 007 | 契约 | MCP llms 文档 | 通过 | status=200 body=# Web2API 网站收录查询开放平台
+
 > 单二进制自托管的网站收录查询开放平台:百度/搜狗/360/必应四引擎的网页搜索与 URL 收录判定,内建 API 密钥鉴权、配额计费、限流与引擎冷却风控;为 |
 | 008 | 契约 | 未知路径 404 | 通过 | status=404 body=<!DOCTYPE html>
 <html lang="zh-CN">
