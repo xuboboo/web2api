@@ -1,5 +1,0 @@
-{"ts":"2026-12-05T01:11:45.9045959+08:00","method":"POST","path":"/web-tool/api/auth/login","status":200,"took_ms":60,"ip":"127.0.0.1","request_id":"01a2420a-5ff0-7917-b020-69fb3f42f2f9"}
-{"ts":"2026-12-05T01:11:45.9798485+08:00","method":"POST","path":"/web-tool/api/keys","status":200,"took_ms":2,"ip":"127.0.0.1","actor":"admin","request_id":"01a2420a-603b-7cf2-9230-934dad9bcc10"}
-{"ts":"2026-12-05T01:11:45.9852312+08:00","method":"GET","path":"/web-tool/v1/engines","status":200,"took_ms":0,"ip":"127.0.0.1","key_prefix":"sk-w2a-1570e8","request_id":"01a2420a-6041-7387-9612-da97fe9cdc9e"}
-{"ts":"2026-12-05T01:11:45.9872362+08:00","method":"POST","path":"/web-tool/api/playground/check","status":200,"took_ms":2611,"ip":"127.0.0.1","actor":"admin","request_id":"01a2420a-6043-739a-8566-d1cb85479845"}
-{"ts":"2026-12-05T01:11:48.6032023+08:00","method":"POST","path":"/web-tool/v1/index/check","status":200,"took_ms":2416,"ip":"127.0.0.1","key_prefix":"sk-w2a-1570e8","request_id":"01a2420a-6a7b-7316-9704-788b296c8d4b"}

@@ -74,3 +74,7 @@ config-audit*.yaml
 .env
 .env.*
 !.env.example
+
+# 本地审计运行时生成物（含密钥/数据库），永不入库
+docs/audit/pace-checks/runtime-data/
+docs/audit/pace-checks/runtime-server.log
