@@ -51,3 +51,12 @@
 
 再次对同一已部署配置跑 5 轮 × 20 条，共 100 单元；本次使用 100 条带唯一查询参数的新 URL，`meta.cache="hit"` 为 0，确保每次都真实打引擎。有效速率 13.4–14.3/min，API captcha=0、429/503=0、降级指标=0，服务端日志无 captcha/cooldown。
 证据：`docs/audit/bing-rate/live-rounds-repeat2-20261205.json`。
+
+## 6/min + pace.bing 30–66 秒部署后验证
+
+本机已重建部署到 `127.0.0.1:7000`，配置 `bing.rate_requests=6`、`rate_burst=1`、`index_jobs.pace.bing=30–66`。
+
+- 在线调试：只勾必应，3 条 URL → 3 次单引擎请求，每次 1 条；请求结束到下一次开始的等待为 58.1s / 35.9s，落在 30–66s。
+- 异步任务：`async=1` 提交 3 条必应 URL → job 完成 3/3，进度间隔 48.3s / 58.4s，落在 30–66s。
+
+证据：`docs/audit/bing-rate/browser-ui-verify.json`、`job-pace-verify.json`。

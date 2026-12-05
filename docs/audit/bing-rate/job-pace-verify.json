@@ -1,0 +1,25 @@
+{
+  "job_id": "job_20261205T054721_2995e6ea6f",
+  "events": [
+    {
+      "t": 1796449647.3,
+      "completed": 1,
+      "status": "running"
+    },
+    {
+      "t": 1796449695.6,
+      "completed": 2,
+      "status": "running"
+    },
+    {
+      "t": 1796449754.0,
+      "completed": 3,
+      "status": "done"
+    }
+  ],
+  "gaps": [
+    48.3,
+    58.4
+  ],
+  "pass": true
+}

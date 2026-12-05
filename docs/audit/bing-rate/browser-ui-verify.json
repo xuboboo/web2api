@@ -1,0 +1,42 @@
+{
+  "rows": [
+    {
+      "end": 1796450085.9,
+      "start": 1796450080.7,
+      "took": 5.2,
+      "urls": [
+        "https://www.qq.com/?w2a-ui=1796450080"
+      ],
+      "engines": [
+        "bing"
+      ]
+    },
+    {
+      "end": 1796450149.0,
+      "start": 1796450144.0,
+      "took": 5.0,
+      "urls": [
+        "https://www.sohu.com/?w2a-ui=1796450081"
+      ],
+      "engines": [
+        "bing"
+      ]
+    },
+    {
+      "end": 1796450188.8,
+      "start": 1796450184.9,
+      "took": 4.0,
+      "urls": [
+        "https://www.163.com/?w2a-ui=1796450082"
+      ],
+      "engines": [
+        "bing"
+      ]
+    }
+  ],
+  "gaps": [
+    58.1,
+    35.9
+  ],
+  "pass": true
+}
