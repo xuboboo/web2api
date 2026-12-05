@@ -103,7 +103,7 @@ curl -s -X DELETE "$BASE/api/api-calls" -H "Authorization: Bearer $TOKEN"
 
 ## 2A. 容量与 SLA 基线（写进值班手册，不是本次代码修复项）
 
-实测基线（见 [发布检查清单](../RELEASE_CHECKLIST.md) E 节）：
+实测基线（见 [发布检查清单](RELEASE_CHECKLIST.md) E 节）：
 
 - `/health` 并发 20：611 QPS，p50 3.3ms / p95 132ms。
 - 静态控制台并发 10：1653 QPS，p50 1.1ms / p95 19.6ms。

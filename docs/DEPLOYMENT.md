@@ -45,7 +45,7 @@ curl -s http://127.0.0.1:7000/web-tool/health
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:7000/web-tool/console/   # 预期 200/301
 ```
 
-> 正式访问根是 `https://radar.ydsdoa.cn/web-tool/`，但必须由反向代理把 `/web-tool` 指到本机 `127.0.0.1:7000`。验证时 `https://radar.ydsdoa.cn/web-tool/health` 应返回 JSON；若返回 HTML，说明域名当前仍指向其它应用，文档中的公网链接暂不可达。
+> 正式访问根是 `{BASE}/`，但必须由反向代理把 `/web-tool` 指到本机 `127.0.0.1:7000`。验证时 `{BASE}/health` 应返回 JSON；若返回 HTML，说明域名当前仍指向其它应用，文档中的公网链接暂不可达。
 
 > **`ADMIN_PASSWORD` 对每条 compose 命令都是必需的**：`docker-compose.yaml` 用 `${ADMIN_PASSWORD:?...}` 声明它，缺失时 `docker compose` 会在解析阶段直接报错（这是有意的——容器里进程必须绑 `0.0.0.0` 才能被端口映射访问，而服务在非 loopback + 默认密码时会拒绝启动，见 F-26）。
 >
@@ -181,7 +181,7 @@ server {
 
 启用 `security.trust_proxy_headers` 时，即使应用仅监听回环地址，只要数据库中有启用的管理员仍使用出厂密码，服务就会拒绝启动。远程管理时在管理路由的 `allow` 列表中填入实际管理网段。登录锁定仍按用户名跨来源累计，边缘白名单限制了可触发锁定的来源。公网数据 API 位于 `/web-tool/v1/` 等路径。
 
-共享域名应将上述 `location` 放进现有的 TLS `server`，保留其它应用的规则。绑定 `security.metrics_token`，或在公网反代单独拦截 `/web-tool/metrics`。改动后运行 `node deploy/e2e.mjs https://radar.ydsdoa.cn`，同时检查状态码和响应内容。仅检查 HTTP 200 会把其它应用的 HTML 当成健康响应。
+共享域名应将上述 `location` 放进现有的 TLS `server`，保留其它应用的规则。绑定 `security.metrics_token`，或在公网反代单独拦截 `/web-tool/metrics`。改动后运行 `node deploy/e2e.mjs http://127.0.0.1:7000`，同时检查状态码和响应内容。仅检查 HTTP 200 会把其它应用的 HTML 当成健康响应。
 
 ## 6. 服务启停与升级
 

@@ -3,7 +3,7 @@
 > 本文所有请求与响应样例均来自真实调用（2026-11-16），密钥、ID、时间已脱敏。
 > 跟着做一遍，你就能拿到第一个「这个 URL 是否被百度/必应收录」的判定结果。
 
-**约定**：下文用 `{BASE}` 代表你的服务根地址，例如 `https://radar.ydsdoa.cn/web-tool`
+**约定**：下文用 `{BASE}` 代表你的服务根地址，例如 `{BASE}`
 或部署后的 `https://your-domain.com/web-tool`。**所有端点都挂在 `/web-tool` 固定前缀下**。
 
 ---
@@ -59,7 +59,7 @@ export ADMIN_TOKEN='<上面返回的 token>'
 ```
 
 > 响应同时会下发一个 HttpOnly 的会话 Cookie，浏览器控制台靠它保持登录；程序化调用用 body 里的 `token` 即可。
-> 连续 5 次密码错误会锁定该「用户名 + IP」15 分钟，期间正确密码也会被拒（429）。
+> 连续 5 次密码错误会锁定该「按用户名跨 IP 聚合」15 分钟，期间正确密码也会被拒（429）。
 
 ---
 
@@ -183,7 +183,7 @@ curl -X POST {BASE}/v1/index/check \
 | `matched_result_url` | 命中的真实地址 | 命中时给出，`none` 时是空串 `""` |
 | `total_results` | 该引擎返回的 organic 结果数 | 参考值 |
 | `took_ms` | 该引擎耗时（毫秒） | 排查慢查询 |
-| `meta.units` | 本次计费次数(字段 units)| = URL 数 × 引擎数，这里是 2×2=4 |
+| `meta.units` | 本次请求单元数 | = URL 数 × 引擎数，这里是 2×2=4；**只有成功单元计费**，详见 API.md §2.1 |
 | `meta.request_id` | 请求 ID | 报错时拿着它找运维 |
 
 > ⚠️ **`indexed:false` 不等于「没收录」**：它严格表示"前 10 条结果里没有"。
@@ -259,7 +259,7 @@ curl "{BASE}/api/usage?limit=3" -H "Authorization: Bearer $ADMIN_TOKEN"
 import json, os
 from urllib.request import Request, urlopen
 
-BASE = os.environ["W2A_BASE"]   # 例如 https://radar.ydsdoa.cn/web-tool
+BASE = os.environ["W2A_BASE"]   # 例如 {BASE}
 KEY  = os.environ["W2A_KEY"]    # 你的 sk-w2a- 开头完整密钥
 
 req = Request(
@@ -286,7 +286,7 @@ print("计费 units =", data["meta"]["units"])
 ### JavaScript（Node 18+ 内置 fetch）
 
 ```js
-const BASE = process.env.W2A_BASE; // https://radar.ydsdoa.cn/web-tool
+const BASE = process.env.W2A_BASE; // {BASE}
 const KEY = process.env.W2A_KEY;   // 你的 sk-w2a- 开头完整密钥
 
 const res = await fetch(`${BASE}/v1/index/check`, {

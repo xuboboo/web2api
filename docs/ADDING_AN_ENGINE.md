@@ -86,17 +86,16 @@ go test ./...
 真实网络验证用 E2E：
 
 ```bash
-node deploy/e2e.mjs https://radar.ydsdoa.cn
+node deploy/e2e.mjs http://127.0.0.1:7000
 ```
 
 ## 5. 提交前检查
 
+gofmt / vet / test / lint / race 已由 CI 强制；本地只需做真实链路验证：
+
 ```bash
-gofmt -w <新引擎目录>
-go vet ./...
-go test ./...
-docker compose -f deploy/docker-compose.yml up -d --build   # 真实链路验证
-node deploy/e2e.mjs https://radar.ydsdoa.cn
+docker compose -f deploy/docker-compose.yml up -d --build
+node deploy/e2e.mjs http://127.0.0.1:7000
 ```
 
 PR 保持聚焦：不要顺手改共享的浏览器/服务端行为，除非新引擎不这么改就跑不通。

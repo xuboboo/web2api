@@ -349,8 +349,8 @@ Engine and anti-scraping parameters (rate limits, fingerprints, circuit breakers
 go test ./...                                  # unit tests (offline)
 go test -race -count=1 ./...                   # race detector needs cgo; on Windows use the Docker Linux path in docs/TESTING.md
                                                # (already verified: 11 packages green, qa/features-audit/race-final.log)
-node deploy/e2e.mjs https://radar.ydsdoa.cn      # read-only public checks (health, docs, auth)
-node deploy/steady-check.mjs https://radar.ydsdoa.cn 3 20000   # engine steady-state observation
+node deploy/e2e.mjs http://127.0.0.1:7000      # read-only public checks (health, docs, auth)
+node deploy/steady-check.mjs http://127.0.0.1:7000 3 20000   # engine steady-state observation
 ```
 
 Testing design: [docs/TESTING.md](docs/TESTING.md).

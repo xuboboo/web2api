@@ -200,13 +200,13 @@ paths:
     get:
       tags: [data-plane]
       operationId: searchEngine
-      summary: 单引擎 SERP 搜索(鉴权随部署方 security.data_plane_auth;不计费)
+      summary: 单引擎 SERP 搜索(鉴权随部署方 security.data_plane_auth;按每次成功调用计 1 单元)
       description: |
         走浏览器渲染或 raw HTTP 管道的单引擎搜索。`engine` 取值:`baidu`、`sogou`、`so360`(亦可用 `360`)、`bing`。
 
         响应 `meta.engines_cooldown` 携带冷却中的引擎;该引擎请求快速失败:
         `503 {"error":"engine_cooldown","reason":"COOLDOWN","retry_after_seconds":N}` + `Retry-After`。
-        鉴权随部署方 security.data_plane_auth:模板默认 true 需 X-API-Key;置 false 时免鉴权。不计费。
+        鉴权随部署方 security.data_plane_auth:模板默认 true 需 X-API-Key;置 false 时免鉴权。按每次成功调用计 1 单元。
       security: [{ ApiKeyAuth: [] }, {}]
       parameters:
         - name: engine
@@ -547,7 +547,7 @@ paths:
     get:
       tags: [data-plane]
       operationId: listIndexJobs
-      summary: 异步收录任务列表(X-API-Key;不计费)
+      summary: 异步收录任务列表(X-API-Key;按每次成功调用计 1 单元)
       description: |
         按创建时间倒序返回任务(内存中的运行任务 + 落盘的历史任务)。
         后台同一时刻只执行一个任务,其余 FIFO 排队;这里可用来确认排队位置与整体进度。
@@ -589,7 +589,7 @@ paths:
     get:
       tags: [data-plane]
       operationId: getIndexJob
-      summary: 查询异步收录任务进度(X-API-Key;不计费)
+      summary: 查询异步收录任务进度(X-API-Key;按每次成功调用计 1 单元)
       description: |
         返回单个任务的进度与统计。`status` 取值 queued/running/waiting/done/cancelled/failed;
         `waiting` 表示引擎正在冷却,`wait_seconds` 是剩余等待时间,任务会在冷却结束后自动继续。
@@ -635,7 +635,7 @@ paths:
     delete:
       tags: [data-plane]
       operationId: cancelIndexJob
-      summary: 取消异步收录任务(X-API-Key;不计费)
+      summary: 取消异步收录任务(X-API-Key;按每次成功调用计 1 单元)
       description: |
         取消排队中或运行中的任务;已产出结果的条目保留可读,未执行的 URL 不再查询。
         已结束(done/cancelled/failed)的任务返回 409 conflict。
@@ -667,7 +667,7 @@ paths:
     get:
       tags: [data-plane]
       operationId: getIndexJobResults
-      summary: 下载异步收录任务结果(X-API-Key;不计费)
+      summary: 下载异步收录任务结果(X-API-Key;按每次成功调用计 1 单元)
       description: |
         使用提交任务时的 API Key。任务执行期间也可读取已写入的结果，顺序以写入为准。
         默认返回 JSON，`results` 行结构与同步收录接口一致。用 `offset` 和 `limit` 分页。
@@ -810,9 +810,9 @@ paths:
         * `tools/call` — 结果统一 `{content:[{type:"text",text:"<JSON字符串>"}], isError}`;入参校验失败回 JSON-RPC `-32602`(HTTP 200)。
         * `ping` — 回 `{}`。
 
-        **鉴权**:`X-API-Key`(计费)或 `Authorization: Bearer <JWT>`(管理员,不计费);JWT 必须带 sid 且持久化角色为 admin,否则 `403 {"error":"forbidden","code":"insufficient_role"}`;未授权 401 平台信封。
+        **鉴权**:`X-API-Key`(计费)或 `Authorization: Bearer <JWT>`(管理员,按每次成功调用计 1 单元);JWT 必须带 sid 且持久化角色为 admin,否则 `403 {"error":"forbidden","code":"insufficient_role"}`;未授权 401 平台信封。
 
-        **计费**:`web_search` 每次调用计 1 次;`check_indexed` = 条数×引擎数次(`>20` 条转异步任务时按提交条数计);`get_index_job`/`cancel_index_job`/`get_quota`/`list_engines` 不计费。
+        **计费**:`web_search` 每次调用计 1 次;`check_indexed` = 条数×引擎数次(`>20` 条转异步任务时按提交条数计);`get_index_job`/`cancel_index_job`/`get_quota`/`list_engines` 按每次成功调用计 1 单元。
 
         **JSON-RPC 错误码**:`-32700` 解析错误(HTTP 400)、`-32600` 请求无效(不支持批量)、`-32601` 方法不存在、
         `-32602` 入参校验失败、`-32001` 会话不存在(HTTP 404)。
@@ -879,7 +879,7 @@ paths:
                     result:
                       protocolVersion: "2025-06-18"
                       capabilities: { tools: { listChanged: false } }
-                      serverInfo: { name: web2api, version: "0.8.19" }  # 与实际响应一致(cmd/root.go 版本号),随版本更新
+                      serverInfo: { name: web2api }  # 版本由运行时注入，规范中不固化
                 invalidParams:
                   value:
                     jsonrpc: "2.0"
@@ -991,7 +991,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: 管理员 JWT(控制台登录获得),管理员调用不计费。
+      description: 管理员 JWT(控制台登录获得),管理员调用按每次成功调用计 1 单元。
     MetricsTokenAuth:
       type: http
       scheme: bearer

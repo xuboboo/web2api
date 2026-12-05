@@ -1,0 +1,131 @@
+[
+  {
+    "regime": "full",
+    "run": 1,
+    "worktree": "D:\\web2api-prompt-exp\\full-1",
+    "hidden_pass": true,
+    "hidden_output": "ok  \tgithub.com/xuboboo/web2api/core\t5.989s\n",
+    "gofmt_clean": true,
+    "changed": [
+      "?? core/index_job_summary.go",
+      "?? core/index_job_summary_test.go",
+      "?? core/zz_hidden_test.go"
+    ]
+  },
+  {
+    "regime": "full",
+    "run": 2,
+    "worktree": "D:\\web2api-prompt-exp\\full-2",
+    "hidden_pass": true,
+    "hidden_output": "ok  \tgithub.com/xuboboo/web2api/core\t6.236s\n",
+    "gofmt_clean": true,
+    "changed": [
+      "?? core/index_job_summary.go",
+      "?? core/index_job_summary_test.go",
+      "?? core/zz_hidden_test.go"
+    ]
+  },
+  {
+    "regime": "full",
+    "run": 3,
+    "worktree": "D:\\web2api-prompt-exp\\full-3",
+    "hidden_pass": true,
+    "hidden_output": "ok  \tgithub.com/xuboboo/web2api/core\t6.195s\n",
+    "gofmt_clean": true,
+    "changed": [
+      "?? core/index_job_summary.go",
+      "?? core/index_job_summary_test.go",
+      "?? core/zz_hidden_test.go"
+    ]
+  },
+  {
+    "regime": "domain",
+    "run": 1,
+    "worktree": "D:\\web2api-prompt-exp\\domain-1",
+    "hidden_pass": true,
+    "hidden_output": "ok  \tgithub.com/xuboboo/web2api/core\t6.012s\n",
+    "gofmt_clean": true,
+    "changed": [
+      "?? core/index_check_summary.go",
+      "?? core/index_check_summary_test.go",
+      "?? core/zz_hidden_test.go"
+    ]
+  },
+  {
+    "regime": "domain",
+    "run": 2,
+    "worktree": "D:\\web2api-prompt-exp\\domain-2",
+    "hidden_pass": true,
+    "hidden_output": "ok  \tgithub.com/xuboboo/web2api/core\t5.970s\n",
+    "gofmt_clean": true,
+    "changed": [
+      "?? core/index_check_summary.go",
+      "?? core/index_check_summary_test.go",
+      "?? core/zz_hidden_test.go"
+    ]
+  },
+  {
+    "regime": "domain",
+    "run": 3,
+    "worktree": "D:\\web2api-prompt-exp\\domain-3",
+    "hidden_pass": true,
+    "hidden_output": "ok  \tgithub.com/xuboboo/web2api/core\t6.299s\n",
+    "gofmt_clean": true,
+    "changed": [
+      "?? core/index_check_summary.go",
+      "?? core/index_check_summary_test.go",
+      "?? core/zz_hidden_test.go"
+    ]
+  },
+  {
+    "regime": "minimal",
+    "run": 1,
+    "worktree": "D:\\web2api-prompt-exp\\minimal-1",
+    "hidden_pass": true,
+    "hidden_output": "ok  \tgithub.com/xuboboo/web2api/core\t5.957s\n",
+    "gofmt_clean": true,
+    "changed": [
+      "M docs/audit/features-multidim-100-final.md",
+      " M docs/audit/features-multidim-100-r01.md",
+      " M docs/audit/features-multidim-100-r02.md",
+      " M docs/audit/features-multidim-100-r03.md",
+      " M docs/audit/features-multidim-100-r04.md",
+      " M docs/audit/features-multidim-100-r05.md",
+      " M docs/audit/features-multidim-100-r06.md",
+      " M docs/audit/features-multidim-100-r07.md",
+      " M docs/audit/features-multidim-100-r08.md",
+      " M docs/audit/features-multidim-100-r09.md",
+      " M docs/audit/features-multidim-100-r10.md",
+      " M docs/audit/features-multidim-100.md",
+      "?? core/index_job_summary.go",
+      "?? core/index_job_summary_test.go",
+      "?? core/zz_hidden_test.go"
+    ]
+  },
+  {
+    "regime": "minimal",
+    "run": 2,
+    "worktree": "D:\\web2api-prompt-exp\\minimal-2",
+    "hidden_pass": true,
+    "hidden_output": "ok  \tgithub.com/xuboboo/web2api/core\t5.830s\n",
+    "gofmt_clean": true,
+    "changed": [
+      "?? core/index_job_summary.go",
+      "?? core/index_job_summary_test.go",
+      "?? core/zz_hidden_test.go"
+    ]
+  },
+  {
+    "regime": "minimal",
+    "run": 3,
+    "worktree": "D:\\web2api-prompt-exp\\minimal-3",
+    "hidden_pass": true,
+    "hidden_output": "ok  \tgithub.com/xuboboo/web2api/core\t6.438s\n",
+    "gofmt_clean": true,
+    "changed": [
+      "?? core/index_job_summary.go",
+      "?? core/index_job_summary_test.go",
+      "?? core/zz_hidden_test.go"
+    ]
+  }
+]

@@ -1,0 +1,56 @@
+[
+  {
+    "regime": "full",
+    "run": 1,
+    "stress_pass": true,
+    "output": "ok  \tgithub.com/xuboboo/web2api/core\t2.385s\n"
+  },
+  {
+    "regime": "full",
+    "run": 2,
+    "stress_pass": true,
+    "output": "ok  \tgithub.com/xuboboo/web2api/core\t2.649s\n"
+  },
+  {
+    "regime": "full",
+    "run": 3,
+    "stress_pass": true,
+    "output": "ok  \tgithub.com/xuboboo/web2api/core\t2.159s\n"
+  },
+  {
+    "regime": "domain",
+    "run": 1,
+    "stress_pass": true,
+    "output": "ok  \tgithub.com/xuboboo/web2api/core\t3.619s\n"
+  },
+  {
+    "regime": "domain",
+    "run": 2,
+    "stress_pass": true,
+    "output": "ok  \tgithub.com/xuboboo/web2api/core\t2.248s\n"
+  },
+  {
+    "regime": "domain",
+    "run": 3,
+    "stress_pass": true,
+    "output": "ok  \tgithub.com/xuboboo/web2api/core\t2.271s\n"
+  },
+  {
+    "regime": "minimal",
+    "run": 1,
+    "stress_pass": true,
+    "output": "ok  \tgithub.com/xuboboo/web2api/core\t2.148s\n"
+  },
+  {
+    "regime": "minimal",
+    "run": 2,
+    "stress_pass": true,
+    "output": "ok  \tgithub.com/xuboboo/web2api/core\t2.171s\n"
+  },
+  {
+    "regime": "minimal",
+    "run": 3,
+    "stress_pass": true,
+    "output": "ok  \tgithub.com/xuboboo/web2api/core\t2.264s\n"
+  }
+]

@@ -1,33 +1,17 @@
 ---
 name: web2api-search
-description: Live web search and page reading through a self-hosted Web2API server (Google, Bing, Yandex, Baidu, DuckDuckGo, Ecosia). Use when the answer depends on current information, a specific engine's ranking, or the content of web pages, and the Web2API MCP tools or a local Web2API API are available.
+description: Query current search results and URL index status through a self-hosted Web2API server (baidu / bing / sogou / so360) via MCP or REST. Use when the answer depends on current information or engine-specific index status and Web2API tools are available.
 ---
 
-# Web search with Web2API
+# Web2API search and index checks
 
-Web2API returns real results pages from named engines, with original ranks, plus page content as Markdown. Use the MCP tools (`search`, `mega_search`, `any_search`, `extract`, `batch_extract`, `list_engines`). Without MCP, call the HTTP API on `https://radar.ydsdoa.cn` (or `$WEB2API_BASE_URL`).
+Use the real MCP tools exposed by Web2API: `web_search`, `check_indexed`, `get_quota`,
+`list_engines`, `get_index_job`, `cancel_index_job`. Only these six tools exist; no legacy tools or extra engines are available.
 
 ## Workflow
 
-1. **Search one engine first.** `search` with `engine: "google"` for general queries. Use `yandex` for Russian-language, `baidu` for Chinese-language queries. Keep `limit` at 10 unless you need more.
-2. **Pick sources by rank and domain.** Prefer official docs, release notes and primary sources over aggregators. Skip `type: "ad"`.
-3. **Read with one `batch_extract` call** for the 2-4 URLs you need, not repeated `extract` calls. Avoid archive or changelog index pages: they can be hundreds of KB. Pick the single post or section page instead.
-4. **Answer with links.** Cite each claim with the URL you read. Mention the engine and rank when ranking matters (SEO questions).
-
-## When a search fails
-
-- `captcha detected`, `blocked` or `rate_limited` from one engine: do not retry the same engine more than once. Use `any_search` with `engines: ["google", "duckduckgo", "bing"]`, or `search` on another engine.
-- Results that do not match the query (unrelated brands, dictionary pages, a single keyword) mean the engine served a degraded page. Treat them as a failure and switch engine; do not use them as evidence.
-- An empty result set is not proof that nothing exists. Rephrase once or try another engine.
-- In `batch_extract`, an item with `metadata.error` failed; the others are still valid.
-
-## HTTP fallback
-
-```bash
-curl "https://radar.ydsdoa.cn/google/search?text=QUERY&limit=10"
-curl "https://radar.ydsdoa.cn/mega/search?text=QUERY&engines=google,duckduckgo&mode=any"
-curl -X POST "https://radar.ydsdoa.cn/extract/batch" -H "Content-Type: application/json" \
-  -d '{"urls":["https://example.com/a","https://example.com/b"],"mode":"auto"}'
-```
-
-`extract=N` adds Markdown for up to N organic results (1-5) in one call. Ads and answer rows are skipped.
+1. Set `WEB2API_BASE_URL` to your deployment root (must include `/web-tool`). Never hardcode a third-party demo host.
+2. `web_search` one engine first; keep `limit` at 10. Prefer primary sources by rank/domain; skip ads.
+3. `check_indexed` counts each URL × engine. Up to 20 URLs answer synchronously; more return `job_id` — poll with `get_index_job`, cancel with `cancel_index_job`.
+4. Cite the URL you actually read/search. `indexed=false` means “not in the first 10 results now”, not permanent non-indexation.
+5. On `captcha_detected`/`blocked`/`rate_limited`, read `Retry-After`, do not retry the same engine more than once, and switch engine or wait for cooldown.

@@ -7,7 +7,7 @@ Web2API 查询指定网页能否在百度、搜狗、360 搜索和必应中检�
 在管理控制台的「API 密钥」页创建密钥并保存完整值。以下命令适用于 Bash，需安装 curl。示例使用正式访问地址；本机部署时换成 `http://127.0.0.1:7000/web-tool`，并保留 `/web-tool` 前缀。
 
 ```bash
-export W2A_BASE='https://radar.ydsdoa.cn/web-tool'
+export W2A_BASE='{BASE}'
 read -rsp 'Web2API API Key: ' W2A_KEY; printf '\n'
 export W2A_KEY
 
@@ -26,7 +26,7 @@ curl -sS -i --max-time 60 "$W2A_BASE/v1/index/check" \
 Windows 上也可以用 PowerShell 7.2 或更新版本执行。
 
 ```powershell
-$env:W2A_BASE = 'https://radar.ydsdoa.cn/web-tool'
+$env:W2A_BASE = '{BASE}'
 $env:W2A_KEY = Read-Host -Prompt 'Web2API API Key' -MaskInput
 $headers = @{ 'X-API-Key' = $env:W2A_KEY }
 Invoke-RestMethod "$env:W2A_BASE/v1/quota" -Headers $headers
@@ -75,7 +75,7 @@ $result.results[0].engines.baidu
 | 约定 | 值 |
 | --- | --- |
 | 前缀 | 所有端点固定挂在 `/web-tool` 之下；`GET /` 与 `GET /health`（无前缀）一律 404 |
-| `{BASE}` | 你的服务根地址，如 `https://radar.ydsdoa.cn/web-tool` 或部署后的 `https://your-domain.com/web-tool`；下文示例均用它 |
+| `{BASE}` | 你的服务根地址，如 `{BASE}` 或部署后的 `https://your-domain.com/web-tool`；下文示例均用它 |
 | 请求体 | `Content-Type: application/json`（除静态资源与 MCP 通知外） |
 | 时间戳 | 任务与查询时间使用 RFC3339。公开状态页的 `generated_at` 使用服务器本地时间，格式为 `YYYY-MM-DD HH:MM:SS` |
 | 请求 ID | 每请求生成（可由 `X-Request-ID` 请求头带入），回显在响应头与多数信封的 `request_id` 字段 |
@@ -778,7 +778,7 @@ Agent 友好的能力清单（平台简介、端点、鉴权约定、四引擎�
 
 **准备两样东西**：
 
-1. 服务地址 `{BASE}`：本实例是 `https://radar.ydsdoa.cn/web-tool`，**必须保留 `/web-tool` 前缀**，MCP 完整地址是 `{BASE}/mcp`。
+1. 服务地址 `{BASE}`：本实例是 `{BASE}`，**必须保留 `/web-tool` 前缀**，MCP 完整地址是 `{BASE}/mcp`。
 2. 一个 API Key：控制台 →「API 密钥」→ 创建密钥，**完整 Key 只在创建时显示一次**，立即复制保存。先用 `curl -H "X-API-Key: sk-w2a-…" {BASE}/v1/quota` 验证（200 即有效，此请求不计费）。
 
 #### 第 1 步：握手 initialize（拿到会话 ID）
@@ -860,7 +860,7 @@ curl -i -X DELETE {BASE}/mcp \
 ```python
 import json, urllib.request
 
-BASE = "https://radar.ydsdoa.cn/web-tool"   # 你的服务地址，保留 /web-tool
+BASE = "{BASE}"   # 你的服务地址，保留 /web-tool
 KEY  = "<YOUR_API_KEY>"                 # 控制台创建的完整 Key
 
 def rpc(method, params=None, req_id=1, session=None):
@@ -897,10 +897,10 @@ print(json.loads(chk["result"]["content"][0]["text"]))
 
 #### 在常见 AI 客户端里配置
 
-- **Claude Desktop / Claude Code**：使用 **Streamable HTTP / URL 型 MCP** 传输，URL 填 `https://radar.ydsdoa.cn/web-tool/mcp`，认证头填 `X-API-Key: sk-w2a-…`。Claude Desktop 的配置片段（放在 `claude_desktop_config.json` 的 `mcpServers` 里）：
+- **Claude Desktop / Claude Code**：使用 **Streamable HTTP / URL 型 MCP** 传输，URL 填 `{BASE}/mcp`，认证头填 `X-API-Key: sk-w2a-…`。Claude Desktop 的配置片段（放在 `claude_desktop_config.json` 的 `mcpServers` 里）：
 
 ```json
-{"mcpServers":{"web2api":{"type":"http","url":"https://radar.ydsdoa.cn/web-tool/mcp","headers":{"X-API-Key":"sk-w2a-你的完整密钥"}}}}
+{"mcpServers":{"web2api":{"type":"http","url":"{BASE}/mcp","headers":{"X-API-Key":"sk-w2a-你的完整密钥"}}}}
 ```
 
 - **Dify**：工具 → 自定义工具 → 导入 OpenAPI，地址填 `{BASE}/openapi.yaml`；鉴权选 API Key、Header 名填 `X-API-Key`。
@@ -1186,7 +1186,7 @@ curl -s -X DELETE "$BASE/api/api-calls/01a22a27-adeb-70b4-a37d-98ec429ca351" -H 
 
 - `GET /api/logs` → `{"total":N,"items":[{"time":"RFC3339","level":"…","message":"…","source":"logs.txt|logs.txt.1|…"}]}`。`level` 精确过滤、`q` 子串过滤、`since` 接受 RFC3339；`limit` 默认 50、最大 200，`offset` 默认 0。同时解析方括号文本与 JSON 两种日志格式；日志行按**不可信诊断数据**处理，只展示不执行。
 - `GET /api/logs/config` → `{"max_mb":10,"backups":5,"retention_days":30,"format":"text|json","file_logging_enabled":true,"audit_retention_days":30,"api_call_retention_days":30}`。`file_logging_enabled=false` 表示当前进程未写 `logs.txt`（quiet/debug/关闭落盘），此时查询到的历史文件不代表本次运行。
-- `POST /api/logs/cleanup`（admin）→ `{"ok":true,"removed_serve":N,"removed_audit":N,"removed_api_calls":N,"pruned_active_serve":N,"pruned_active_audit":N,"pruned_active_api_calls":N}`；前者是按 mtime 删除的过期滚动文件数，后者是按记录时间从活动文件移除的过期行数。`GET /api/audit` 现在同时读取 `audit.log` 与 `audit.log.N`，单次查询上限 20 万行。注意：`GET /api/audit` 只读取当前 `<data_dir>/audit.log`，不读轮转归档 `audit.log.N`；离线 `admin-backup` / `admin-restore` 只处理 bbolt，不覆盖 JSON fallback 存储（`web2api.json`）。
+- `POST /api/logs/cleanup`（admin）→ `{"ok":true,"removed_serve":N,"removed_audit":N,"removed_api_calls":N,"pruned_active_serve":N,"pruned_active_audit":N,"pruned_active_api_calls":N}`；前者是按 mtime 删除的过期滚动文件数，后者是按记录时间从活动文件移除的过期行数。`GET /api/audit` 现在同时读取 `audit.log` 与 `audit.log.N`，单次查询上限 20 万行。离线 `admin-backup` / `admin-restore` 只处理 bbolt，不覆盖 JSON fallback 存储（`web2api.json`）。
 - `GET /api/api-calls?method=&path=&status=&key_prefix=&request_id=&since=&limit=&offset=`（viewer+）→ 请求明细（新→旧），支持服务端筛选，`limit` 最大 200；`request_id` 为精确匹配，可与 `GET /api/usage` 的 `request_id` 交叉定位。
 - `GET /api/api-calls/export?format=csv|json&<同检索筛选>`（viewer+）→ 导出附件，使用与检索相同的筛选条件但**不分页**；CSV 表头固定为 `ts,method,path,status,took_ms,ip,key_prefix,actor,request_id`，`format=json` 返回数组。非法 `format` 返回 400。
 - `DELETE /api/api-calls`（admin）→ `{"ok":true,"cleared":N,"removed_archives":N}`：清空全部 API 调用记录（截断当前 `api_calls.log` 并删除全部轮转归档）。不可恢复；审计轨迹仍记录本次操作。
@@ -1323,7 +1323,7 @@ curl -s -X DELETE "$BASE/api/api-calls/01a22a27-adeb-70b4-a37d-98ec429ca351" -H 
 ```python
 import json, random, time, urllib.error, urllib.request
 
-BASE   = "https://radar.ydsdoa.cn/web-tool"
+BASE   = "{BASE}"
 KEY    = "<YOUR_API_KEY>"            # 你的完整密钥
 ENGINE = "baidu"
 URLS   = ["https://a.com", "https://b.com"]   # 每次最多 2 条；多批时按此循环

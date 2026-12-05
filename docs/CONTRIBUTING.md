@@ -30,8 +30,8 @@ go build -o web2api .
 ```bash
 go test ./...                                  # 单测，无需网络/浏览器
 docker compose -f deploy/docker-compose.yml up -d --build
-node deploy/e2e.mjs https://radar.ydsdoa.cn
-node deploy/steady-check.mjs https://radar.ydsdoa.cn 3 20000
+node deploy/e2e.mjs http://127.0.0.1:7000
+node deploy/steady-check.mjs http://127.0.0.1:7000 3 20000
 ```
 
 集成测试由 `testutil.RequireIntegration(t)` 控制（默认跳过）：
@@ -48,21 +48,14 @@ WEB2API_INTEGRATION_TESTS=1 go test -tags=integration ./...
 
 ## 提交 PR
 
-```bash
-gofmt -w <改动目录>
-go vet ./...
-go test ./...
-```
+CI 已在每个 PR 上强制 gofmt、go mod tidy、race 单测、vet、build、golangci-lint、govulncheck、
+前端语法与文档契约检查（见 `.github/workflows/ci.yml`）；不要再到各文档里重复抄一遍命令。
+本地只需额外跑真实链路 `make e2e` / `make steady`（见 `Makefile`）。
 
-文档改动请同步检查：
+新增配置项同步 `docs/CONFIGURATION.md` 与 `docs/ENVIRONMENT.md`；计费、鉴权、bing 查询词等
+面向 Agent 的口径由 `docs/audit/agent-contract-check.py` 在 CI 中检查，不再靠人工清单记忆。
 
-- 根 `README.md`（对外说明）
-- `docs/CONFIGURATION.md`（新增配置项）
-- `docs/TESTING.md`（新增/调整用例）
-
-**文档同步清单（唯一口径三则）**：计费 = 按成功单元（`platform/middleware.go:219-241`）；search 鉴权 = 随 `security.data_plane_auth`（`cmd/serve.go:554-559` + `config.yaml`）；bing 查询词 = 多查询形式回退 + 命中早停（`bing/index_check.go`，`bingIndexQueries`）。改任一口径必须同步六个文件：`README.md`、`README.zh-CN.md`、`docs/API.md`、`docs/AGENT-README.md`、`mcp/llms.txt`、`mcp/openapi.yaml`。
-
-`docs/` 只放对外文档，内部资产（openapi-admin.yaml、audits、design）入 `docs/internal/`。
+`docs/` 只放对外文档；`docs/audit/` 专放 CI 可复核证据与审计报告，其它内部资产（openapi-admin.yaml、design）入 `docs/internal/`。
 
 ## 项目约定
 

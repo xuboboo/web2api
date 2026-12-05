@@ -1,6 +1,6 @@
 # 环境变量与配置项（ENVIRONMENT）
 
-> 本文依据 `cmd/root.go` 中 80 个 `v.SetDefault(...)` 调用整理（含 1 个多行 map）；引擎通用 schema 另列于文末表格，只有代码明确设置默认值的项目才保证可通过对应环境变量覆盖。
+> 本文依据 `cmd/root.go` 中 85 个 `v.SetDefault(...)` 调用整理（含 1 个多行 map）；引擎通用 schema 另列于文末表格，只有代码明确设置默认值的项目才保证可通过对应环境变量覆盖。
 > 命名规则：`WEB2API_` + 键名大写、`.` 换 `_`（例：`platform.admin_password` → `WEB2API_PLATFORM_ADMIN_PASSWORD`）。
 > 优先级：命令行参数 > 环境变量 > 配置文件 > 内置默认值。
 

@@ -57,6 +57,9 @@ jobs:
       - name: Check pacing contract
         run: node docs/audit/pace-checks/check.js
 
+      - name: Check agent-facing doc contracts
+        run: python3 docs/audit/agent-contract-check.py
+
       - name: Audit source contract (fresh rounds)
         run: python3 docs/audit/pace-checks/audit.py 10
 

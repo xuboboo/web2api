@@ -86,7 +86,7 @@ export WEB2API_SERVER_HOST=127.0.0.1 # 最小启动仅本机访问；公网部�
 ## 5. 首次运行验证（逐条都要过）
 
 ```bash
-BASE=https://radar.ydsdoa.cn/web-tool
+BASE={BASE}
 
 # ① 存活
 curl -s $BASE/health

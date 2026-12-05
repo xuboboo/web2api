@@ -1,0 +1,29 @@
+package core
+
+import "testing"
+
+func TestHiddenStressSummarizeIndexJobResults(t *testing.T) {
+	rows := make([]IndexCheckURLResult, 1000)
+	for i := range rows {
+		rows[i] = IndexCheckURLResult{
+			URL: "https://stress.test/" + string(rune(i)),
+			Engines: map[string]IndexCheckEngineOutcome{
+				"baidu": hiddenSuccess(true),
+				"bing":  hiddenSuccess(false),
+				"so360": hiddenError(),
+				"sogou": hiddenSuccess(true),
+			},
+		}
+	}
+	got := SummarizeIndexJobResults(rows)
+	if got.Total != 1000 || got.Indexed != 2000 || got.NotIndexed != 1000 || got.Failed != 1000 {
+		t.Fatalf("stress summary=%+v", got)
+	}
+	if got.ByEngine["baidu"].Indexed != 1000 || got.ByEngine["bing"].NotIndexed != 1000 ||
+		got.ByEngine["so360"].Failed != 1000 || got.ByEngine["sogou"].Indexed != 1000 {
+		t.Fatalf("stress byEngine=%+v", got.ByEngine)
+	}
+	if rows[999].URL == "" {
+		t.Fatal("input mutated")
+	}
+}

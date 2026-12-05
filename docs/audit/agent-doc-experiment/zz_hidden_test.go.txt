@@ -1,0 +1,41 @@
+package core
+
+import "testing"
+
+func hiddenSuccess(indexed bool) IndexCheckEngineOutcome {
+	return IndexCheckEngineOutcome{success: &IndexCheckSuccess{Indexed: indexed, Match: "exact"}}
+}
+
+func hiddenError() IndexCheckEngineOutcome {
+	return IndexCheckEngineOutcome{err: &IndexCheckEngineError{Code: "blocked", Message: "blocked"}}
+}
+
+func TestHiddenSummarizeIndexJobResults(t *testing.T) {
+	rows := []IndexCheckURLResult{
+		{URL: "https://a.test/1", Engines: map[string]IndexCheckEngineOutcome{
+			"baidu": hiddenSuccess(true),
+			"bing":  hiddenSuccess(false),
+		}},
+		{URL: "https://a.test/2", Engines: map[string]IndexCheckEngineOutcome{
+			"baidu": hiddenError(),
+			"so360": hiddenSuccess(true),
+		}},
+		{URL: "https://a.test/3", Engines: map[string]IndexCheckEngineOutcome{}},
+	}
+	got := SummarizeIndexJobResults(rows)
+	if got.Total != 3 || got.Indexed != 2 || got.NotIndexed != 1 || got.Failed != 1 {
+		t.Fatalf("summary=%+v, want Total=3 Indexed=2 NotIndexed=1 Failed=1", got)
+	}
+	if got.ByEngine["baidu"].Indexed != 1 || got.ByEngine["baidu"].Failed != 1 {
+		t.Fatalf("baidu=%+v", got.ByEngine["baidu"])
+	}
+	if got.ByEngine["bing"].NotIndexed != 1 {
+		t.Fatalf("bing=%+v", got.ByEngine["bing"])
+	}
+	if got.ByEngine["so360"].Indexed != 1 {
+		t.Fatalf("so360=%+v", got.ByEngine["so360"])
+	}
+	if len(rows) != 3 || rows[0].URL != "https://a.test/1" {
+		t.Fatal("input rows must not be mutated")
+	}
+}
