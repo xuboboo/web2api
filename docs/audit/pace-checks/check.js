@@ -36,6 +36,7 @@ const checks = [
   ['cancel helper exists', /function cancelPlaygroundRun\(/.test(src)],
   ['in-flight fetch aborts', /c\.abort\(\)/.test(src)],
   ['config pace baidu 120..300', /baidu:\s*\n\s*min_seconds: 120\s*\n\s*max_seconds: 300/.test(cfg)],
+  ['bing safe rate 20 burst 1', /bing:\s*\n\s*(?:#.*\n\s*)*rate_requests: 20\s*\n\s*rate_burst: 1/.test(cfg)],
   ['curl payload shell-escaped', src.includes(".replace(/'/g")],
   ['stop cancels server job', /api\('DELETE', '\/api\/index\/check\/jobs\/'/.test(src)],
   ['stopped status state', /status === 'stopped'/.test(src) && /'已终止'/.test(src)],

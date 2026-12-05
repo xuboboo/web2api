@@ -192,8 +192,11 @@ baidu:
   # No proxy tag means direct traffic
 
 bing:
-  rate_requests: 60
-  rate_burst: 3
+  # 串行实测定稿: 60/3 与 20/1 在并发1、无代理下均 0 验证码/0 冷却/0 降级;
+  # 浏览器单条实际耗时使有效速率约 17-21/min, 20/min + burst1 与实测上限一致,
+  # 且消除突发风险。批量仍按单引擎串行, 不并发拉满。
+  rate_requests: 20
+  rate_burst: 1
   search_box: true # Submit through the homepage; false uses legacy /search URLs (env: WEB2API_BING_SEARCH_BOX)
   # www.bing.com 会 302 到 cn.bing.com，境内可直连；如只想保留国产引擎可改成 disabled: true
   # No proxy tag means direct traffic

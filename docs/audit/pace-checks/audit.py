@@ -48,6 +48,7 @@ def checks(src):
     ('cancel helper exists', 'function cancelPlaygroundRun(' in js),
     ('in-flight fetch aborts', '.abort()' in js),
     ('config pace baidu 120..300', 'min_seconds: 120' in cfg and 'max_seconds: 300' in cfg),
+    ('bing safe rate 20 burst 1', 'rate_requests: 20' in cfg and 'rate_burst: 1' in cfg),
     ('curl payload shell-escaped', ".replace(/'/g" in js),
     ('stop cancels server job', "api('DELETE', '/api/index/check/jobs/'" in js),
     ('stopped status state', "status === 'stopped'" in js and '已终止' in js),

@@ -1,0 +1,129 @@
+{
+  "tag": "batch5",
+  "rate_config": 60,
+  "burst": 3,
+  "batch": 5,
+  "count": 10,
+  "units": 50,
+  "wall_s": 152.6,
+  "effective_rate": 19.7,
+  "api_captcha": 0,
+  "api_429_503": 0,
+  "log_captcha": 0,
+  "log_cooldown": 0,
+  "log_degraded": 0,
+  "clean": true,
+  "captcha_lines": [],
+  "rows": [
+    {
+      "i": 0,
+      "t": "09:46:21",
+      "url": "https://www.qq.com/+https://www.baidu.com/+https://www.sohu.com/+https://www.163.com/+https://www.sina.com.cn/",
+      "batch": 5,
+      "code": 200,
+      "took": 8.0,
+      "indexed": true,
+      "err": null,
+      "cache": null
+    },
+    {
+      "i": 1,
+      "t": "09:46:32",
+      "url": "https://www.jd.com/+https://www.taobao.com/+https://www.zhihu.com/+https://www.bilibili.com/+https://www.weibo.com/",
+      "batch": 5,
+      "code": 200,
+      "took": 11.1,
+      "indexed": false,
+      "err": null,
+      "cache": null
+    },
+    {
+      "i": 2,
+      "t": "09:46:49",
+      "url": "https://news.qq.com/+https://www.toutiao.com/+https://www.xinhuanet.com/+https://www.people.com.cn/+https://www.cctv.com/",
+      "batch": 5,
+      "code": 200,
+      "took": 16.8,
+      "indexed": true,
+      "err": null,
+      "cache": null
+    },
+    {
+      "i": 3,
+      "t": "09:47:04",
+      "url": "https://www.ifeng.com/+https://www.36kr.com/+https://www.cnbeta.com.tw/+https://www.oschina.net/+https://www.csdn.net/",
+      "batch": 5,
+      "code": 200,
+      "took": 15.5,
+      "indexed": true,
+      "err": null,
+      "cache": null
+    },
+    {
+      "i": 4,
+      "t": "09:47:11",
+      "url": "https://www.qq.com/+https://www.baidu.com/+https://www.sohu.com/+https://www.163.com/+https://www.sina.com.cn/",
+      "batch": 5,
+      "code": 200,
+      "took": 6.7,
+      "indexed": true,
+      "err": null,
+      "cache": null
+    },
+    {
+      "i": 5,
+      "t": "09:47:21",
+      "url": "https://www.jd.com/+https://www.taobao.com/+https://www.zhihu.com/+https://www.bilibili.com/+https://www.weibo.com/",
+      "batch": 5,
+      "code": 200,
+      "took": 9.8,
+      "indexed": false,
+      "err": null,
+      "cache": null
+    },
+    {
+      "i": 6,
+      "t": "09:47:37",
+      "url": "https://news.qq.com/+https://www.toutiao.com/+https://www.xinhuanet.com/+https://www.people.com.cn/+https://www.cctv.com/",
+      "batch": 5,
+      "code": 200,
+      "took": 16.0,
+      "indexed": true,
+      "err": null,
+      "cache": null
+    },
+    {
+      "i": 7,
+      "t": "09:48:22",
+      "url": "https://www.ifeng.com/+https://www.36kr.com/+https://www.cnbeta.com.tw/+https://www.oschina.net/+https://www.csdn.net/",
+      "batch": 5,
+      "code": 200,
+      "took": 45.6,
+      "indexed": null,
+      "err": "search_timeout",
+      "cache": null
+    },
+    {
+      "i": 8,
+      "t": "09:48:33",
+      "url": "https://www.qq.com/+https://www.baidu.com/+https://www.sohu.com/+https://www.163.com/+https://www.sina.com.cn/",
+      "batch": 5,
+      "code": 200,
+      "took": 10.4,
+      "indexed": true,
+      "err": null,
+      "cache": null
+    },
+    {
+      "i": 9,
+      "t": "09:48:46",
+      "url": "https://www.jd.com/+https://www.taobao.com/+https://www.zhihu.com/+https://www.bilibili.com/+https://www.weibo.com/",
+      "batch": 5,
+      "code": 200,
+      "took": 12.8,
+      "indexed": false,
+      "err": null,
+      "cache": null
+    }
+  ]
+}

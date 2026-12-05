@@ -250,7 +250,7 @@ stability:
 ```yaml
 baidu: { rate_requests: 5, rate_burst: 1, profile: chrome-win-uhd620,
          index_title_probe: true, cookie_rotate_every: 8, homepage_warm_on_rotate: true }
-bing:  { rate_requests: 60, rate_burst: 3, search_box: true }
+bing:  { rate_requests: 20, rate_burst: 1, search_box: true }
 sogou: { rate_requests: 8,  rate_burst: 1, profile: chrome-win-uhd620 }
 so360: { rate_requests: 5, rate_burst: 1, profile: chrome-win-uhd620 }
 # 批量任务节奏(按引擎覆盖, 随机区间秒): 360 实测 1-3min 间隔零风控,

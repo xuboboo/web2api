@@ -1,0 +1,30 @@
+# 必应（Bing）低频串行安全频率实测
+
+## 方法
+
+沿用 360 已验证的串行探针：每档重启独立服务、清空内存 CaptchaGate、无代理、`app.max_concurrent_requests=1`、单请求串行；同时检查 API 的 captcha/blocked/429/503、服务端日志 captcha/cooldown、以及 `engine_degraded_total` 指标。只有三者全为 0 才判定干净。
+探针：`qa/bing-rate/probe_bing_serial.py`；机器可读数据：`docs/audit/bing-rate/*.json`。
+
+## 数据
+
+| 档位 | 配置 rate/burst | 批量 | 单元数 | 有效速率 | API captcha | 503 | 日志 captcha | 日志冷却 | 结论 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| cur60 | 60/3 | 1 | 20 | 20.7/min | 0 | 0 | 0 | 0 | 干净 |
+| max1 | 120/3 | 1 | 20 | 17.4/min | 0 | 0 | 0 | 0 | 干净 |
+| batch5 | 60/3 | 5 | 50 | 19.7/min | 0 | 0 | 0 | 0 | 干净 |
+| safe20 | 20/1 | 1 | 20 | 15.3/min | 0 | 0 | 0 | 0 | 干净 |
+| safe20-r2 | 20/1 | 1 | 20 | 16.7/min | 0 | 0 | 0 | 0 | 干净 |
+| safe20-r3 | 20/1 | 1 | 20 | 16.6/min | 0 | 0 | 0 | 0 | 干净 |
+| safe20-b5 | 20/1 | 5 | 50 | 15.4/min | 0 | 0 | 0 | 0 | 干净 |
+
+## 结论
+
+- 并发 1、无代理时，浏览器单条实际耗时使必应有效速率稳定在 **17–21/min**；把配置 rate 拉到 60/120 并不会提高实际吞吐，只会放宽突发预算。
+- 当前线上 60/min + burst3 实测干净，但 burst3 与实测速率不一致，存在人为突发时放宽风险。
+- **定稿安全策略**：`bing.rate_requests: 20`、`bing.rate_burst: 1`、`app.max_concurrent_requests: 1`、不配置代理；单条请求或 ≤5 条串行批量。无需靠并发或代理拉满。
+- 20/min + burst1 连续三次 20 单元验证均 0 captcha、0 冷却、0 降级；5 条串行批量同样干净（其中高负载档偶发一次 `search_timeout`，非风控信号）。
+
+## 落地与验证
+
+- 已写入 `config.yaml` 与 `docs/CONFIGURATION.md`，并在 `docs/audit/pace-checks/check.js`/`audit.py` 增加回归检查（45/45，100 轮 4500/4500）。
+- 重建二进制、部署到本机 7000 后，使用同一探针按最终配置再次实测，确认生效。
