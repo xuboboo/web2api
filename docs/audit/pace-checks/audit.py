@@ -7,7 +7,8 @@ ROOT = Path(__file__).resolve().parents[3]
 TARGETS = [
   'web/admin/assets/app.js', 'config.yaml', 'platform/model.go', 'platform/model_test.go',
   'docs/API.md', 'docs/CONFIGURATION.md', 'docs/audit/2026-12-05_pace-360-baidu.md',
-  'docs/audit/pace-checks/check.js',
+  'docs/audit/pace-checks/check.js', 'core/index_job_csv_i18n.go',
+  'core/index_job_http.go', 'mcp/openapi.yaml',
   'core/middleware.go', 'platform/store_bolt.go', 'platform/job_submit.go',
   'mcp/tools.go', 'cmd/serve.go',
 ]
@@ -71,6 +72,9 @@ def checks(src):
     ('run state guard', 'pgState.running' in js and 'if (pgState.running) cancelPlaygroundRun();' in js),
     ('schedule rejects credential URLs', 'p.username || p.password' in js),
     ('terminal job status text', 'job_cancelled' in js and '任务已取消' in js),
+    ('csv default Chinese headers', '待查网址' in src['core/index_job_csv_i18n.go']['text'] and '"百度"' in src['core/index_job_csv_i18n.go']['text'] and '-收录状态' in src['core/index_job_csv_i18n.go']['text']),
+    ('csv readable error labels', '验证码/反爬拦截' in src['core/index_job_csv_i18n.go']['text'] and '引擎冷却中' in src['core/index_job_csv_i18n.go']['text']),
+    ('csv raw language switch', 'lang=en' in src['docs/API.md']['text'] and 'style = CSVRaw' in src['core/index_job_http.go']['text']),
     ('429/503 default Retry-After', 'retryAfter <= 0 && (code == fiber.StatusTooManyRequests' in src['core/middleware.go']['text']),
     ('bolt ForEach mutation avoided', 'var stale [][]byte' in src['platform/store_bolt.go']['text'] and 'bucket.Delete(k)' in src['platform/store_bolt.go']['text']),
     ('platform cap injectable', 'func SetMaxBilledIndexJobURLs' in src['platform/job_submit.go']['text'] and 'platform.SetMaxBilledIndexJobURLs(config.IndexJobs.MaxURLs)' in src['cmd/serve.go']['text']),

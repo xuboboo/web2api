@@ -10,6 +10,9 @@ const bolt = fs.readFileSync(path.join(root, 'platform/store_bolt.go'), 'utf8');
 const submit = fs.readFileSync(path.join(root, 'platform/job_submit.go'), 'utf8');
 const mcptools = fs.readFileSync(path.join(root, 'mcp/tools.go'), 'utf8');
 const serve = fs.readFileSync(path.join(root, 'cmd/serve.go'), 'utf8');
+const csvI18n = fs.readFileSync(path.join(root, 'core/index_job_csv_i18n.go'), 'utf8');
+const csvHTTP = fs.readFileSync(path.join(root, 'core/index_job_http.go'), 'utf8');
+const apiDoc = fs.readFileSync(path.join(root, 'docs/API.md'), 'utf8');
 const checks = [
   ['batch UI has so360 option', /value: 'so360', text: '360 搜索'/.test(src)],
   ['batch UI default includes so360', /value: 'baidu,so360', text: '百度 \+ 360', selected: true/.test(src)],
@@ -45,6 +48,9 @@ const checks = [
   ['polling controllers not globally aborted', /opts\.timeoutMs > 0 && typeof opts\.onController === 'function'/.test(src)],
   ['job GET calls pass null body', !/api\('GET', '\/api\/index\/check\/jobs\/' \+ encodeURIComponent\(jobID\), \{/.test(src)],
   ['poll only on completion change', /completed === lastCompleted/.test(src)],
+  ['csv default Chinese headers', /待查网址/.test(csvI18n) && /"百度"/.test(csvI18n) && /-收录状态/.test(csvI18n)],
+  ['csv readable error labels', /验证码\/反爬拦截/.test(csvI18n) && /引擎冷却中/.test(csvI18n)],
+  ['csv raw language switch', /lang=en/.test(apiDoc) && /style = CSVRaw/.test(csvHTTP)],
   ['curl payload shell-escaped', src.includes(".replace(/'/g")],
   ['stop cancels server job', /api\('DELETE', '\/api\/index\/check\/jobs\/'/.test(src)],
   ['stopped status state', /status === 'stopped'/.test(src) && /'已终止'/.test(src)],

@@ -333,7 +333,7 @@ curl "{BASE}/v1/index/check?url=https%3A%2F%2Fexample.com%2F&engines=360" \
 **GET `/v1/index/check/jobs/{id}/results`** — 结果
 
 - 默认 JSON 含 `job_id`、`status`、`total`、`offset`、`count`、`results`。目前只返回已落盘的结果，可在任务运行中读取。用 `offset`（从 0 开始）与 `limit` 分页，向下翻页时按实际 `count` 增加偏移。按 `url` 关联提交记录，重试后的写入顺序可能变化。
-- `?format=csv`：直接下载 Excel 可打开的 CSV（UTF-8 BOM + CRLF），列形如 `url,baidu_indexed,baidu_match,baidu_matched_result_url,baidu_total_results,baidu_error`。
+- `?format=csv`：直接下载 Excel 可打开的 CSV（UTF-8 BOM + CRLF）。默认中文表头/值，例如 `待查网址,百度-收录状态,百度-匹配方式,百度-命中网址,百度-结果数,百度-错误`，值为 `已收录/未收录`、`精确匹配/无`、`验证码/反爬拦截（captcha_detected）` 等；需要机器原始字段时追加 `&lang=en`，恢复旧英文表头与枚举值。
 
 **GET `/v1/index/check/jobs`** — 最近任务（`?limit=` 默认 50，最大 500）
 

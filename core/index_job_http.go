@@ -133,6 +133,10 @@ func (s *Server) IndexJobResultsHandler(c *fiber.Ctx) error {
 			return &APIError{HTTPStatus: 500, ErrorCode: "internal_error", Reason: "INTERNAL", Message: "cannot read job results"}
 		}
 		engines := s.jobEngineNames(job)
+		style := CSVChinese
+		if strings.EqualFold(strings.TrimSpace(c.Query("lang")), "en") || strings.EqualFold(strings.TrimSpace(c.Query("style")), "raw") {
+			style = CSVRaw
+		}
 		c.Set(fiber.HeaderContentType, "text/csv; charset=utf-8")
 		c.Set(fiber.HeaderContentDisposition, fmt.Sprintf("attachment; filename=%q", job.ID+".csv"))
 		jobID := job.ID
@@ -144,7 +148,7 @@ func (s *Server) IndexJobResultsHandler(c *fiber.Ctx) error {
 					}
 				}()
 			}
-			if err := StreamJobCSV(w, f, size, engines, offset, limit); err != nil {
+			if err := StreamJobCSV(w, f, size, engines, offset, limit, style); err != nil {
 				WithRequest(context.Background()).WithError(err).WithField("job_id", jobID).Warn("cannot stream job CSV")
 			}
 		})

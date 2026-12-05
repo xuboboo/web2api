@@ -490,17 +490,30 @@ func TestIndexJobCSV(t *testing.T) {
 	if len(lines) != 3 {
 		t.Fatalf("CSV lines = %d, want header + 2 rows: %q", len(lines), out)
 	}
-	if !strings.Contains(lines[0], "baidu_indexed") {
-		t.Errorf("header missing engine columns: %q", lines[0])
+	if !strings.Contains(lines[0], "百度-收录状态") {
+		t.Errorf("Chinese header missing engine columns: %q", lines[0])
 	}
-	if !strings.Contains(lines[1], "true,exact,https://example.test/1,9,") {
-		t.Errorf("indexed row = %q", lines[1])
+	if !strings.Contains(lines[1], "已收录,精确匹配,https://example.test/1,9,—") {
+		t.Errorf("Chinese indexed row = %q", lines[1])
 	}
 	if !strings.Contains(lines[2], "\"https://example.test/2,quoted\"") {
 		t.Errorf("comma in URL must be quoted: %q", lines[2])
 	}
-	if !strings.Contains(lines[2], "captcha_detected") {
-		t.Errorf("error row must carry the code: %q", lines[2])
+	if !strings.Contains(lines[2], "验证码/反爬拦截（captcha_detected）") {
+		t.Errorf("Chinese error row must carry a readable label and raw code: %q", lines[2])
+	}
+}
+
+func TestIndexJobCSVRawStylePreserved(t *testing.T) {
+	rows := []IndexCheckURLResult{{URL: "https://example.test/1", Engines: map[string]IndexCheckEngineOutcome{
+		"baidu": {success: &IndexCheckSuccess{Indexed: true, Match: IndexMatchExact, MatchedResultURL: "https://example.test/1", TotalResults: 9}},
+	}}}
+	out := string(WriteCSV(rows, []string{"baidu"}, CSVRaw))
+	if !strings.Contains(out, "baidu_indexed,baidu_match,baidu_matched_result_url,baidu_total_results,baidu_error") {
+		t.Fatalf("raw header changed: %q", out)
+	}
+	if !strings.Contains(out, "true,exact,https://example.test/1,9,") {
+		t.Errorf("raw row changed: %q", out)
 	}
 }
 

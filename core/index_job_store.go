@@ -349,8 +349,8 @@ func (s *IndexJobStore) OpenResultsSnapshot(jobID string) (*os.File, int64, erro
 }
 
 // StreamJobCSV writes a page from a fixed result snapshot in completion order.
-func StreamJobCSV(w io.Writer, f *os.File, size int64, engines []string, offset, limit int) error {
-	if _, err := w.Write(WriteCSV(nil, engines)); err != nil {
+func StreamJobCSV(w io.Writer, f *os.File, size int64, engines []string, offset, limit int, style ...CSVStyle) error {
+	if _, err := w.Write(WriteCSV(nil, engines, style...)); err != nil {
 		return err
 	}
 	if f == nil {
@@ -368,7 +368,7 @@ func StreamJobCSV(w io.Writer, f *os.File, size int64, engines []string, offset,
 			seen++
 			continue
 		}
-		if _, err := io.WriteString(w, csvJobRow(row, engines)); err != nil {
+		if _, err := io.WriteString(w, csvJobRow(row, engines, style...)); err != nil {
 			return err
 		}
 		written++
@@ -475,36 +475,68 @@ func (s *IndexJobStore) Delete(jobID string) error {
 }
 
 // WriteCSV renders job rows as an Excel-friendly CSV (UTF-8 BOM, CRLF).
-func WriteCSV(rows []IndexCheckURLResult, engines []string) []byte {
+func WriteCSV(rows []IndexCheckURLResult, engines []string, style ...CSVStyle) []byte {
+	selected := csvStyleFrom(style)
 	var b strings.Builder
 	b.WriteString("\ufeff")
-	header := []string{"url"}
-	for _, engine := range engines {
-		header = append(header, engine+"_indexed", engine+"_match", engine+"_matched_result_url", engine+"_total_results", engine+"_error")
+	header := csvRawHeader(engines)
+	if selected == CSVChinese {
+		header = csvChineseHeader(engines)
 	}
 	b.WriteString(strings.Join(header, ","))
 	b.WriteString("\r\n")
 	for _, row := range rows {
-		b.WriteString(csvJobRow(row, engines))
+		b.WriteString(csvJobRow(row, engines, selected))
 	}
 	return []byte(b.String())
 }
 
-func csvJobRow(row IndexCheckURLResult, engines []string) string {
+func csvJobRow(row IndexCheckURLResult, engines []string, style ...CSVStyle) string {
+	selected := csvStyleFrom(style)
 	fields := []string{SpreadsheetCSVCell(row.URL)}
 	for _, engine := range engines {
 		outcome, ok := row.Engines[engine]
 		if !ok {
-			fields = append(fields, "", "", "", "", "")
+			if selected == CSVChinese {
+				fields = append(fields, "未查询", "—", "—", "—", "—")
+			} else {
+				fields = append(fields, "", "", "", "", "")
+			}
 			continue
 		}
 		success, engineErr := outcome.Verdict()
 		if engineErr != nil {
-			fields = append(fields, "", "", "", "", SpreadsheetCSVCell(engineErr.Code))
+			if selected == CSVChinese {
+				fields = append(fields, "查询失败", "—", "—", "—", SpreadsheetCSVCell(csvErrorLabel(engineErr.Code)))
+			} else {
+				fields = append(fields, "", "", "", "", SpreadsheetCSVCell(engineErr.Code))
+			}
 			continue
 		}
 		if success == nil {
-			fields = append(fields, "", "", "", "", "")
+			if selected == CSVChinese {
+				fields = append(fields, "未知", "—", "—", "—", "—")
+			} else {
+				fields = append(fields, "", "", "", "", "")
+			}
+			continue
+		}
+		if selected == CSVChinese {
+			indexed := "未收录"
+			if success.Indexed {
+				indexed = "已收录"
+			}
+			hit := "—"
+			if success.MatchedResultURL != "" {
+				hit = SpreadsheetCSVCell(success.MatchedResultURL)
+			}
+			fields = append(fields,
+				indexed,
+				SpreadsheetCSVCell(csvMatchLabel(success.Match)),
+				hit,
+				fmt.Sprintf("%d", success.TotalResults),
+				"—",
+			)
 			continue
 		}
 		fields = append(fields,

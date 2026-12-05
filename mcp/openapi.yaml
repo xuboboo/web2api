@@ -429,7 +429,7 @@ paths:
         * `urls` ≤ 20：同一引擎按 URL 顺序逐条执行，不同引擎可并行。整批完成后一次返回 JSON，无逐条响应。
           百度默认每分钟 5 次、突发 1，20 条约需 4 分钟，实际耗时受响应和重试影响。
         * `urls` > 20 且开启 `index_jobs`:返回 **202** + `job_id`;之后用
-          `GET /v1/index/check/jobs/{id}` 查进度、`/results` 取结果(可 `?format=csv`)。
+          `GET /v1/index/check/jobs/{id}` 查进度、`/results` 取结果(`?format=csv` 默认中文表头与中文值；`?format=csv&lang=en` 保留机器原始字段)。
         * `async=1` 可将 1–20 条请求主动入队。任务队列关闭时返回 501。
         * 未开启任务队列时 > 20 返回 400 `TOO_MANY_URLS`。
 
