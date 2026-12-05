@@ -33,7 +33,7 @@ func TestRebuildUsageIndexRemovesAllStaleDayKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reopened.Close()
+	defer func() { _ = reopened.Close() }()
 	count := 0
 	if err := reopened.db.View(func(tx *bolt.Tx) error {
 		return tx.Bucket(boltBucketName(bucketUsageDaily)).ForEach(func(_, _ []byte) error {
