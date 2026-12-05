@@ -32,3 +32,17 @@
 ## 部署后真实验证
 
 本机 `127.0.0.1:7000` 用干净 HEAD `f7ef73b3563a` 重建并加载 `bing.rate_requests=20`/`rate_burst=1` 后，按 3 秒间隔串行提交 20 次必应收录查询：HTTP 全 200，0 captcha，0 429/503，0 降级指标，有效速率 16.6/min，判定干净。证据：`docs/audit/bing-rate/local-deploy-verify.json`。
+
+## 当前配置 5 轮复核（2026-12-05 12:43 后）
+
+对已部署本机 `127.0.0.1:7000`（`bing.rate_requests=20`、`rate_burst=1`、`max_concurrent_requests=1`）再做 5 轮 × 20 条串行真实查询，共 100 个单元，耗时 348.5 秒。
+
+| 轮次 | 单元 | 有效速率 | API captcha | 429/503 | 降级指标 | 结论 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 20 | 17.3/min | 0 | 0 | 0 | 干净 |
+| 2 | 20 | 17.9/min | 0 | 0 | 0 | 干净 |
+| 3 | 20 | 17.1/min | 0 | 0 | 0 | 干净 |
+| 4 | 20 | 16.7/min | 0 | 0 | 0 | 干净 |
+| 5 | 20 | 17.2/min | 0 | 0 | 0 | 干净 |
+
+服务端运行日志无 captcha/cooldown 行。证据：`docs/audit/bing-rate/live-rounds-20261205.json`。

@@ -1,0 +1,879 @@
+{
+  "target": "127.0.0.1:7000",
+  "config": "bing.rate_requests=20, rate_burst=1, max_concurrent_requests=1",
+  "total_units": 100,
+  "all_clean": true,
+  "wall_s": 348.5,
+  "rounds": [
+    {
+      "summary": {
+        "round": 1,
+        "units": 20,
+        "wall_s": 69.2,
+        "effective_rate": 17.3,
+        "api_captcha": 0,
+        "api_429_503": 0,
+        "bad_metric": [],
+        "clean": true
+      },
+      "rows": [
+        {
+          "i": 0,
+          "t": "12:46:40",
+          "code": 200,
+          "took": 3.7,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 1,
+          "t": "12:46:42",
+          "code": 200,
+          "took": 1.5,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 2,
+          "t": "12:46:44",
+          "code": 200,
+          "took": 2.0,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 3,
+          "t": "12:46:47",
+          "code": 200,
+          "took": 2.1,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 4,
+          "t": "12:46:50",
+          "code": 200,
+          "took": 2.1,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 5,
+          "t": "12:46:56",
+          "code": 200,
+          "took": 4.8,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 6,
+          "t": "12:46:58",
+          "code": 200,
+          "took": 1.4,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 7,
+          "t": "12:47:01",
+          "code": 200,
+          "took": 3.0,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 8,
+          "t": "12:47:04",
+          "code": 200,
+          "took": 2.9,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 9,
+          "t": "12:47:07",
+          "code": 200,
+          "took": 3.0,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 10,
+          "t": "12:47:13",
+          "code": 200,
+          "took": 5.9,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 11,
+          "t": "12:47:14",
+          "code": 200,
+          "took": 1.4,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 12,
+          "t": "12:47:20",
+          "code": 200,
+          "took": 6.6,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 13,
+          "t": "12:47:25",
+          "code": 200,
+          "took": 4.7,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 14,
+          "t": "12:47:27",
+          "code": 200,
+          "took": 1.7,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 15,
+          "t": "12:47:30",
+          "code": 200,
+          "took": 3.1,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 16,
+          "t": "12:47:36",
+          "code": 200,
+          "took": 5.6,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 17,
+          "t": "12:47:40",
+          "code": 200,
+          "took": 4.6,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 18,
+          "t": "12:47:44",
+          "code": 200,
+          "took": 4.0,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 19,
+          "t": "12:47:46",
+          "code": 200,
+          "took": 1.5,
+          "err": null,
+          "indexed": true
+        }
+      ]
+    },
+    {
+      "summary": {
+        "round": 2,
+        "units": 20,
+        "wall_s": 67.2,
+        "effective_rate": 17.9,
+        "api_captcha": 0,
+        "api_429_503": 0,
+        "bad_metric": [],
+        "clean": true
+      },
+      "rows": [
+        {
+          "i": 0,
+          "t": "12:47:49",
+          "code": 200,
+          "took": 2.9,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 1,
+          "t": "12:47:52",
+          "code": 200,
+          "took": 2.9,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 2,
+          "t": "12:47:55",
+          "code": 200,
+          "took": 3.0,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 3,
+          "t": "12:47:58",
+          "code": 200,
+          "took": 3.0,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 4,
+          "t": "12:48:00",
+          "code": 200,
+          "took": 2.8,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 5,
+          "t": "12:48:06",
+          "code": 200,
+          "took": 5.6,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 6,
+          "t": "12:48:08",
+          "code": 200,
+          "took": 1.4,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 7,
+          "t": "12:48:11",
+          "code": 200,
+          "took": 3.0,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 8,
+          "t": "12:48:14",
+          "code": 200,
+          "took": 3.1,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 9,
+          "t": "12:48:16",
+          "code": 200,
+          "took": 2.8,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 10,
+          "t": "12:48:22",
+          "code": 200,
+          "took": 5.7,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 11,
+          "t": "12:48:24",
+          "code": 200,
+          "took": 1.4,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 12,
+          "t": "12:48:29",
+          "code": 200,
+          "took": 5.6,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 13,
+          "t": "12:48:33",
+          "code": 200,
+          "took": 4.0,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 14,
+          "t": "12:48:35",
+          "code": 200,
+          "took": 1.4,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 15,
+          "t": "12:48:38",
+          "code": 200,
+          "took": 3.0,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 16,
+          "t": "12:48:43",
+          "code": 200,
+          "took": 5.8,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 17,
+          "t": "12:48:47",
+          "code": 200,
+          "took": 3.9,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 18,
+          "t": "12:48:51",
+          "code": 200,
+          "took": 3.9,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 19,
+          "t": "12:48:53",
+          "code": 200,
+          "took": 1.5,
+          "err": null,
+          "indexed": true
+        }
+      ]
+    },
+    {
+      "summary": {
+        "round": 3,
+        "units": 20,
+        "wall_s": 70.2,
+        "effective_rate": 17.1,
+        "api_captcha": 0,
+        "api_429_503": 0,
+        "bad_metric": [],
+        "clean": true
+      },
+      "rows": [
+        {
+          "i": 0,
+          "t": "12:48:56",
+          "code": 200,
+          "took": 2.8,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 1,
+          "t": "12:48:59",
+          "code": 200,
+          "took": 2.8,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 2,
+          "t": "12:49:02",
+          "code": 200,
+          "took": 2.8,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 3,
+          "t": "12:49:05",
+          "code": 200,
+          "took": 2.9,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 4,
+          "t": "12:49:08",
+          "code": 200,
+          "took": 2.9,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 5,
+          "t": "12:49:14",
+          "code": 200,
+          "took": 5.8,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 6,
+          "t": "12:49:15",
+          "code": 200,
+          "took": 1.2,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 7,
+          "t": "12:49:18",
+          "code": 200,
+          "took": 3.3,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 8,
+          "t": "12:49:21",
+          "code": 200,
+          "took": 2.8,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 9,
+          "t": "12:49:24",
+          "code": 200,
+          "took": 3.0,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 10,
+          "t": "12:49:30",
+          "code": 200,
+          "took": 5.8,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 11,
+          "t": "12:49:31",
+          "code": 200,
+          "took": 1.4,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 12,
+          "t": "12:49:37",
+          "code": 200,
+          "took": 6.2,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 13,
+          "t": "12:49:42",
+          "code": 200,
+          "took": 4.8,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 14,
+          "t": "12:49:44",
+          "code": 200,
+          "took": 2.0,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 15,
+          "t": "12:49:48",
+          "code": 200,
+          "took": 3.8,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 16,
+          "t": "12:49:53",
+          "code": 200,
+          "took": 4.6,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 17,
+          "t": "12:49:57",
+          "code": 200,
+          "took": 4.3,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 18,
+          "t": "12:50:01",
+          "code": 200,
+          "took": 4.4,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 19,
+          "t": "12:50:03",
+          "code": 200,
+          "took": 1.7,
+          "err": null,
+          "indexed": true
+        }
+      ]
+    },
+    {
+      "summary": {
+        "round": 4,
+        "units": 20,
+        "wall_s": 71.9,
+        "effective_rate": 16.7,
+        "api_captcha": 0,
+        "api_429_503": 0,
+        "bad_metric": [],
+        "clean": true
+      },
+      "rows": [
+        {
+          "i": 0,
+          "t": "12:50:06",
+          "code": 200,
+          "took": 2.9,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 1,
+          "t": "12:50:09",
+          "code": 200,
+          "took": 2.9,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 2,
+          "t": "12:50:12",
+          "code": 200,
+          "took": 2.8,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 3,
+          "t": "12:50:15",
+          "code": 200,
+          "took": 2.8,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 4,
+          "t": "12:50:18",
+          "code": 200,
+          "took": 2.8,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 5,
+          "t": "12:50:24",
+          "code": 200,
+          "took": 5.8,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 6,
+          "t": "12:50:28",
+          "code": 200,
+          "took": 4.5,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 7,
+          "t": "12:50:30",
+          "code": 200,
+          "took": 1.5,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 8,
+          "t": "12:50:33",
+          "code": 200,
+          "took": 2.8,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 9,
+          "t": "12:50:36",
+          "code": 200,
+          "took": 3.1,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 10,
+          "t": "12:50:42",
+          "code": 200,
+          "took": 5.8,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 11,
+          "t": "12:50:43",
+          "code": 200,
+          "took": 1.4,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 12,
+          "t": "12:50:49",
+          "code": 200,
+          "took": 5.7,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 13,
+          "t": "12:50:54",
+          "code": 200,
+          "took": 5.8,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 14,
+          "t": "12:50:56",
+          "code": 200,
+          "took": 1.4,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 15,
+          "t": "12:50:59",
+          "code": 200,
+          "took": 3.1,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 16,
+          "t": "12:51:05",
+          "code": 200,
+          "took": 6.0,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 17,
+          "t": "12:51:09",
+          "code": 200,
+          "took": 4.4,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 18,
+          "t": "12:51:14",
+          "code": 200,
+          "took": 4.3,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 19,
+          "t": "12:51:15",
+          "code": 200,
+          "took": 1.4,
+          "err": null,
+          "indexed": true
+        }
+      ]
+    },
+    {
+      "summary": {
+        "round": 5,
+        "units": 20,
+        "wall_s": 69.8,
+        "effective_rate": 17.2,
+        "api_captcha": 0,
+        "api_429_503": 0,
+        "bad_metric": [],
+        "clean": true
+      },
+      "rows": [
+        {
+          "i": 0,
+          "t": "12:51:18",
+          "code": 200,
+          "took": 3.0,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 1,
+          "t": "12:51:21",
+          "code": 200,
+          "took": 3.0,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 2,
+          "t": "12:51:24",
+          "code": 200,
+          "took": 3.0,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 3,
+          "t": "12:51:27",
+          "code": 200,
+          "took": 2.9,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 4,
+          "t": "12:51:30",
+          "code": 200,
+          "took": 3.1,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 5,
+          "t": "12:51:36",
+          "code": 200,
+          "took": 5.9,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 6,
+          "t": "12:51:38",
+          "code": 200,
+          "took": 1.6,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 7,
+          "t": "12:51:40",
+          "code": 200,
+          "took": 2.8,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 8,
+          "t": "12:51:43",
+          "code": 200,
+          "took": 3.0,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 9,
+          "t": "12:51:47",
+          "code": 200,
+          "took": 3.1,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 10,
+          "t": "12:51:52",
+          "code": 200,
+          "took": 5.8,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 11,
+          "t": "12:51:54",
+          "code": 200,
+          "took": 1.4,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 12,
+          "t": "12:52:00",
+          "code": 200,
+          "took": 6.0,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 13,
+          "t": "12:52:04",
+          "code": 200,
+          "took": 4.4,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 14,
+          "t": "12:52:06",
+          "code": 200,
+          "took": 1.5,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 15,
+          "t": "12:52:08",
+          "code": 200,
+          "took": 2.9,
+          "err": null,
+          "indexed": true
+        },
+        {
+          "i": 16,
+          "t": "12:52:14",
+          "code": 200,
+          "took": 5.8,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 17,
+          "t": "12:52:19",
+          "code": 200,
+          "took": 4.6,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 18,
+          "t": "12:52:23",
+          "code": 200,
+          "took": 4.6,
+          "err": null,
+          "indexed": false
+        },
+        {
+          "i": 19,
+          "t": "12:52:25",
+          "code": 200,
+          "took": 1.4,
+          "err": null,
+          "indexed": true
+        }
+      ]
+    }
+  ]
+}
