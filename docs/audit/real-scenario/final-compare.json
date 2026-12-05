@@ -1,0 +1,91 @@
+{
+  "job_id": "job_06ad75dd4db81d35b06b192ace86b3f8685c11be",
+  "online_units": 15,
+  "batch_units": 15,
+  "diff_count": 4,
+  "diffs": [
+    {
+      "key": [
+        "http://www.onlinedown.net/article/10049056.html",
+        "bing"
+      ],
+      "online": {
+        "error": null,
+        "indexed": false,
+        "match": "none",
+        "matched_url": "",
+        "total": 20
+      },
+      "batch": {
+        "error": null,
+        "indexed": false,
+        "match": "none",
+        "matched_url": "",
+        "total": 22
+      }
+    },
+    {
+      "key": [
+        "http://www.onlinedown.net/article/10049057.html",
+        "so360"
+      ],
+      "online": {
+        "error": null,
+        "indexed": false,
+        "match": "none",
+        "matched_url": "",
+        "total": 7
+      },
+      "batch": {
+        "error": "engine_cooldown",
+        "indexed": null,
+        "match": null,
+        "matched_url": null,
+        "total": null
+      }
+    },
+    {
+      "key": [
+        "http://www.onlinedown.net/article/10049058.html",
+        "bing"
+      ],
+      "online": {
+        "error": null,
+        "indexed": false,
+        "match": "none",
+        "matched_url": "",
+        "total": 20
+      },
+      "batch": {
+        "error": null,
+        "indexed": false,
+        "match": "none",
+        "matched_url": "",
+        "total": 19
+      }
+    },
+    {
+      "key": [
+        "http://www.onlinedown.net/article/10049071.html",
+        "bing"
+      ],
+      "online": {
+        "error": null,
+        "indexed": false,
+        "match": "none",
+        "matched_url": "",
+        "total": 19
+      },
+      "batch": {
+        "error": null,
+        "indexed": false,
+        "match": "none",
+        "matched_url": "",
+        "total": 20
+      }
+    }
+  ],
+  "csv_zh_header": "待查网址,百度-收录状态,百度-匹配方式,百度-命中网址,百度-结果数,百度-错误,必应-收录状态,必应-匹配方式,必应-命中网址,必应-结果数,必应-错误,360搜索-收录状态,360搜索-匹配方式,360搜索-命中网址,360搜索-结果数,360搜索-错误",
+  "csv_en_header": "url,baidu_indexed,baidu_match,baidu_matched_result_url,baidu_total_results,baidu_error,bing_indexed,bing_match,bing_matched_result_url,bing_total_results,bing_error,so360_indexed,so360_match,so360_matched_result_url,so360_total_results,so360_error",
+  "pass": false
+}
