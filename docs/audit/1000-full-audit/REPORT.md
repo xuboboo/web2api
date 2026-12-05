@@ -23,4 +23,6 @@
 
 没有遗留代码缺陷。发现的队列阻塞已修复并自动化防回归；全量闸门、1000 轮审计、E2E 与真实业务链路全部通过。
 
-证据：`gates.log`、`1000-rounds-summary.json`、两份 `platform-*.json` E2E 报告与 `chain-result.json`。
+最终部署：修复后的 `2385ded` 已重建并部署到本机 `127.0.0.1:7000`；部署后 E2E 30/30 通过，真实业务链路 11/11 检查通过（同步查询、异步任务完成、中文 CSV、`lang=en` 兼容）。
+
+证据：`gates.log`、`1000-rounds-summary.json`、两份 `platform-*.json` E2E 报告、`platform-final-deploy.json` 与 `chain-result.json`。
