@@ -1,6 +1,6 @@
 from web2api import Web2API
 
-with Web2API(base_url="https://radar.ydsdoa.cn") as client:
+with Web2API(base_url="http://127.0.0.1:7000") as client:
     response = client.search(
         engine="google",
         text="open source search api",

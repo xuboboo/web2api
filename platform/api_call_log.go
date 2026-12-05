@@ -719,9 +719,11 @@ func (p *Platform) handleAPICallsExport(c *fiber.Ctx) error {
 	_ = w.Write([]string{"ts", "method", "path", "status", "took_ms", "ip", "key_prefix", "actor", "request_id"})
 	for _, e := range items {
 		_ = w.Write([]string{
-			e.TS.Format(time.RFC3339Nano), e.Method, e.Path,
-			itoa(e.Status), strconv.FormatInt(e.TookMS, 10), e.IP,
-			e.KeyPrefix, e.Actor, e.RequestID,
+			core.SpreadsheetCSVCell(e.TS.Format(time.RFC3339Nano)),
+			core.SpreadsheetCSVCell(e.Method), core.SpreadsheetCSVCell(e.Path),
+			core.SpreadsheetCSVCell(itoa(e.Status)), core.SpreadsheetCSVCell(strconv.FormatInt(e.TookMS, 10)),
+			core.SpreadsheetCSVCell(e.IP), core.SpreadsheetCSVCell(e.KeyPrefix),
+			core.SpreadsheetCSVCell(e.Actor), core.SpreadsheetCSVCell(e.RequestID),
 		})
 	}
 	w.Flush()

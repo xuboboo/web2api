@@ -479,6 +479,23 @@ func TestIndexJobCancel(t *testing.T) {
 	}
 }
 
+func TestWaitForEnginesWaitsOnAnyCoolingEngine(t *testing.T) {
+	baidu := &indexEngineMock{name: "baidu", initialized: true}
+	bing := &indexEngineMock{name: "bing", initialized: true}
+	engines := []SearchEngine{baidu, bing}
+	cfg := DefaultResilientConfig()
+	rs := NewResilientSearcher(engines, cfg)
+	m := NewIndexJobManager(t.TempDir(), engines, rs, IndexJobOptions{Chunk: 2, WaitPollCap: time.Minute})
+	rs.ForceCooldown("baidu", 2)
+	if wait := m.waitForEngines(engines); wait <= 0 {
+		t.Fatalf("mixed-engine job must wait while one engine is cooling, got %s", wait)
+	}
+	rs.ResetCooldown("baidu")
+	if wait := m.waitForEngines(engines); wait != 0 {
+		t.Fatalf("healthy engines should not wait, got %s", wait)
+	}
+}
+
 func TestIndexJobRetryClassification(t *testing.T) {
 	m := &IndexJobManager{opts: IndexJobOptions{}.normalized()}
 	cases := []struct {

@@ -1300,8 +1300,8 @@ paths:
     post:
       tags: [admin]
       operationId: playgroundCheck
-      summary: 面板在线调试收录检测(JWT,按每次成功调用计 1 单元)
-      description: 复用 /v1/index/check 同一编排(CheckIndexBatch),响应结构与 /v1/index/check 完全一致;面板调试按每次成功调用计 1 单元。
+      summary: 面板在线调试收录检测(JWT,不计费)
+      description: 复用 /v1/index/check 同一编排(CheckIndexBatch),响应结构与 /v1/index/check 完全一致;面板调试不计费。
       security:
         - BearerAuth: []
       requestBody:
@@ -1364,9 +1364,9 @@ paths:
         * `tools/call` — 结果统一 `{content:[{type:"text",text:"<JSON字符串>"}], isError}`;入参校验失败回 JSON-RPC `-32602`(HTTP 200)。
         * `ping` — 回 `{}`。
 
-        **鉴权**:`X-API-Key`(计费)或 `Authorization: Bearer <JWT>`(管理员,按每次成功调用计 1 单元);JWT 必须带 sid 且持久化角色为 admin,否则 `403 {"error":"forbidden","code":"insufficient_role"}`;未授权 401 平台信封。
+        **鉴权**:`X-API-Key`(计费)或 `Authorization: Bearer <JWT>`(管理员,不计费);JWT 必须带 sid 且持久化角色为 admin,否则 `403 {"error":"forbidden","code":"insufficient_role"}`;未授权 401 平台信封。
 
-        **计费**:`web_search` 每次调用计 1 次;`check_indexed` = 条数×引擎数次(`>20` 条转异步任务时按提交条数计);`get_index_job`/`cancel_index_job`/`get_quota`/`list_engines` 按每次成功调用计 1 单元。
+        **计费**:`web_search` 每次调用计 1 次;`check_indexed` = 条数×引擎数次(`>20` 条转异步任务时按提交条数计);`get_index_job`/`cancel_index_job`/`get_quota`/`list_engines` 均不计费。
 
         **JSON-RPC 错误码**:`-32700` 解析错误(HTTP 400)、`-32600` 请求无效(不支持批量)、`-32601` 方法不存在、
         `-32602` 入参校验失败、`-32001` 会话不存在(HTTP 404)。
@@ -1680,7 +1680,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: 管理员 JWT(控制台登录获得),管理员调用按每次成功调用计 1 单元。
+      description: 管理员 JWT(控制台登录获得),管理员调用不计费。
   schemas:
     EngineStatusSnapshot:
       type: object

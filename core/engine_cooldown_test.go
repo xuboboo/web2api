@@ -386,6 +386,36 @@ func TestOpenCircuitPostponesProbe(t *testing.T) {
 
 // TestResetInvalidatesInFlightProbe: a probe granted before ResetCooldown /
 // ForceCooldown must not clobber the operator action when it completes.
+func TestStaleProbeDoesNotCloseNewProbeChannel(t *testing.T) {
+	m, clock := newTestCooldownManager(cooldownCfg())
+	m.RecordBlock("baidu", ErrCaptcha)
+	clock.Advance(11 * time.Minute)
+	gateA, err := m.Gate(context.Background(), "baidu", nil)
+	if err != nil || !gateA.IsProbe() {
+		t.Fatalf("first probe: gate=%+v err=%v", gateA, err)
+	}
+	m.ResetCooldown("baidu")
+	m.RecordBlock("baidu", ErrCaptcha)
+	clock.Advance(11 * time.Minute)
+	gateB, err := m.Gate(context.Background(), "baidu", nil)
+	if err != nil || !gateB.IsProbe() {
+		t.Fatalf("second probe: gate=%+v err=%v", gateB, err)
+	}
+	gateA.FinishProbe(nil)
+	st := m.state("baidu")
+	m.mu.Lock()
+	probing, done := st.probing, st.probeDone
+	m.mu.Unlock()
+	if !probing || done == nil {
+		t.Fatal("stale probe released the newer probe slot")
+	}
+	select {
+	case <-done:
+		t.Fatal("stale probe closed the newer probe wait channel")
+	default:
+	}
+}
+
 func TestCooldownResetInvalidatesInFlightProbe(t *testing.T) {
 	m, clock := newTestCooldownManager(cooldownCfg())
 	m.RecordBlock("baidu", ErrCaptcha)

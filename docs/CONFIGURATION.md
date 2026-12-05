@@ -54,7 +54,7 @@ CLI 参数  >  WEB2API_* 环境变量  >  config.yaml  >  代码内置默认值
 | `debug_endpoints` | `false` | — | 旧配置键，HTTP 调试路由已移除。指纹诊断使用本机 `web2api fingerprint-check` 命令。 |
 | `max_processes` | `4` | `1` | 并发 Chrome 进程上限（代码默认 4；本仓库为低内存场景固定为 1） |
 | `idle_ttl` | `10m` | `45s` | 空闲 Chrome 回收时间（低内存优化；默认 10m） |
-| `max_concurrent_requests` | `0`（不限） | `1` | 在途搜索/收录请求并发上限，0=不限。实测并发 2 就会让 360 触发 qcaptcha，本仓库默认改为串行 1；超出排队 |
+| `max_concurrent_requests` | `0`（不限） | `3` | 在途搜索/收录请求并发上限，0=不限。本仓库设为 3 以支持跨引擎并行；同一引擎仍由令牌桶串行，单引擎并发 2 会触发 360 qcaptcha |
 
 ## platform（收录查询平台：管理控制台 + /v1/* 公网 API + /api/* 管理 API）
 

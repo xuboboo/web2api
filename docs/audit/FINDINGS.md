@@ -543,7 +543,7 @@ tar --create --gzip --file="dist/web2api-${GOOS}-${GOARCH}-${VERSION}.tgz" "$BIN
 
 **修复**（`core/server.go`）：
 
-1. `validateIndexCheckURLs` 用与缓存/任务队列**同一个归一化键** `indexURLKeyFrom` 去重，保留首次出现顺序；`>20` 与 `>5000` 的上限仍按原始条数判断（防止用重复项绕过批量上限）。
+1. `validateIndexCheckURLs` 用与缓存/任务队列**同一个归一化键** `indexURLKeyFrom` 去重，保留首次出现顺序；`>20` 与 `>5000` 的上限当前按归一化去重后的 URL 数判断（历史记录：曾按原始条数，现已统一为去重口径）。
 2. 新增 `unsupportedScheme`：带 `://` 的只允许 http/https；`host:port` 不算 scheme（避免误杀 `example.com:8080/x`）。
 3. 新增域名要求：单标签主机（`not-a-url`、`localhost`、`intranet`）拒绝，因为公网索引里不可能有它，回答"未收录"属于误导。
 4. 顺序调整为**先判 scheme 再判 URL 形状**，这样错误信息能说出真正原因（否则只会得到"not a valid absolute URL"）。

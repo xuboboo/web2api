@@ -673,7 +673,13 @@
         if (data.error === 'bad_request') {
           return '参数错误' + (data.reason ? '(' + data.reason + ')' : '');
         }
-        return data.error;
+        var zh = {
+          invalid_param: '参数不合法', idempotency_conflict: '幂等键冲突:相同键使用了不同参数',
+          schedule_capacity_exceeded: '定时计划容量已满', retry_unavailable: '重试暂不可用',
+          engine_control_unavailable: '引擎控制暂不可用', billing_unavailable: '计费服务暂不可用',
+          conflict: '操作冲突:资源状态已变化', not_implemented: '该能力未实现'
+        };
+        return zh[data.error] || ('请求失败: ' + data.error);
       }
       if (data.error && typeof data.error === 'object' && typeof data.error.message === 'string') {
         return data.error.message;
@@ -1055,7 +1061,8 @@
       el('option', { value: 'baidu', text: '百度' }), el('option', { value: 'bing', text: 'Bing' }),
       el('option', { value: 'sogou', text: '搜狗' }), el('option', { value: 'so360', text: '360 搜索' }),
       el('option', { value: 'baidu,bing', text: '百度 + Bing' }), el('option', { value: 'baidu,so360', text: '百度 + 360', selected: true }),
-      el('option', { value: 'baidu,bing,so360', text: '百度 + Bing + 360' }),
+      el('option', { value: 'baidu,sogou', text: '百度 + 搜狗' }), el('option', { value: 'sogou,so360', text: '搜狗 + 360' }),
+      el('option', { value: 'baidu,bing,so360', text: '百度 + Bing + 360' }), el('option', { value: 'baidu,sogou,so360', text: '百度 + 搜狗 + 360' }),
       el('option', { value: 'baidu,sogou,so360,bing', text: '全部（四引擎）' }));
     var preview = el('p', { id: 'batch-preview', class: 'form-hint', role: 'status' });
     var submit = el('button', { class: 'btn btn-primary', type: 'button', text: '提交批量任务', onclick: submitJob });
@@ -1153,7 +1160,11 @@
         if (!alive()) return;
         pending = null; selected = data.job_id; offset = 0;
         toast('任务已提交', 'success'); loadJobs(); loadDetail();
-      }).catch(function (err) { if (alive()) toast(err.message + '；相同参数再次提交将复用幂等键', 'error'); })
+      }).catch(function (err) {
+        if (!alive()) return;
+        var extra = (err && err.data && (err.data.error === 'idempotency_conflict' || err.data.error === 'replayed')) ? '；相同参数再次提交将复用幂等键' : '';
+        toast(err.message + extra, 'error');
+      })
         .finally(function () {
           submitting = false;
           setBtnLoading(submit, false);
@@ -1259,6 +1270,7 @@
         });
         card.appendChild(el('div', { class: 'table-scroll' }, el('table', { class: 'table' },
           el('thead', null, el('tr', null, ['任务', '状态', '进度', '失败', '创建时间', '操作'].map(function (label) { return el('th', { text: label }); }))), body)));
+        card.appendChild(el('p', { class: 'form-hint', text: '仅显示最近 500 个任务；更早任务请通过 API 按 job_id 查询。' }));
       }).catch(function (err) {
         if (!alive() || seq !== requestSeq) return;
         card.innerHTML = '';
@@ -1474,8 +1486,8 @@
       if (!recentBody) {
         recentCard.innerHTML = '';
         recentCard.appendChild(el('div', { class: 'card-head' },
-          el('h2', { class: 'card-title' }, '最近日志',
-            el('span', { class: 'card-head-sub', text: '最近 5 次调用记录' })),
+          el('h2', { class: 'card-title' }, '最近计费记录',
+            el('span', { class: 'card-head-sub', text: '最近 5 条用量记录（来自用量账本）' })),
           el('a', { class: 'link-more', href: '#/usage', text: '查看全部 >' })));
         recentBody = el('div', { class: 'card-body flush' });
         recentCard.appendChild(recentBody);
@@ -1551,10 +1563,10 @@
     var defs;
     if (hasNew) {
       defs = [
-        { label: '今日有效调用', value: fmtNumber(stats.today_calls), sub: '计费 ' + fmtNumber(stats.today_units) + ' 次' },
+        { label: '今日有效调用', value: fmtNumber(stats.today_calls), sub: '今日请求 ' + fmtNumber(stats.today_calls_all) + ' 次 · 计费 ' + fmtNumber(stats.today_units) + ' 次' },
         { label: '累计调用', value: fmtNumber(stats.total_calls), sub: '计费 ' + fmtNumber(stats.total_units) + ' 次' },
         { label: '活跃密钥', value: fmtNumber(stats.active_keys), sub: '状态为启用的 API 密钥' },
-        { label: '有效成功率(24h)', value: fmtPercent(stats.success_rate_24h), sub: '全部请求 ' + fmtNumber(stats.today_calls_all) + ' 次,拒绝 ' + fmtNumber(stats.rejected_today_24h) + ' 次' }
+        { label: '有效成功率(24h)', value: fmtPercent(stats.success_rate_24h), sub: '近 24h 拒绝 ' + fmtNumber(stats.rejected_today_24h) + ' 次（不计入成功率）' }
       ];
     } else {
       defs = [
@@ -1581,7 +1593,7 @@
     var body = el('div', { class: 'card-body' });
     var card = el('div', { class: 'card' },
       el('div', { class: 'card-head' },
-        el('h2', { class: 'card-title' }, '近 14 日调用', el('span', { class: 'card-head-sub', text: '全部调用按天统计' }))),
+        el('h2', { class: 'card-title' }, '近 14 日调用', el('span', { class: 'card-head-sub', text: '有效调用按天统计（不含被拒请求）' }))),
       body);
     if (!series.length) {
       body.appendChild(emptyNode('暂无调用数据', '完成一次收录查询后,这里会展示近 14 日的调用柱状图。'));
@@ -1754,7 +1766,7 @@
 
   /* 引擎状态 → pill(共享) */
   function engineStateInfo(eng) {
-    if (eng.enabled === false || eng.state === 'disabled') return { pill: 'pill-gray', label: '停用' };
+    if (eng.enabled === false || eng.state === 'disabled') return { pill: 'pill-gray', label: '未初始化' };
     if (eng.state === 'cooldown') return { pill: 'pill-amber', label: '冷却中' };
     if (eng.state === 'circuit_open') return { pill: 'pill-red', label: '熔断开启' };
     if (eng.state === 'ok') return { pill: 'pill-green', label: '运行中' };
@@ -1932,7 +1944,7 @@
 
     root.appendChild(el('p', {
       class: 'page-note',
-      text: '连续拦截触发冷却:第 1 次 10 分钟、第 2 次 30 分钟、第 3 次及以上 120 分钟;连续 240 分钟无拦截则归零。到期后放行一个探测请求:成功即恢复,再次被拦截进下一档,其他失败(如超时)按当前档顺延重试。每 10 秒自动刷新。'
+      text: '冷却档位按服务端配置下发（默认 10/30/120 分钟，百度默认 2/10/30 分钟），连续无拦截归零时长也以服务端配置为准。到期后放行一个探测请求:成功即恢复,再次被拦截进下一档,其他失败(如超时)按当前档顺延重试。每 10 秒自动刷新。'
     }));
 
     var wrap = el('div', null);
@@ -3314,6 +3326,8 @@
       class: 'btn btn-ghost btn-block', type: 'button', text: '终止检测',
       onclick: function () { cancelPlaygroundRun(); }
     });
+    function syncStopBtn() { stopBtn.disabled = !pgState.running; }
+    syncStopBtn();
     var curlBtn = el('button', {
       class: 'btn btn-outline btn-block', type: 'button',
       html: ICONS.copy + '<span>复制等价 curl</span>'
@@ -3329,7 +3343,7 @@
         el('div', { class: 'field' },
           el('label', { class: 'field-label', text: '检测引擎' }),
           checksBox,
-          el('div', { class: 'form-hint', text: '在线调试不计费。≤20 条时百度按 1–2 条/次、间隔 2–5 分钟，360 按 1 条/次、间隔 1–3 分钟（节奏引擎每次请求只带一个引擎）；>20 条自动转后台任务。' })),
+          el('div', { class: 'form-hint', text: '在线调试不计费。≤20 条时四个引擎并行推进、总耗时取最慢链：百度 1–2 条/次 + 2–5 分钟；360 / 必应 / 搜狗 1 条/次，分别 1–3 分钟 / 30–66 秒 / 2–5 分钟。每次请求只带一个引擎；>20 条自动转后台任务。' })),
         formErr,
         submitBtn,
         el('div', { style: 'height:8px;' }),
@@ -3365,7 +3379,7 @@
       style: 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;'
     });
     var resultCard = el('div', { class: 'term' }, termHead, termBody, termFoot, liveRegion);
-    termBody.appendChild(emptyNode('尚未发起检测', '在左侧填写 URL 并勾选引擎,点击「开始检测」。百度按 1–2 条/次、间隔 2–5 分钟；360 按 1 条/次、间隔 1–3 分钟；查询会真实访问各引擎的搜索结果页。'));
+    termBody.appendChild(emptyNode('尚未发起检测', '在左侧填写 URL 并勾选引擎,点击「开始检测」。百度/360/必应/搜狗并行推进、单引擎内部按各自节奏串行；查询会真实访问各引擎的搜索结果页。'));
 
     var layout = el('div', { class: 'pg-layout' }, formCard, resultCard);
     root.appendChild(layout);
@@ -3553,7 +3567,7 @@
         throw err;
       }).then(function () {
         if (active()) {
-          pgState.running = false;
+          pgState.running = false; syncStopBtn();
           setBtnLoading(submitBtn, false);
         }
       });
@@ -3565,7 +3579,7 @@
     var pgRunToken = 0;
     function cancelPlaygroundRun() {
       if (!pgState.running) return;
-      pgState.running = false;
+      pgState.running = false; syncStopBtn();
       pgRunToken++;
       (pgState._paceTimers || []).forEach(function (t) {
         if (t.timer) clearTimeout(t.timer);
@@ -3603,7 +3617,7 @@
         return e !== 'baidu' && e !== 'so360' && e !== 'bing' && e !== 'sogou';
       });
       var acc = { id: '', cooldowns: null, results: [], done: 0, total: 0 };
-      function isActive() { return token === pgRunToken && pgState.lastReq !== null && location.hash === '#/playground'; }
+      function isActive() { return pgState.running && token === pgRunToken && pgState.lastReq !== null && location.hash === '#/playground'; }
       function chunkSizeFor(eng) {
         if (eng === 'baidu') return (Math.random() < 0.5 ? 1 : 2);
         if (eng === 'so360') return 1;
@@ -3705,6 +3719,8 @@
       }).catch(function () {
         if (!isActive()) return;
         var finalErr = acc.err || { status: 0, message: '已终止' };
+        // 一条链失败时立即终止兄弟链，避免成功结果把状态刷回 200。
+        cancelPlaygroundRun();
         pgState.lastStatus = typeof finalErr.status === 'number' ? finalErr.status : 0;
         setFootStatus(pgState.lastStatus);
         if (acc.results.length) {
@@ -3716,8 +3732,8 @@
           termBody.appendChild(errorNode(finalErr, function () { submitBtn.click(); }));
         }
       }).then(function () {
-        if (isActive()) {
-          pgState.running = false;
+        if (token === pgRunToken) {
+          pgState.running = false; syncStopBtn();
           setBtnLoading(submitBtn, false);
         }
       });
@@ -3725,7 +3741,7 @@
     }
 
     function runBatchCheck(urls, engines, startedAt) {
-      pgState.running = true;
+      pgState.running = true; syncStopBtn();
       /* >20 条统一转后台任务，与表单文案一致；≤20 条含节奏引擎时走客户端节奏路径 */
       if (urls.length > 20) return runAsyncCheck(urls, engines, startedAt);
       if (engines.indexOf('baidu') >= 0 || engines.indexOf('so360') >= 0 || engines.indexOf('bing') >= 0 || engines.indexOf('sogou') >= 0) {
@@ -3809,7 +3825,7 @@
         }
       }).then(function () {
         if (active()) {
-          pgState.running = false;
+          pgState.running = false; syncStopBtn();
           setBtnLoading(submitBtn, false);
         }
       });
@@ -3979,7 +3995,7 @@
     if (window.location.origin && window.location.origin.indexOf('http') === 0) {
       return window.location.origin;
     }
-    return 'https://radar.ydsdoa.cn';
+    return window.location.origin || '';
   }
 
   function pageAgents(root) {
@@ -4013,7 +4029,7 @@
           el('div', null, el('dt', { text: '协议' }), el('dd', null, 'JSON-RPC 2.0(Streamable HTTP)')),
           el('div', null, el('dt', { text: '协议版本' }), el('dd', null, el('code', { text: '2025-06-18' }))),
           el('div', null, el('dt', { text: '支持方法' }), el('dd', null, 'initialize、notifications/initialized、tools/list、tools/call、ping')),
-          el('div', null, el('dt', { text: '会话机制' }), el('dd', null, '服务端通过 Mcp-Session-Id 响应头下发会话 ID,后续请求需原样带回'))),
+          el('div', null, el('dt', { text: '会话机制' }), el('dd', null, '服务端下发 Mcp-Session-Id（可选），用于显式终止会话；省略时按身份新建/复用会话，伪造 ID 会返回 404。'))),
         el('div', { class: 'auth-warn', html: ICONS.warn + '<span><b>调用前必须配置鉴权。</b>请先在「API 密钥」页创建密钥,并为每个请求携带 X-API-Key 请求头。未携带有效密钥的调用会返回 401 {"error":"unauthorized"}。</span>' }),
         codeBlock('HTTP · 请求头', 'X-API-Key: ' + DEMO_KEY),
         el('div', { class: 'docs-note', text: '管理员也可改用 Authorization: Bearer <JWT>(面板登录获得)。管理员发起的 MCP 调用不计费。' }),
@@ -4350,9 +4366,9 @@ async def run():
         old_password: oldPwd.value,
         new_password: newPwd.value
       })
-        .then(function () {
-          // 成功响应携带新 token,当前会话续期;仅配置管理员改密会全局失效旧 JWT
-          clearAuth();
+        .then(function (data) {
+          // 响应携带新 token:立即替换本地会话,不能 clearAuth,否则前端会误判未登录。
+          setAuth(data && data.token, data && data.expires_in, state.username);
           toast('密码已修改,当前会话已续期', 'success');
         })
         .catch(function (e) {
@@ -4384,7 +4400,7 @@ async def run():
           confirmPwd),
         err,
         submitBtn,
-        el('div', { class: 'form-hint', style: 'margin-top:12px;', text: '修改成功后当前会话自动使用新 token；其它会话与旧 token 立即失效。' }))); // P-12:脚注缩短,完整表述仅保留在「安全机制」卡
+        el('div', { class: 'form-hint', style: 'margin-top:12px;', text: '修改成功后当前会话自动使用新 token；其它会话与旧 token 立即失效。配置管理员改密会撤销全部会话。' }))); // P-12:脚注缩短,完整表述仅保留在「安全机制」卡
 
     /* ---- 安全机制说明 ---- */
     var infoCard = el('div', { class: 'card', id: 'st-security' },
@@ -4943,7 +4959,7 @@ async def run():
       clearBtn = el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: '清空日志', onclick: clearAll });
       actions.appendChild(clearBtn);
     } else {
-      root.appendChild(roleHintNode('当前为只读角色,仅可查询日志;删除操作已隐藏。'));
+      root.appendChild(roleHintNode('当前角色为' + (ROLE_LABEL[currentRole()] || currentRole()) + '，可查询日志；仅管理员可清空日志。'));
     }
 
     var methodSel = el('select', { class: 'inline-select', 'aria-label': '请求方法' });
@@ -5652,6 +5668,7 @@ async def run():
     var btn = $('#btn-notices');
     var count = $('#notice-count');
     if (!btn || !count) return;
+    count.textContent = ''; // 异步加载前不显示 0，避免误读为无通知
     var sequence = 0;
 
     function current(session) {

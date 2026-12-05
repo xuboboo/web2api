@@ -400,6 +400,9 @@ type engineProbe struct {
 	engine     string
 	generation uint64
 	finished   bool
+	// done is this probe's own waiter channel. A stale probe must never close a
+	// newer probe's channel.
+	done chan struct{}
 }
 
 // Blocked reports whether the request must fail fast (engine cooling, or the
@@ -445,10 +448,13 @@ func (p *engineProbe) finish(err error) {
 	mgr, st := p.mgr, p.st
 	mgr.mu.Lock()
 	defer mgr.mu.Unlock()
-	if p.finished || p.generation != st.generation {
-		// Already finished, or a ResetCooldown/ForceCooldown invalidated this
-		// probe: only release the probe slot.
-		p.releaseLocked()
+	if p.finished {
+		return
+	}
+	if p.generation != st.generation {
+		// ResetCooldown/ForceCooldown invalidated this probe. A newer probe may
+		// now own st.probeDone; never touch it.
+		p.finished = true
 		return
 	}
 	p.finished = true
@@ -486,11 +492,11 @@ func (p *engineProbe) finish(err error) {
 // manager lock.
 func (p *engineProbe) releaseLocked() {
 	st := p.st
-	if st.probing && st.probeDone != nil {
-		close(st.probeDone)
+	if st.probing && st.probeDone == p.done && p.done != nil {
+		close(p.done)
+		st.probing = false
+		st.probeDone = nil
 	}
-	st.probing = false
-	st.probeDone = nil
 }
 
 // probeWaitCap bounds how long a request waits for an in-flight probe before
@@ -573,7 +579,7 @@ func (m *engineCooldownManager) Gate(ctx context.Context, engine string, circuit
 
 		st.probing = true
 		st.probeDone = make(chan struct{})
-		probe := &engineProbe{mgr: m, st: st, engine: engine, generation: st.generation}
+		probe := &engineProbe{mgr: m, st: st, engine: engine, generation: st.generation, done: st.probeDone}
 		m.mu.Unlock()
 		return EngineGate{decision: gateProbe, probe: probe}, nil
 	}

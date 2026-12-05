@@ -17,7 +17,7 @@
 """
 import argparse, datetime, json, os, random, sys, time, urllib.error, urllib.parse, urllib.request
 
-DEFAULT_BASE = "https://radar.ydsdoa.cn/web-tool"
+DEFAULT_BASE = "http://127.0.0.1:7000/web-tool"
 STATE_DEFAULT = "/var/tmp/w2a-baidu-state.json"
 OUT_DEFAULT = "/var/tmp/w2a-baidu-results.jsonl"
 

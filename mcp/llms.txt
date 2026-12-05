@@ -40,7 +40,7 @@
 
 ### 数据平面(鉴权:X-API-Key,计费)
 
-- [POST /v1/index/check](/web-tool/v1/index/check) — 批量收录判定，`{"urls":[...],"engines":[...]}`。≤20 个 URL 同步执行，同一引擎逐条查、不同引擎可并行，整批完成后一次返回 JSON。百度默认 5 次/分钟、突发 1。>20 个 URL 且已开启任务队列时，返回 202 + `job_id`，上限见 `index_jobs.max_urls`。同步仅扣成功单元，异步按提交单元扣费，重复 URL 也计入。
+- [POST /v1/index/check](/web-tool/v1/index/check) — 批量收录判定，`{"urls":[...],"engines":[...]}`。≤20 个 URL 同步执行，同一引擎逐条查、不同引擎可并行，整批完成后一次返回 JSON。百度默认 5 次/分钟、突发 1。>20 个 URL 且已开启任务队列时，返回 202 + `job_id`，上限见 `index_jobs.max_urls`。同步仅扣成功单元，异步按归一化去重后的单元扣费。
 - [GET /v1/index/check/jobs/{id}](/web-tool/v1/index/check/jobs/{id}) — 异步任务进度(status/progress/eta_seconds/各计数)。
 - [GET /v1/index/check/jobs/{id}/results](/web-tool/v1/index/check/jobs/{id}/results) — 任务结果 JSON(?offset=&limit=)或 `?format=csv` 下载表格。
 - [DELETE /v1/index/check/jobs/{id}](/web-tool/v1/index/check/jobs/{id}) — 取消任务。

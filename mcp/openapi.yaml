@@ -424,7 +424,7 @@ paths:
       summary: 批量收录判定(X-API-Key;≤20 同步,>20 转异步任务)
       description: |
         批量检测 URL，上限由 `index_jobs.max_urls` 决定，默认 5000。省略引擎时使用所有可用引擎。
-        配额按提交 URL 条数 × 计费引擎数预检。同步仅扣成功单元，未命中也计费。异步在 202 时按提交单元扣费，重复 URL 也计入。
+        配额按归一化去重后的 URL 数 × 计费引擎数预检。同步仅扣成功单元，未命中也计费；异步在 202 时按去重单元扣费。
 
         * `urls` ≤ 20：同一引擎按 URL 顺序逐条执行，不同引擎可并行。整批完成后一次返回 JSON，无逐条响应。
           百度默认每分钟 5 次、突发 1，20 条约需 4 分钟，实际耗时受响应和重试影响。
@@ -456,7 +456,7 @@ paths:
                   type: array
                   items: { type: string, format: uri }
                   minItems: 1
-                  description: 同步阈值按原始条数判断。异步默认最多 5000 条唯一字符串，可由服务配置调整。
+                  description: 同步阈值按归一化去重后的 URL 数判断。异步上限由 `index_jobs.max_urls` 决定，默认 5000。
                   example: ["https://example.com/a", "https://example.com/b"]
                 engines:
                   type: array
@@ -547,7 +547,7 @@ paths:
     get:
       tags: [data-plane]
       operationId: listIndexJobs
-      summary: 异步收录任务列表(X-API-Key;按每次成功调用计 1 单元)
+      summary: 异步收录任务列表(X-API-Key;不计费)
       description: |
         按创建时间倒序返回任务(内存中的运行任务 + 落盘的历史任务)。
         后台同一时刻只执行一个任务,其余 FIFO 排队;这里可用来确认排队位置与整体进度。
@@ -589,7 +589,7 @@ paths:
     get:
       tags: [data-plane]
       operationId: getIndexJob
-      summary: 查询异步收录任务进度(X-API-Key;按每次成功调用计 1 单元)
+      summary: 查询异步收录任务进度(X-API-Key;不计费)
       description: |
         返回单个任务的进度与统计。`status` 取值 queued/running/waiting/done/cancelled/failed;
         `waiting` 表示引擎正在冷却,`wait_seconds` 是剩余等待时间,任务会在冷却结束后自动继续。
@@ -635,7 +635,7 @@ paths:
     delete:
       tags: [data-plane]
       operationId: cancelIndexJob
-      summary: 取消异步收录任务(X-API-Key;按每次成功调用计 1 单元)
+      summary: 取消异步收录任务(X-API-Key;不计费)
       description: |
         取消排队中或运行中的任务;已产出结果的条目保留可读,未执行的 URL 不再查询。
         已结束(done/cancelled/failed)的任务返回 409 conflict。
@@ -667,7 +667,7 @@ paths:
     get:
       tags: [data-plane]
       operationId: getIndexJobResults
-      summary: 下载异步收录任务结果(X-API-Key;按每次成功调用计 1 单元)
+      summary: 下载异步收录任务结果(X-API-Key;不计费)
       description: |
         使用提交任务时的 API Key。任务执行期间也可读取已写入的结果，顺序以写入为准。
         默认返回 JSON，`results` 行结构与同步收录接口一致。用 `offset` 和 `limit` 分页。
@@ -810,9 +810,9 @@ paths:
         * `tools/call` — 结果统一 `{content:[{type:"text",text:"<JSON字符串>"}], isError}`;入参校验失败回 JSON-RPC `-32602`(HTTP 200)。
         * `ping` — 回 `{}`。
 
-        **鉴权**:`X-API-Key`(计费)或 `Authorization: Bearer <JWT>`(管理员,按每次成功调用计 1 单元);JWT 必须带 sid 且持久化角色为 admin,否则 `403 {"error":"forbidden","code":"insufficient_role"}`;未授权 401 平台信封。
+        **鉴权**:`X-API-Key`(计费)或 `Authorization: Bearer <JWT>`(管理员,不计费);JWT 必须带 sid 且持久化角色为 admin,否则 `403 {"error":"forbidden","code":"insufficient_role"}`;未授权 401 平台信封。
 
-        **计费**:`web_search` 每次调用计 1 次;`check_indexed` = 条数×引擎数次(`>20` 条转异步任务时按提交条数计);`get_index_job`/`cancel_index_job`/`get_quota`/`list_engines` 按每次成功调用计 1 单元。
+        **计费**:`web_search` 每次调用计 1 次;`check_indexed` = 条数×引擎数次(`>20` 条转异步任务时按提交条数计);`get_index_job`/`cancel_index_job`/`get_quota`/`list_engines` 均不计费。
 
         **JSON-RPC 错误码**:`-32700` 解析错误(HTTP 400)、`-32600` 请求无效(不支持批量)、`-32601` 方法不存在、
         `-32602` 入参校验失败、`-32001` 会话不存在(HTTP 404)。
@@ -991,7 +991,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: 管理员 JWT(控制台登录获得),管理员调用按每次成功调用计 1 单元。
+      description: 管理员 JWT(控制台登录获得),管理员调用不计费。
     MetricsTokenAuth:
       type: http
       scheme: bearer

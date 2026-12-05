@@ -64,7 +64,7 @@ curl.exe -s http://127.0.0.1:7000/web-tool/health
 | `app.block_resources` | `image,font,css,media` | 降低渲染开销 |
 | `app.max_processes` | `1` | 并发 Chrome 上限（1.4G 低内存优化，原默认 6） |
 | `app.idle_ttl` | `45s` | 空闲 Chrome 回收时间（低内存优化，原默认 5m） |
-| `app.max_concurrent_requests` | `1` | 在途请求并发上限，0=不限；串行 1 是 360 单 IP 防风控的实测安全值 |
+| `app.max_concurrent_requests` | `3` | 在途请求并发上限，0=不限；3 支持跨引擎并行，单引擎仍令牌桶串行（单引擎并发会触发 360 风控） |
 | `cache.ttl_seconds` | `120` | 专用端点 JSON 缓存 |
 | `resilience.max_retries` | `1` | 反爬场景下重试收益低，避免放大封禁 |
 | `circuit_breaker` | `8 / 20s / 1` | 放宽阈值、缩短恢复，适配国内引擎波动 |

@@ -27,16 +27,16 @@
 | golangci-lint v2.13.2（--config .golangci.yml） | 通过，0 issues | 122.86s |
 | govulncheck ./... | 通过，0 可达漏洞；1 个未调用模块公告 | 54.09s |
 
-一次性完整结果：[`results.jsonl`](../../.tmp/gate-audit-20261129132024/results.jsonl)（`ITER 1/1 PASS failedIterations=0`）。
+一次性完整结果：`.tmp/gate-audit-20261129132024/results.jsonl`（`ITER 1/1 PASS failedIterations=0`，本机临时产物未入库）。
 
 补充闸门说明：
 
-- `integration.yml` 的 `-tags=integration` 套件在本机不可复现：纯 Go 容器无浏览器，多个用例在 120s 超时；`TestIndexJobEndpointsAreScopedAcrossAPIKeysThroughAssembly` 需要真实引擎网络。CI 运行于带 Chrome 的 ubuntu runner，与本机环境不同。诊断日志：[`integration-gate-diag.log`](../../.tmp/integration-gate-diag.log)。
+- `integration.yml` 的 `-tags=integration` 套件在本机不可复现：纯 Go 容器无浏览器，多个用例在 120s 超时；`TestIndexJobEndpointsAreScopedAcrossAPIKeysThroughAssembly` 需要真实引擎网络。CI 运行于带 Chrome 的 ubuntu runner，与本机环境不同。诊断日志：`.tmp/integration-gate-diag.log`（本机临时产物未入库）。
 - `docker.yml` 的镜像构建在本轮之前的部署验证中通过（`web2api:local` 成功构建），但容器端口映射 `172.17.0.1:7000` 在本机 Windows 不可绑定，未作为本轮 1000 次重复闸门。
 
 ## 1000 次独立检查结果
 
-执行器：[`run_1000.py`](../../qa/features-audit/run_1000.py) 调用 [`multidim_audit.py`](../../qa/features-audit/multidim_audit.py)，轮次 r11–r20。
+执行器：`qa/features-audit/run_1000.py` 调用 `qa/features-audit/multidim_audit.py`，轮次 r11–r20（本机产物未入库）。
 
 | 轮次 | 端口基址 | 起止 | 结果 |
 | --- | --- | --- | --- |
@@ -51,7 +51,7 @@
 | r19 | 17680 | 21:19:47–21:20:00 | 100/100，exit 0 |
 | r20 | 17700 | 21:20:00–21:20:10 | 100/100，exit 0 |
 
-合计 **1000/1000 通过，失败 0**。汇总证据 [`thousand-summary-11.json`](../../qa/features-audit/thousand-summary-11.json)；逐轮证据 `multidim-results-r11.json` 至 `r20.json`，逐轮日志 `run-r11.log` 至 `run-r20.log`。覆盖维度见既有文档（CLI、会话、契约、并发、持久化、日志、脱敏、角色、配置、黑名单）。
+合计 **1000/1000 通过，失败 0**。汇总证据 `qa/features-audit/thousand-summary-11.json`（本机产物未入库）；逐轮证据 `multidim-results-r11.json` 至 `r20.json`，逐轮日志 `run-r11.log` 至 `run-r20.log`。覆盖维度见既有文档（CLI、会话、契约、并发、持久化、日志、脱敏、角色、配置、黑名单）。
 
 ## 发现并修复的缺陷
 
@@ -62,7 +62,7 @@
 
 修复方式见 [`cmd/dockerfile_env_test.go`](../../cmd/dockerfile_env_test.go)：接受等价 CA 来源，healthcheck 只需含 `/web-tool/health`，并以数值下界强制 mem_limit ≥ 768m、pids_limit ≥ 128 的安全基线。修复后 7 个闸门全部通过，1000 次检查全部通过。
 
-失败原始证据：[`race-full-run1.log`](../../.tmp/race-full-run1.log)（`--- FAIL` 行 63/65）。
+失败原始证据：`.tmp/race-full-run1.log`（`--- FAIL` 行 63/65，本机临时产物未入库）。
 
 ## 未修复的观察项（非本轮失败）
 

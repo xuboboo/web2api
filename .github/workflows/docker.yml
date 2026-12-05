@@ -48,6 +48,30 @@ jobs:
             exit 1
           fi
 
+  # Tag validation: full CI gates must pass before any image is published.
+  ci-gate:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Setup Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: "1.26.11"
+          cache: true
+      - name: Run full CI gates before publish
+        run: |
+          test -z "$(gofmt -l .)"
+          go mod tidy -diff
+          go test -race -count=1 ./...
+          go vet ./...
+          go build .
+          node --check web/admin/assets/app.js
+          node docs/audit/pace-checks/check.js
+          python3 docs/audit/agent-contract-check.py
+          python3 docs/audit/pace-checks/audit.py 10
+
   # PR / main validation: build and run a single-platform container smoke test.
   # Multi-arch remains covered by tag builds; the runtime smoke catches Docker
   # health, least-privilege, and outbound CA regressions on a native runner.
@@ -133,7 +157,7 @@ jobs:
   # No fork-secrets concern: this never runs for pull_request events.
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: verify-version
+    needs: [verify-version, ci-gate]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

@@ -1,0 +1,273 @@
+{
+  "checked_at": "2026-12-06T04:51:52+0800",
+  "base": "http://127.0.0.1:7000/web-tool",
+  "routes": {
+    "overview": {
+      "title": "总览",
+      "cards": 4,
+      "buttons": 8,
+      "text_len": 1024,
+      "hash": "/overview",
+      "screenshot": "screens/01-overview.png"
+    },
+    "engines": {
+      "title": "引擎状态",
+      "cards": 0,
+      "buttons": 23,
+      "text_len": 698,
+      "hash": "/engines",
+      "screenshot": "screens/02-engines.png"
+    },
+    "keys": {
+      "title": "API 密钥",
+      "cards": 1,
+      "buttons": 77,
+      "text_len": 2686,
+      "hash": "/keys",
+      "screenshot": "screens/03-keys.png"
+    },
+    "calls": {
+      "title": "调用与用量",
+      "cards": 2,
+      "buttons": 77,
+      "text_len": 5144,
+      "hash": "/calls",
+      "screenshot": "screens/04-calls.png"
+    },
+    "usage": {
+      "title": "调用与用量",
+      "cards": 2,
+      "buttons": 77,
+      "text_len": 5144,
+      "hash": "/calls",
+      "screenshot": "screens/05-usage.png"
+    },
+    "api-calls": {
+      "title": "调用与用量",
+      "cards": 2,
+      "buttons": 77,
+      "text_len": 5144,
+      "hash": "/calls",
+      "screenshot": "screens/06-api-calls.png"
+    },
+    "jobs": {
+      "title": "批量任务",
+      "cards": 4,
+      "buttons": 26,
+      "text_len": 2736,
+      "hash": "/jobs",
+      "screenshot": "screens/07-jobs.png"
+    },
+    "playground": {
+      "title": "在线调试",
+      "cards": 1,
+      "buttons": 14,
+      "text_len": 575,
+      "hash": "/playground",
+      "screenshot": "screens/08-playground.png"
+    },
+    "agents": {
+      "title": "Agent 集成",
+      "cards": 6,
+      "buttons": 17,
+      "text_len": 4677,
+      "hash": "/agents",
+      "screenshot": "screens/09-agents.png"
+    },
+    "settings": {
+      "title": "系统设置",
+      "cards": 5,
+      "buttons": 90,
+      "text_len": 4720,
+      "hash": "/settings",
+      "screenshot": "screens/10-settings.png"
+    },
+    "users": {
+      "title": "用户管理",
+      "cards": 1,
+      "buttons": 17,
+      "text_len": 363,
+      "hash": "/users",
+      "screenshot": "screens/11-users.png"
+    },
+    "logs": {
+      "title": "系统日志",
+      "cards": 2,
+      "buttons": 11,
+      "text_len": 408,
+      "hash": "/logs",
+      "screenshot": "screens/12-logs.png"
+    },
+    "blacklist": {
+      "title": "黑名单",
+      "cards": 1,
+      "buttons": 10,
+      "text_len": 245,
+      "hash": "/blacklist",
+      "screenshot": "screens/13-blacklist.png"
+    }
+  },
+  "playground": {
+    "checkboxes": [
+      {
+        "value": "baidu",
+        "checked": true,
+        "label": "百度"
+      },
+      {
+        "value": "sogou",
+        "checked": true,
+        "label": "搜狗"
+      },
+      {
+        "value": "so360",
+        "checked": true,
+        "label": "360 搜索"
+      },
+      {
+        "value": "bing",
+        "checked": true,
+        "label": "必应"
+      }
+    ],
+    "hints": [
+      "在线调试不计费。≤20 条时百度按 1–2 条/次、间隔 2–5 分钟，360 按 1 条/次、间隔 1–3 分钟（节奏引擎每次请求只带一个引擎）；>20 条自动转后台任务。"
+    ],
+    "buttons": [
+      "全选",
+      "清空",
+      "开始检测",
+      "终止检测",
+      "复制等价 curl"
+    ],
+    "status": "待发起",
+    "count_hint": "0 条 URL × 4 个引擎 = 0 组检测",
+    "placeholder": "每行一个 URL,最多 5000 条;超过 20 条自动转后台任务\nhttps://example.com/blog/post-1\nhttps://example.com/blog/post-2",
+    "empty_state": "尚未发起检测\n在左侧填写 URL 并勾选引擎,点击「开始检测」。百度按 1–2 条/次、间隔 2–5 分钟；360 按 1 条/次、间隔 1–3 分钟；查询会真实访问各引擎的搜索结果页。"
+  },
+  "batch": {
+    "value": "baidu,so360",
+    "options": [
+      {
+        "value": "baidu",
+        "text": "百度",
+        "selected": false
+      },
+      {
+        "value": "bing",
+        "text": "Bing",
+        "selected": false
+      },
+      {
+        "value": "sogou",
+        "text": "搜狗",
+        "selected": false
+      },
+      {
+        "value": "so360",
+        "text": "360 搜索",
+        "selected": false
+      },
+      {
+        "value": "baidu,bing",
+        "text": "百度 + Bing",
+        "selected": false
+      },
+      {
+        "value": "baidu,so360",
+        "text": "百度 + 360",
+        "selected": true
+      },
+      {
+        "value": "baidu,bing,so360",
+        "text": "百度 + Bing + 360",
+        "selected": false
+      },
+      {
+        "value": "baidu,sogou,so360,bing",
+        "text": "全部（四引擎）",
+        "selected": false
+      }
+    ]
+  },
+  "pagination": {
+    "page1": {
+      "text": "共 64 条 · 每页 10 条 | 上一页 | 第 1 / 7 页 | 下一页 | 切换 JSON 可看全量数据",
+      "buttons": [
+        "上一页",
+        "下一页"
+      ],
+      "prev_disabled": true,
+      "next_disabled": false,
+      "rows": 10
+    },
+    "page2": {
+      "text": "共 64 条 · 每页 10 条 | 上一页 | 第 2 / 7 页 | 下一页 | 切换 JSON 可看全量数据",
+      "buttons": [
+        "上一页",
+        "下一页"
+      ],
+      "prev_disabled": false,
+      "next_disabled": false,
+      "rows": 10
+    }
+  },
+  "misc": {
+    "login_form": {
+      "title": "登录 · Web2API 管理控制台",
+      "inputs": 2,
+      "submit_text": "登录"
+    },
+    "site-home": {
+      "status": 200,
+      "url": "http://127.0.0.1:7000/web-tool/",
+      "title": "Web2API 网站收录查询开放平台",
+      "text_len": 5855,
+      "screenshot": "screens/30-site-home.png"
+    },
+    "openapi-view": {
+      "status": 200,
+      "url": "http://127.0.0.1:7000/web-tool/openapi.yaml",
+      "title": "OpenAPI 3.1 规范 · Web2API 网站收录查询开放平台",
+      "text_len": 45062,
+      "screenshot": "screens/30-openapi-view.png"
+    },
+    "llms-view": {
+      "status": 200,
+      "url": "http://127.0.0.1:7000/web-tool/llms.txt",
+      "title": "llms.txt · Agent 平台简介 · Web2API 网站收录查询开放平台",
+      "text_len": 5136,
+      "screenshot": "screens/30-llms-view.png"
+    },
+    "status": {
+      "status": 200,
+      "url": "http://127.0.0.1:7000/web-tool/status/",
+      "title": "服务状态 · Web2API",
+      "text_len": 223,
+      "screenshot": "screens/30-status.png"
+    },
+    "404": {
+      "status": 404,
+      "url": "http://127.0.0.1:7000/web-tool/no-such-page",
+      "title": "页面不存在 · Web2API 网站收录查询开放平台",
+      "text_len": 46,
+      "screenshot": "screens/30-404.png"
+    }
+  },
+  "errors": {
+    "console": [
+      "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ],
+    "http_4xx_5xx": [
+      {
+        "url": "http://127.0.0.1:7000/web-tool/api/me",
+        "status": 401
+      },
+      {
+        "url": "http://127.0.0.1:7000/web-tool/no-such-page",
+        "status": 404
+      }
+    ]
+  }
+}

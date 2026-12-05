@@ -1,0 +1,247 @@
+{
+  "base": "http://127.0.0.1:7000/web-tool",
+  "checked_at": "2026-12-06T04:49:18+0800",
+  "endpoints": {
+    "health": {
+      "status": 200,
+      "content_type": "application/json",
+      "bytes": 278,
+      "ms": 0.0,
+      "json_keys": [
+        "engines",
+        "status",
+        "storage",
+        "uptime"
+      ],
+      "health": {
+        "status": "healthy",
+        "uptime": "9m26s",
+        "engines": [
+          {
+            "name": "baidu",
+            "initialized": true,
+            "status": "ready"
+          },
+          {
+            "name": "bing",
+            "initialized": true,
+            "status": "ready"
+          },
+          {
+            "name": "sogou",
+            "initialized": true,
+            "status": "ready"
+          },
+          {
+            "name": "so360",
+            "initialized": true,
+            "status": "ready"
+          }
+        ],
+        "storage": "bbolt"
+      }
+    },
+    "engines_status": {
+      "status": 200,
+      "content_type": "application/json",
+      "bytes": 987,
+      "ms": 0.0,
+      "json_keys": [
+        "engines",
+        "generated_at"
+      ],
+      "shape": {
+        "engines": 4,
+        "generated_at": "str"
+      }
+    },
+    "openapi": {
+      "status": 200,
+      "content_type": "application/yaml; charset=utf-8",
+      "bytes": 51055,
+      "ms": 0.016
+    },
+    "openapi_raw": {
+      "status": 200,
+      "content_type": "application/yaml; charset=utf-8",
+      "bytes": 51055,
+      "ms": 0.0
+    },
+    "llms": {
+      "status": 200,
+      "content_type": "text/plain; charset=utf-8",
+      "bytes": 6763,
+      "ms": 0.015
+    },
+    "api_engines": {
+      "status": 200,
+      "content_type": "application/json",
+      "bytes": 950,
+      "ms": 0.0,
+      "json_keys": [
+        "engines"
+      ]
+    },
+    "api_me": {
+      "status": 200,
+      "content_type": "application/json",
+      "bytes": 142,
+      "ms": 0.0,
+      "json_keys": [
+        "keys_count",
+        "role",
+        "today_calls",
+        "total_calls",
+        "user_id",
+        "username",
+        "version"
+      ]
+    }
+  },
+  "mcp": {
+    "unauth_initialize": {
+      "status": 401,
+      "body": "{\"error\":\"unauthorized\"}"
+    },
+    "initialize": {
+      "status": 200,
+      "session_id_present": true,
+      "session_id_len": 64,
+      "result_keys": [
+        "capabilities",
+        "instructions",
+        "protocolVersion",
+        "serverInfo"
+      ],
+      "protocolVersion": "2025-06-18",
+      "serverInfo": {
+        "name": "web2api",
+        "title": "Web2API 网站收录查询开放平台",
+        "version": "0.8.19"
+      },
+      "capabilities": {
+        "tools": {
+          "listChanged": false
+        }
+      },
+      "ms": 0.016
+    },
+    "initialized_notification": {
+      "status": 204,
+      "bytes": 0
+    },
+    "tools_list": {
+      "status": 200,
+      "count": 6,
+      "tools": [
+        {
+          "name": "web_search",
+          "desc": "国内搜索引擎 SERP 查询。返回 {results:[{rank,title,url,snippet}]}。计费:每次调用计 1 次。引擎冷却期调用会返回 engine_cooldown 错误。",
+          "schema_keys": [
+            "properties",
+            "required",
+            "type"
+          ]
+        },
+        {
+          "name": "check_indexed",
+          "desc": "检测 URL 是否被百度/搜狗/360/必应收录(收录判定)。≤20 条同步返回与 GET /v1/index/check 相同的 {id,created_at,results:[{url,engines:{...}}],meta} 结构;",
+          "schema_keys": [
+            "properties",
+            "required",
+            "type"
+          ]
+        },
+        {
+          "name": "get_index_job",
+          "desc": "查询异步收录任务:默认返回进度(status/progress/eta_seconds/各计数);include_results=true 时附带已完成的结果行(与 check_indexed 同步结果同结构,可用 offset/limit",
+          "schema_keys": [
+            "properties",
+            "required",
+            "type"
+          ]
+        },
+        {
+          "name": "cancel_index_job",
+          "desc": "取消一个排队中或运行中的收录任务;已结束的任务返回错误。不计费。",
+          "schema_keys": [
+            "properties",
+            "required",
+            "type"
+          ]
+        },
+        {
+          "name": "get_quota",
+          "desc": "查询当前调用方的配额与用量。X-API-Key 计费方返回配额对象(等价 GET /v1/quota);管理员 JWT 不计费。",
+          "schema_keys": [
+            "properties",
+            "type"
+          ]
+        },
+        {
+          "name": "list_engines",
+          "desc": "列出四个引擎及其运行状态(启用/冷却/熔断),用于决定优先调用哪个引擎。",
+          "schema_keys": [
+            "properties",
+            "type"
+          ]
+        }
+      ]
+    }
+  },
+  "csv": {
+    "jobs_seen": 16,
+    "eligible_jobs": 6,
+    "job": {
+      "job_id": "job_06ad75dd4db81d35b06b192ace86b3f8685c11be",
+      "status": "done",
+      "total": 5,
+      "completed": 5,
+      "engines": [
+        "baidu",
+        "bing",
+        "so360"
+      ]
+    },
+    "zh": {
+      "status": 200,
+      "bom": true,
+      "header": "待查网址,百度-收录状态,百度-匹配方式,百度-命中网址,百度-结果数,百度-错误,必应-收录状态,必应-匹配方式,必应-命中网址,必应-结果数,必应-错误,360搜索-收录状态,360搜索-匹配方式,360搜索-命中网址,360搜索-结果数,360搜索-错误",
+      "rows": 5,
+      "bytes": 999,
+      "content_type": "text/csv; charset=utf-8",
+      "sample": [
+        "http://www.onlinedown.net/article/10049057.html,未收录,无,—,8,—,未收录,无,—,22,—,查询失败,—,—,—,引擎冷却中（engine_cooldown）",
+        "http://www.onlinedown.net/article/10049071.html,未收录,无,—,8,—,未收录,无,—,20,—,未收录,无,—,7,—"
+      ]
+    },
+    "raw": {
+      "status": 200,
+      "bom": true,
+      "header": "url,baidu_indexed,baidu_match,baidu_matched_result_url,baidu_total_results,baidu_error,bing_indexed,bing_match,bing_matched_result_url,bing_total_results,bing_error,so360_indexed,so360_match,so360_matched_result_url,so360_total_results,so360_error",
+      "rows": 5,
+      "bytes": 738,
+      "content_type": "text/csv; charset=utf-8",
+      "sample": [
+        "http://www.onlinedown.net/article/10049057.html,false,none,,8,,false,none,,22,,,,,,engine_cooldown",
+        "http://www.onlinedown.net/article/10049071.html,false,none,,8,,false,none,,20,,false,none,,7,"
+      ]
+    },
+    "checks": {
+      "bom": true,
+      "zh_headers": true,
+      "no_raw_header_in_zh": true,
+      "raw_header_preserved": false
+    }
+  },
+  "issues": [],
+  "login": {
+    "status": 200,
+    "ms": 0.125,
+    "keys": [
+      "expires_in",
+      "token",
+      "user"
+    ]
+  }
+}

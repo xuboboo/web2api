@@ -10,7 +10,7 @@ Use the real MCP tools exposed by Web2API: `web_search`, `check_indexed`, `get_q
 
 ## Workflow
 
-1. Set `WEB2API_BASE_URL` to your deployment root (must include `/web-tool`). Never hardcode a third-party demo host.
+1. Configure your MCP client with server URL `{BASE}/mcp` and `X-API-Key` (or admin JWT). Do not hardcode a third-party demo host.
 2. `web_search` one engine first; keep `limit` at 10. Prefer primary sources by rank/domain; skip ads.
 3. `check_indexed` counts each URL × engine. Up to 20 URLs answer synchronously; more return `job_id` — poll with `get_index_job`, cancel with `cancel_index_job`.
 4. Cite the URL you actually read/search. `indexed=false` means “not in the first 10 results now”, not permanent non-indexation.

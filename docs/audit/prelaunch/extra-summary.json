@@ -1,0 +1,136 @@
+{
+  "stats": {
+    "status": 200,
+    "data": {
+      "active_keys": 23,
+      "by_engine": {
+        "baidu": {
+          "calls": 1,
+          "ok": 1
+        },
+        "bing": {
+          "calls": 226,
+          "ok": 226
+        },
+        "so360": {
+          "calls": 0,
+          "ok": 0
+        },
+        "sogou": {
+          "calls": 4,
+          "ok": 2
+        }
+      },
+      "rejected_today_24h": 32,
+      "resources": {
+        "disk_free_mb": 13935,
+        "disk_total_mb": 122879,
+        "disk_used_percent": 88,
+        "goroutines": 15,
+        "heap_mb": 1,
+        "heap_objects": 11773,
+        "heap_sys_mb": 17,
+        "index_job_queue": {
+          "in_use_urls": 0,
+          "max_urls": 20000,
+          "in_use_url_bytes": 0,
+          "max_url_bytes": 33554432
+        }
+      },
+      "success_rate_24h": 95.4,
+      "today_calls": 10,
+      "today_calls_all": 18,
+      "today_units": 78,
+      "total_calls": 240,
+      "total_units": 319
+    }
+  },
+  "mcp_edges": {
+    "unsupported_version": {
+      "status": 200,
+      "version": "2025-06-18"
+    },
+    "tools_list_without_session": {
+      "status": 200,
+      "tool_count": 6
+    },
+    "bogus_session": {
+      "status": 404,
+      "error": "session not found; send initialize again"
+    },
+    "foreign_origin": {
+      "status": 403,
+      "body": "{\"error\":\"invalid_origin\"}"
+    },
+    "terminate_session": {
+      "status": 204
+    }
+  },
+  "docs": {
+    "url": "http://127.0.0.1:7000/web-tool/console/docs.html",
+    "title": "API 文档 · Web2API 管理控制台",
+    "text_len": 18730,
+    "screenshot": "screens/31-docs.png"
+  },
+  "openapi": {
+    "bytes": 51055,
+    "openapi_version": "3.1.0",
+    "path_count": 18,
+    "paths": [
+      "/engines/status",
+      "/health",
+      "/llms.txt",
+      "/mcp",
+      "/metrics",
+      "/openapi.yaml",
+      "/ready",
+      "/stats",
+      "/stats/cache",
+      "/stats/cb",
+      "/stats/proxy",
+      "/v1/engines",
+      "/v1/index/check",
+      "/v1/index/check/jobs",
+      "/v1/index/check/jobs/{id}",
+      "/v1/index/check/jobs/{id}/results",
+      "/v1/quota",
+      "/{engine}/search"
+    ],
+    "has_admin_paths": false,
+    "has_mcp": true,
+    "has_index_check": true
+  },
+  "llms": {
+    "bytes": 6672,
+    "mentions_mcp": true,
+    "mentions_web_search": true,
+    "mentions_jobs": true
+  },
+  "paths": {
+    "health_unauth": {
+      "status": 200,
+      "bytes": 279
+    },
+    "engines_status_unauth": {
+      "status": 200,
+      "bytes": 987
+    },
+    "openapi_unauth": {
+      "status": 200,
+      "bytes": 51055
+    },
+    "llms_unauth": {
+      "status": 200,
+      "bytes": 6763
+    }
+  },
+  "notices": {
+    "status": 200,
+    "count": 6
+  },
+  "console_404": {
+    "title": null,
+    "text": "监控\n总览\n引擎状态\n数据\n批量任务\nAPI 密钥\n调用与用量\n开发\n在线调试\nAgent 集成\nAPI 文档\n系统\n系统设置\n管理\n用户管理\n系统日志\n黑名单\nWeb2API · 管理控制台\nWeb2API\n6\nA\nadmin\n退出\n404\n页面不存在\n#/no-such-route\n该地址没有对应的控制台视图,请检查地址或从下方返回。\n返回总览\nWeb2API · Web2API 首页\nAPI",
+    "screenshot": "screens/31-console-404.png"
+  }
+}

@@ -1,23 +1,19 @@
 #!/usr/bin/env python3
 """Executable checks for agent-facing documentation constraints."""
-import json, re, sys
+import json, re, subprocess, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
-ACTIVE = [
-    "README.md", "README.zh-CN.md", "STATE.md", "config.yaml",
-    "docs/AGENT-README.md", "docs/API.md", "docs/ARCHITECTURE.md",
-    "docs/QUICKSTART.md", "docs/CONFIGURATION.md", "docs/ENVIRONMENT.md",
-    "docs/ADDING_AN_ENGINE.md", "docs/CONTRIBUTING.md", "docs/TESTING.md",
-    "docs/DEPLOYMENT.md", "docs/INSTALL.md", "docs/OPERATIONS.md",
-    "docs/RELEASE_CHECKLIST.md", "skills/web2api-search/SKILL.md",
-    "deploy/README.md", "tools/README-baidu-batch.md", "examples/README.md",
-    "docs/audit/bing-rate-study.md",
-    "docs/audit/csv-chinese-export.md", "docs/audit/sogou-rate-study.md",
-    "docs/audit/pace-checks/README.md",
+TRACKED = subprocess.check_output(["git", "-C", str(ROOT), "ls-files"], text=True).splitlines()
+ACTIVE = [rel for rel in TRACKED if rel.endswith(".md")]
+ACTIVE += [
+    "config.yaml", "skills/web2api-search/SKILL.md", "mcp/tools.go",
+    "mcp/openapi.yaml", "mcp/llms.txt", "docs/internal/openapi-admin.yaml",
 ]
 DEAD_TOKENS = ["radar.ydsdoa.cn", "mega_search", "any_search", "batch_extract"]
 CONTRACT_FILES = ["README.md", "README.zh-CN.md", "docs/API.md", "docs/AGENT-README.md", "mcp/llms.txt", "mcp/openapi.yaml"]
+EXEC_PREFIXES = ("tools/", "examples/", "web/", "skills/", "deploy/", "mcp/")
+EXEC_SUFFIXES = (".py", ".js", ".mjs", ".ts", ".go", ".yaml", ".yml", ".md")
 
 failures = []
 for rel in ACTIVE:
@@ -25,20 +21,35 @@ for rel in ACTIVE:
     if not p.exists():
         continue
     text = p.read_text(encoding="utf-8", errors="replace")
-    for tok in DEAD_TOKENS:
-        if tok in text:
-            failures.append(f"{rel}: stale agent token {tok!r}")
+    if not rel.startswith(("docs/audit/", "docs/internal/audits/")):
+        for tok in DEAD_TOKENS:
+            if tok in text:
+                failures.append(f"{rel}: stale agent token {tok!r}")
     for m in re.finditer(r"\[[^\]]*\]\(([^)]+)\)", text):
         target = m.group(1).split("#", 1)[0].strip()
-        if not target or target.startswith(("http://", "https://", "mailto:", "{{", "<")):
+        if not target or target.startswith(("/", "http://", "https://", "mailto:", "{{", "<")):
             continue
         resolved = (p.parent / target).resolve()
         if not resolved.exists():
             failures.append(f"{rel}: broken local link {target}")
 
+for rel in TRACKED:
+    if rel.startswith(EXEC_PREFIXES) and rel.endswith(EXEC_SUFFIXES):
+        p = ROOT / rel
+        if not p.exists():
+            continue
+        text = p.read_text(encoding="utf-8", errors="replace")
+        for tok in DEAD_TOKENS:
+            if tok in text:
+                failures.append(f"{rel}: stale agent token {tok!r}")
+
 skill = (ROOT / "skills/web2api-search/SKILL.md").read_text(encoding="utf-8", errors="replace")
 tools_src = (ROOT / "mcp/tools.go").read_text(encoding="utf-8", errors="replace")
-for required in ["web_search", "check_indexed", "get_quota", "list_engines", "get_index_job", "cancel_index_job"]:
+declared_tools = set(re.findall(r"\btool\w+\s*=\s*\"([^\"]+)\"", tools_src))
+expected_tools = {"web_search", "check_indexed", "get_quota", "list_engines", "get_index_job", "cancel_index_job"}
+if declared_tools != expected_tools:
+    failures.append(f"mcp/tools.go tool set drift: {sorted(declared_tools)}")
+for required in sorted(expected_tools):
     if required not in skill:
         failures.append(f"skill missing required tool {required!r}")
 for dead in ["mega_search", "any_search", "batch_extract", "extract", "duckduckgo", "ecosia", "yandex"]:
@@ -105,6 +116,52 @@ for name, key in (("objective-results.json", "hidden_pass"), ("stress-results.js
             failures.append(f"experiment evidence {name} does not cover 9 clean runs")
     except Exception as exc:
         failures.append(f"cannot parse experiment evidence {name}: {exc}")
+
+# Billing / dedupe / concurrency contract checks (pre-launch audit).
+public_spec = (ROOT / "mcp/openapi.yaml").read_text(encoding="utf-8", errors="replace")
+admin_spec = (ROOT / "docs/internal/openapi-admin.yaml").read_text(encoding="utf-8", errors="replace")
+llms = (ROOT / "mcp/llms.txt").read_text(encoding="utf-8", errors="replace")
+api_doc = (ROOT / "docs/API.md").read_text(encoding="utf-8", errors="replace")
+billing_sources = {"mcp/openapi.yaml": public_spec, "docs/internal/openapi-admin.yaml": admin_spec,
+                   "mcp/llms.txt": llms, "docs/API.md": api_doc}
+forbidden = ["重复 URL 也计入", "原始条数", "管理员,按每次成功调用计 1 单元",
+             "管理员调用按每次成功调用计 1 单元",
+             "`get_index_job`/`cancel_index_job`/`get_quota`/`list_engines` 按每次成功调用计 1 单元"]
+for rel, text in billing_sources.items():
+    for bad in forbidden:
+        if bad in text:
+            failures.append(f"{rel}: stale billing/dedupe wording {bad!r}")
+if "max_concurrent_requests: 3" not in cfg_text:
+    failures.append("config.yaml missing max_concurrent_requests: 3")
+for rel in ("docs/CONFIGURATION.md", "docs/API.md", "deploy/README.md"):
+    doc = (ROOT / rel).read_text(encoding="utf-8", errors="replace")
+    if "max_concurrent_requests" in doc and "`3`" not in doc:
+        failures.append(f"{rel}: max_concurrent_requests docs drifted from config.yaml")
+for tool in sorted(expected_tools):
+    if tool not in skill or tool not in public_spec:
+        failures.append(f"tool {tool!r} missing from SKILL.md or public OpenAPI")
+
+# Pre-launch UI/workflow checks.
+ui_src = (ROOT / "web/admin/assets/app.js").read_text(encoding="utf-8", errors="replace")
+release_wf = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8", errors="replace")
+docker_wf = (ROOT / ".github/workflows/docker.yml").read_text(encoding="utf-8", errors="replace")
+integration_wf = (ROOT / ".github/workflows/integration.yml").read_text(encoding="utf-8", errors="replace")
+if "setAuth(data && data.token" not in ui_src:
+    failures.append("password change no longer refreshes local auth state")
+if "第 1 次 10 分钟" in ui_src:
+    failures.append("engine page still hardcodes global cooldown tiers")
+if "Mcp-Session-Id（可选）" not in ui_src:
+    failures.append("MCP session copy still claims mandatory header")
+if "pgState.running && token === pgRunToken" not in ui_src or "syncStopBtn" not in ui_src:
+    failures.append("parallel chain failure propagation or stop button sync missing")
+if "baidu,sogou,so360" not in ui_src:
+    failures.append("batch presets still lack Sogou combinations")
+if "go test -race -count=1 ./..." not in release_wf:
+    failures.append("release workflow lacks race gate")
+if "needs: [verify-version, ci-gate]" not in docker_wf:
+    failures.append("docker publish not gated on CI" )
+if "pull_request:" not in integration_wf:
+    failures.append("integration tests never run on PRs")
 
 if failures:
     for f in failures:

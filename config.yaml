@@ -30,9 +30,9 @@ app:
   leave_head: false # Keep tabs open after request
   block_resources: "image,font,css,media" # Block heavy subresources in browser mode
   block_trackers: true # Block known tracker domains
-  # 实测: 并发 2 在 360 上即使总速率不高也会触发 qcaptcha(浏览器被挑战后
-  # 静默走 HTTP, API 仍 200)。默认改为 1 = 串行; 需要更高吞吐请用代理池,
-  # 而不是用并发压单出口 IP。0=不限。
+  # 历史实测: 同一引擎并发 2 在 360 上会触发 qcaptcha，故单引擎必须串行。
+  # 跨引擎并行是安全的：百度/360/必应各自成链，单引擎仍由令牌桶串行。
+  # 0=不限。
   # 跨引擎并行：在线调试让百度/360/必应各自成链同时推进；
   # 每个引擎仍由自己的令牌桶串行，不会出现同引擎并发轰炸。
   max_concurrent_requests: 3

@@ -927,7 +927,7 @@ print(json.loads(chk["result"]["content"][0]["text"]))
 
 异步任务启用时，每个任务最多 5000 个 URL、单 URL 最长 2048 字节；全部未完成任务共享 `index_jobs.max_queued_urls`（默认 20000）和 `index_jobs.max_queued_url_bytes`（默认 32 MiB）待处理预算。预算耗尽时返回 503 `job_queue_full` 和 Retry-After，任务完成或取消后释放预算。`GET /api/index/check/jobs`、`GET /api/index/check/jobs/{id}`、`GET /api/index/check/jobs/{id}/results` 和 `DELETE /api/index/check/jobs/{id}` 接受登录会话。普通用户仅可访问本人提交的控制台任务，管理员可访问全部任务。结果接口支持与公网任务接口一致的分页和 CSV 参数。
 
-`POST /api/index/check/jobs` 需要 operator 或 admin 角色。请求体含 `key_id`、`urls` 和 `engines`，并要求 `Idempotency-Key` 请求头，长度 16–128 且不含空白。成功返回 202 和控制台任务链接，按 URL 原始条数与所选引擎数预扣绑定密钥配额。同一用户以相同幂等键和参数重试返回同一任务；参数不同返回 409，原任务已清理返回 410。提交的来源 IP 须满足密钥的 IP 限制。存储降级时拒绝新建带计费任务，避免使用不同账本。
+`POST /api/index/check/jobs` 需要 operator 或 admin 角色。请求体含 `key_id`、`urls` 和 `engines`，并要求 `Idempotency-Key` 请求头，长度 16–128 且不含空白。成功返回 202 和控制台任务链接，按归一化去重后的 URL 数与所选引擎数预扣绑定密钥配额。同一用户以相同幂等键和参数重试返回同一任务；参数不同返回 409，原任务已清理返回 410。提交的来源 IP 须满足密钥的 IP 限制。存储降级时拒绝新建带计费任务，避免使用不同账本。
 
 管理员可调用 `GET /api/index/check/jobs-retention-preview?days=30` 预估已结束任务的清理影响，返回 `days`、`jobs` 和 `bytes`。该接口只读取信息，实际结果可能随任务状态和文件变化。
 
@@ -1310,7 +1310,7 @@ curl -s -X DELETE "$BASE/api/api-calls/01a22a27-adeb-70b4-a37d-98ec429ca351" -H 
 | --- | --- |
 | 单次规模 | 一次请求 **1–2 条 URL**，且只带一个引擎（查百度就只写 `engines:["baidu"]`）。不要一次提交 20 条；20 条 × 百度会持续跑满约 4 分钟，实测其后很快触发验证码 |
 | 同引擎节奏 | 控制台在线调试对百度按 **1–2 条/请求、请求间随机 2–5 分钟**；后端批量任务对 so360 按随机 60–180 秒间隔。以下 Python 骨架给出通用请求策略，可按引擎调整等待区间 |
-| 串行 | 同一引擎严格单线程/单 worker，不并发；本仓库已把全局 `app.max_concurrent_requests` 从 2 改为 **1**（实测并发生成 360 的 `qcaptcha`，即使总速率不高）。360 的实测安全节奏也是 5 次/分钟、12 秒/条；8 次/分钟即被挑战且被 HTTP 兜底藏起来 |
+| 并行 | 同一引擎严格单线程/单 worker，不并发；本仓库把全局 `app.max_concurrent_requests` 设为 `3` 以支持百度/360/必应跨引擎并行，单引擎仍由令牌桶串行（实测单引擎并发 2 会触发 360 `qcaptcha`）。360 的实测安全节奏也是 5 次/分钟、12 秒/条；8 次/分钟即被挑战且被 HTTP 兜底藏起来 |
 | 批量任务（360） | `>20` 条走异步 job；本仓库已为 so360 配置 `index_jobs.pace.so360` = **随机 60–180 秒**（1–3 分钟）间隔，取代固定 12 秒/条。实测固定 12 秒偏快、30s–2min 间隔 10 批触发 7 次验证码；1–3 分钟间隔 18 批零风控。ETA 按区间中值显示 |
 | 提交前检查 | `GET /web-tool/engines/status`（无需鉴权），目标引擎 `state != "ok"` 时不提交，等它恢复 |
 | 收到 503 | 这是 `engine_cooldown` 快速失败。读 `retry_after_seconds`（或 `Retry-After` 头），等待该秒数 + 5–30 秒抖动后重试；**不要每秒轮询** |
@@ -1381,7 +1381,7 @@ for i in range(0, len(URLS), 2):
 
 ## 9. 计费口径
 
-- **提交时预检**：按提交的 URL 条数 × 计费引擎数计算，重复 URL 也计入。省略引擎时，配额预检按四个默认引擎估算。超过可用额度时返回 `429 quota_exceeded`。
+- **提交时预检**：按归一化去重后的 URL 数 × 计费引擎数计算。省略引擎时，配额预检按四个默认引擎估算。超过可用额度时返回 `429 quota_exceeded`。
 - **同步返回 200**：按响应中成功完成的 URL × 引擎单元计费。`indexed: false` 也属于成功完成，带 `error` 的单元不计费。`meta.units` 是实际参与查询的单元总数。服务端若无法解析单元明细，按请求单元数记账。
 - **异步返回 202**：按归一化去重后的请求单元数一次性扣费，任务中的失败或取消不调整该笔用量。提交返回 4xx 或 503 时，REST 不扣费。
 - API Key 调用 MCP `web_search` 计 1 个单元。`check_indexed` 有逐引擎明细时按成功单元扣费，其他成功 HTTP 响应（包括入队回执）按估算单元记账。工具级错误可能封装在 HTTP 200 中，应检查工具结果。

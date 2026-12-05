@@ -1123,7 +1123,9 @@ func (m *IndexJobManager) selectedEngines(names []string) []SearchEngine {
 }
 
 // waitForEngines returns how long to pause before the next chunk: the longest
-// remaining cooldown when every selected engine is cooling, else zero.
+// remaining cooldown when ANY selected engine is cooling. Waiting on a single
+// cooling engine prevents mixed-engine jobs from fast-failing that engine's
+// units while other engines succeed.
 func (m *IndexJobManager) waitForEngines(engines []SearchEngine) time.Duration {
 	if m.rs == nil || len(engines) == 0 {
 		return 0
@@ -1143,7 +1145,7 @@ func (m *IndexJobManager) waitForEngines(engines []SearchEngine) time.Duration {
 			longest = wait
 		}
 	}
-	if cooling < len(engines) || longest <= 0 {
+	if cooling == 0 || longest <= 0 {
 		return 0
 	}
 	if longest > m.opts.WaitPollCap {
