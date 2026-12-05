@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-rod/rod"
@@ -74,15 +75,44 @@ type So360 struct {
 	// gate remembers a recent browser-side challenge so the plain-HTTP path is
 	// preferred while it is active.
 	gate *core.CaptchaGate
+	// navCount is a pointer so per-request scoped copies do not copy an atomic
+	// counter (vet: copylocks).
+	navCount *atomic.Uint64
 }
+
+// so360Homepage is the warm-up target after a session rotation.
+const so360Homepage = "https://www.so.com/"
 
 // New creates a 360 Search engine instance with browser/runtime options applied.
 func New(browser core.Browser, opts core.SearchEngineOptions) *So360 {
-	eng := So360{Browser: browser, gate: &core.CaptchaGate{}}
+	eng := So360{Browser: browser, gate: &core.CaptchaGate{}, navCount: &atomic.Uint64{}}
 	opts.Init()
 	eng.SearchEngineOptions = opts
 	eng.logger = core.NewEngineLogger("360")
 	return &eng
+}
+
+// maybeRotateSession recycles the browser-session cookies and optionally warms
+// the homepage. Disabled by default: 360's measured-safe pace already avoids
+// challenges; operators can enable it if their exit IP is flagged.
+func (eng *So360) maybeRotateSession(ctx context.Context) {
+	every := eng.CookieRotateEvery
+	if every <= 0 {
+		return
+	}
+	if eng.navCount.Add(1)%uint64(every) != 0 {
+		return
+	}
+	eng.DropLaneCookies(ctx)
+	if !eng.HomepageWarmOnRotate {
+		return
+	}
+	page, err := eng.Navigate(ctx, so360Homepage)
+	if err != nil {
+		eng.logger.Debug("Homepage warm-up after cookie rotation failed: %v", err)
+		return
+	}
+	core.DeferClosePage(ctx, page, &eng.Browser)()
 }
 
 // Name returns the stable engine identifier.
@@ -94,6 +124,7 @@ func (eng *So360) Name() string {
 // When the browser session is challenged (captcha / timeout / block), it falls
 // back to the plain-HTTP path, which 360 gates far less aggressively.
 func (eng *So360) Search(ctx context.Context, query core.Query) ([]core.SearchResult, error) {
+	eng.maybeRotateSession(ctx)
 	rawQuery := query
 	rawQuery.Insecure = rawQuery.Insecure || eng.Insecure
 

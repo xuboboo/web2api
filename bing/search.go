@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-rod/rod"
@@ -23,11 +24,16 @@ type Bing struct {
 	// SearchBox submits queries through the homepage to avoid unrelated results.
 	SearchBox bool
 	logger    *core.EngineLogger
+	// navCount is a pointer so the per-request scoped copy is vet-clean.
+	navCount *atomic.Uint64
 }
+
+// bingHomepage is the warm-up target after a session rotation.
+const bingHomepage = "https://www.bing.com/"
 
 // New creates a Bing engine instance with browser/runtime options applied.
 func New(browser core.Browser, opts core.SearchEngineOptions) *Bing {
-	bing := Bing{Browser: browser, SearchBox: true}
+	bing := Bing{Browser: browser, SearchBox: true, navCount: &atomic.Uint64{}}
 	opts.Init()
 	bing.SearchEngineOptions = opts
 	bing.logger = core.NewEngineLogger("Bing")
@@ -37,6 +43,29 @@ func New(browser core.Browser, opts core.SearchEngineOptions) *Bing {
 // Name returns the stable engine identifier.
 func (bing *Bing) Name() string {
 	return "bing"
+}
+
+// maybeRotateSession recycles the browser-session cookies and optionally warms
+// the homepage. Disabled by default: Bing's measured-safe pace has no captcha;
+// operators can enable it if their exit IP is flagged.
+func (bing *Bing) maybeRotateSession(ctx context.Context) {
+	every := bing.CookieRotateEvery
+	if every <= 0 {
+		return
+	}
+	if bing.navCount.Add(1)%uint64(every) != 0 {
+		return
+	}
+	bing.DropLaneCookies(ctx)
+	if !bing.HomepageWarmOnRotate {
+		return
+	}
+	page, err := bing.Navigate(ctx, bingHomepage)
+	if err != nil {
+		bing.logger.Debug("Homepage warm-up after cookie rotation failed: %v", err)
+		return
+	}
+	core.DeferClosePage(ctx, page, &bing.Browser)()
 }
 
 // checkCaptcha classifies the live page with classifyBingDocument
@@ -169,6 +198,7 @@ func (bing *Bing) parseResultElement(el *rod.Element, isAd bool, rank *core.Rank
 // Search executes a Bing web search and returns normalized search results.
 // It may return core.ErrCaptcha or core.ErrSearchTimeout.
 func (bing *Bing) Search(ctx context.Context, query core.Query) (results []core.SearchResult, err error) {
+	bing.maybeRotateSession(ctx)
 	ctx = core.PrepareEngineContext(ctx, query, bing.Name())
 	scoped := *bing
 	scoped.logger = bing.logger.WithRequest(ctx)
