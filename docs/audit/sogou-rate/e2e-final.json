@@ -1,0 +1,190 @@
+{
+  "target": "http://127.0.0.1:7000/web-tool",
+  "mode": "isolated",
+  "finished_at": "2026-12-05T14:45:23.945Z",
+  "passed": 30,
+  "total": 30,
+  "critical_failures": 0,
+  "results": [
+    {
+      "group": "infra",
+      "name": "健康、就绪、官网和独立文档响应契约",
+      "ok": true,
+      "ms": 270
+    },
+    {
+      "group": "agent",
+      "name": "公开规范可下载，数据端点要求鉴权",
+      "ok": true,
+      "ms": 13
+    },
+    {
+      "group": "infra",
+      "name": "根路径无任何路由(404)",
+      "ok": true,
+      "ms": 34
+    },
+    {
+      "group": "infra",
+      "name": "/web-tool/health 返回引擎清单",
+      "ok": true,
+      "ms": 3
+    },
+    {
+      "group": "infra",
+      "name": "/web-tool/stats 要求数据面鉴权",
+      "ok": true,
+      "ms": 8
+    },
+    {
+      "group": "infra",
+      "name": "官网 /web-tool/ 与控制台 /web-tool/console/ 静态挂载",
+      "ok": true,
+      "ms": 51
+    },
+    {
+      "group": "admin",
+      "name": "错误凭据登录 → 401 unauthorized",
+      "ok": true,
+      "ms": 77
+    },
+    {
+      "group": "admin",
+      "name": "正确凭据登录 → token + expires_in=86400",
+      "ok": true,
+      "ms": 63
+    },
+    {
+      "group": "admin",
+      "name": "无 token 访问 /api/me → 401",
+      "ok": true,
+      "ms": 10
+    },
+    {
+      "group": "admin",
+      "name": "带 token 的 /api/me 与统计端点",
+      "ok": true,
+      "ms": 77
+    },
+    {
+      "group": "keys",
+      "name": "创建密钥 → sk-w2a-<32hex>,完整 key 仅此一次",
+      "ok": true,
+      "ms": 8
+    },
+    {
+      "group": "keys",
+      "name": "列表含新密钥(不含完整 key)",
+      "ok": true,
+      "ms": 9
+    },
+    {
+      "group": "keys",
+      "name": "有效密钥可读 /stats",
+      "ok": true,
+      "ms": 15
+    },
+    {
+      "group": "keys",
+      "name": "PATCH 停用后该 key 一律 401",
+      "ok": true,
+      "ms": 32
+    },
+    {
+      "group": "keys",
+      "name": "重新启用后可用,DELETE 后回到 401",
+      "ok": true,
+      "ms": 63
+    },
+    {
+      "group": "public",
+      "name": "无 key / 未知 key → 401 unauthorized",
+      "ok": true,
+      "ms": 29
+    },
+    {
+      "group": "public",
+      "name": "400 信封:EMPTY_QUERY / TOO_MANY_URLS / INVALID_PARAM",
+      "ok": true,
+      "ms": 82
+    },
+    {
+      "group": "public",
+      "name": "/v1/engines",
+      "ok": true,
+      "ms": 46
+    },
+    {
+      "group": "agent",
+      "name": "准备:创建 e2e-agent API key",
+      "ok": true,
+      "ms": 16
+    },
+    {
+      "group": "agent",
+      "name": "MCP 未鉴权 → 401 unauthorized",
+      "ok": true,
+      "ms": 13
+    },
+    {
+      "group": "agent",
+      "name": "MCP initialize → protocolVersion 2025-06-18 + serverInfo + 会话头",
+      "ok": true,
+      "ms": 15
+    },
+    {
+      "group": "agent",
+      "name": "MCP notifications/initialized → 204",
+      "ok": true,
+      "ms": 15
+    },
+    {
+      "group": "agent",
+      "name": "MCP tools/list → 6 工具齐备且带 inputSchema",
+      "ok": true,
+      "ms": 16
+    },
+    {
+      "group": "agent",
+      "name": "MCP tools/call get_quota(免计费工具)→ result.content",
+      "ok": true,
+      "ms": 15
+    },
+    {
+      "group": "agent",
+      "name": "/web-tool/openapi.yaml 与 /web-tool/llms.txt → 200",
+      "ok": true,
+      "ms": 31
+    },
+    {
+      "group": "stability",
+      "name": "cooldown force → /api/engines 显示 cooldown + until",
+      "ok": true,
+      "ms": 31
+    },
+    {
+      "group": "stability",
+      "name": "冷却引擎 search 快速失败:503 engine_cooldown + Retry-After(不发真实请求)",
+      "ok": true,
+      "ms": 18
+    },
+    {
+      "group": "stability",
+      "name": "冷却引擎 /v1/index/check 快速失败:503 engine_cooldown",
+      "ok": true,
+      "ms": 15
+    },
+    {
+      "group": "stability",
+      "name": "cooldown reset → /api/engines 恢复 ok",
+      "ok": true,
+      "ms": 28
+    },
+    {
+      "group": "agent",
+      "name": "清理:删除 e2e-agent key",
+      "ok": true,
+      "ms": 31
+    }
+  ]
+}

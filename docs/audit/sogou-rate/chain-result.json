@@ -1,0 +1,28 @@
+{
+  "checks": {
+    "login": true,
+    "key": true,
+    "sync_200": true,
+    "sync_units": true,
+    "sync_no_risk": true,
+    "async_202": true,
+    "job_done": true,
+    "results_rows": true,
+    "csv_bom": true,
+    "csv_chinese": true,
+    "csv_raw": true
+  },
+  "pass": true,
+  "sync": {
+    "status": 200,
+    "units": 2,
+    "errors": []
+  },
+  "async": {
+    "job_id": "job_20261205T144557_20c4a16f74",
+    "status": "done",
+    "completed": 3
+  },
+  "csv_zh_header": "待查网址,必应-收录状态,必应-匹配方式,必应-命中网址,必应-结果数,必应-错误",
+  "csv_en_header": "url,bing_indexed,bing_match,bing_matched_result_url,bing_total_results,bing_error"
+}
