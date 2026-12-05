@@ -1,0 +1,22 @@
+{
+  "ip": "115.171.170.179",
+  "browser_ip": "115.171.170.179",
+  "homepage_form": {
+    "action": "https://www.sogou.com/web",
+    "method": "get",
+    "input": "#query"
+  },
+  "tests": [
+    {
+      "name": "headless_homepage_typing",
+      "query": "https://www.qq.com/",
+      "captcha": true
+    },
+    {
+      "name": "headed_homepage_typing",
+      "query": "https://www.163.com/",
+      "captcha": true
+    }
+  ],
+  "conclusion": "Both headless and headed Chrome visiting Sogou homepage and typing a real URL are redirected to /captcha. Root cause is exit-IP/session reputation, not URL construction, headless detection, or pacing. Do not keep probing; require manual captcha completion or another clean residential exit."
+}
