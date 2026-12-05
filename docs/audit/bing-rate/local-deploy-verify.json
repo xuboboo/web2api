@@ -1,0 +1,12 @@
+{
+  "target": "127.0.0.1:7000",
+  "deployed_commit": "f7ef73b3563a",
+  "units": 20,
+  "wall_s": 72.4,
+  "effective_rate": 16.6,
+  "api_captcha": 0,
+  "api_429_503": 0,
+  "bad_metric": [],
+  "clean": true,
+  "note": "20 sequential index checks, engines=[bing], no concurrency, no proxy; verified against deployed local service after rebuild."
+}

@@ -28,3 +28,7 @@
 
 - 已写入 `config.yaml` 与 `docs/CONFIGURATION.md`，并在 `docs/audit/pace-checks/check.js`/`audit.py` 增加回归检查（45/45，100 轮 4500/4500）。
 - 重建二进制、部署到本机 7000 后，使用同一探针按最终配置再次实测，确认生效。
+
+## 部署后真实验证
+
+本机 `127.0.0.1:7000` 用干净 HEAD `f7ef73b3563a` 重建并加载 `bing.rate_requests=20`/`rate_burst=1` 后，按 3 秒间隔串行提交 20 次必应收录查询：HTTP 全 200，0 captcha，0 429/503，0 降级指标，有效速率 16.6/min，判定干净。证据：`docs/audit/bing-rate/local-deploy-verify.json`。
