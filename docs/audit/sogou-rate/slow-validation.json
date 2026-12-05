@@ -1,0 +1,29 @@
+{
+  "pass": false,
+  "rows": [
+    {
+      "i": 0,
+      "t": "00:57:24",
+      "url": "https://www.qq.com/",
+      "code": 200,
+      "took": 3.0,
+      "gap": 0,
+      "err": null,
+      "indexed": true,
+      "cooldown": false,
+      "end": 1796489844.5854573
+    },
+    {
+      "i": 1,
+      "t": "00:59:39",
+      "url": "https://www.baidu.com/",
+      "code": 200,
+      "took": 1.9,
+      "gap": 133.4,
+      "err": "captcha_detected",
+      "indexed": null,
+      "cooldown": true,
+      "end": 1796489979.8631544
+    }
+  ]
+}
