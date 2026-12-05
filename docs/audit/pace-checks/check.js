@@ -15,6 +15,7 @@ const csvHTTP = fs.readFileSync(path.join(root, 'core/index_job_http.go'), 'utf8
 const apiDoc = fs.readFileSync(path.join(root, 'docs/API.md'), 'utf8');
 const jobMgr = fs.readFileSync(path.join(root, 'core/index_job_manager.go'), 'utf8');
 const jobTest = fs.readFileSync(path.join(root, 'core/index_job_test.go'), 'utf8');
+const sogouSrc = fs.readFileSync(path.join(root, 'sogou/search.go'), 'utf8');
 const checks = [
   ['batch UI has so360 option', /value: 'so360', text: '360 搜索'/.test(src)],
   ['batch UI default includes so360', /value: 'baidu,so360', text: '百度 \+ 360', selected: true/.test(src)],
@@ -53,6 +54,12 @@ const checks = [
   ['csv default Chinese headers', /待查网址/.test(csvI18n) && /"百度"/.test(csvI18n) && /-收录状态/.test(csvI18n)],
   ['csv readable error labels', /验证码\/反爬拦截/.test(csvI18n) && /引擎冷却中/.test(csvI18n)],
   ['csv raw language switch', /lang=en/.test(apiDoc) && /style = CSVRaw/.test(csvHTTP)],
+  ['sogou rate 1 burst 1', /sogou:\s*\n\s*(?:#.*\n\s*)*rate_requests: 1\s*\n\s*rate_burst: 1/.test(cfg)],
+  ['sogou pace 120..300', /sogou:\s*\n\s*(?:#.*\n\s*)*min_seconds: 120\s*\n\s*max_seconds: 300/.test(cfg)],
+  ['sogou session rotation', /CookieRotateEvery/.test(sogouSrc) && /HomepageWarmOnRotate/.test(sogouSrc) && /maybeRotateSession/.test(sogouSrc)],
+  ['sogou UI chunk 1', /if \(eng === 'sogou'\) return 1;/.test(src)],
+  ['sogou UI wait 120..300s', /if \(eng === 'sogou'\) return 120000 \+ Math\.floor\(Math\.random\(\) \* 180001\);/.test(src)],
+  ['sogou triggers paced path', /engines\.indexOf\('sogou'\) >= 0/.test(src)],
   ['csv headers follow selected engines', /TestIndexJobCSVHeadersFollowSelectedEngines/.test(jobTest) && /csvEngineLabels/.test(csvI18n)],
   ['cooling job yields worker', /m\.requeueWaitingJob\(id\)/.test(jobMgr) && /waitRequeue/.test(jobMgr)],
   ['cooling job independence test', /TestIndexJobWaitingEngineDoesNotBlockOtherJobs/.test(jobTest)],

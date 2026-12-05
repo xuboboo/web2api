@@ -3597,7 +3597,7 @@
       var so360On = engines.indexOf('so360') >= 0;
       var bingOn = engines.indexOf('bing') >= 0;
       var otherEngines = engines.filter(function (e) {
-        return e !== 'baidu' && e !== 'so360' && e !== 'bing';
+        return e !== 'baidu' && e !== 'so360' && e !== 'bing' && e !== 'sogou';
       });
       var acc = { id: '', cooldowns: null, results: [], done: 0, total: 0 };
       function isActive() { return token === pgRunToken && pgState.lastReq !== null && location.hash === '#/playground'; }
@@ -3605,12 +3605,14 @@
         if (eng === 'baidu') return (Math.random() < 0.5 ? 1 : 2);
         if (eng === 'so360') return 1;
         if (eng === 'bing') return 1;
+        if (eng === 'sogou') return 1;
         return 6;
       }
       function waitMsFor(eng) {
         if (eng === 'baidu') return 120000 + Math.floor(Math.random() * 180001);
         if (eng === 'so360') return 60000 + Math.floor(Math.random() * 120001);
         if (eng === 'bing') return 30000 + Math.floor(Math.random() * 37001);
+        if (eng === 'sogou') return 120000 + Math.floor(Math.random() * 180001);
         return 0;
       }
       function merge(chunkData) {
@@ -3643,6 +3645,7 @@
       if (baiduOn) engineQueue.push('baidu');
       if (so360On) engineQueue.push('so360');
       if (bingOn) engineQueue.push('bing');
+      if (engines.indexOf('sogou') >= 0) engineQueue.push('sogou');
       otherEngines.forEach(function (e) { engineQueue.push(e); });
 
       // 先把所有引擎的所有块展开成线性计划，确保跨引擎边界也有随机间隔
@@ -3718,7 +3721,7 @@
       pgState.running = true;
       /* >20 条统一转后台任务，与表单文案一致；≤20 条含节奏引擎时走客户端节奏路径 */
       if (urls.length > 20) return runAsyncCheck(urls, engines, startedAt);
-      if (engines.indexOf('baidu') >= 0 || engines.indexOf('so360') >= 0 || engines.indexOf('bing') >= 0) {
+      if (engines.indexOf('baidu') >= 0 || engines.indexOf('so360') >= 0 || engines.indexOf('bing') >= 0 || engines.indexOf('sogou') >= 0) {
         return runPacedBaidu(urls, engines, startedAt);
       }
       var token = ++pgRunToken;

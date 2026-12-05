@@ -1,0 +1,105 @@
+SOGOUFIX_GATES 2026-12-05T22:27:20.0182380+08:00
+GOFMT_COUNT=0
+TIDY=0
+?   	github.com/xuboboo/web2api	[no test files]
+ok  	github.com/xuboboo/web2api/baidu	3.723s
+ok  	github.com/xuboboo/web2api/bing	3.645s
+ok  	github.com/xuboboo/web2api/cmd	29.509s
+ok  	github.com/xuboboo/web2api/core	13.604s
+ok  	github.com/xuboboo/web2api/core/browser	1.718s
+?   	github.com/xuboboo/web2api/core/fpcheck	[no test files]
+ok  	github.com/xuboboo/web2api/core/fpcheck/detectors	2.148s
+ok  	github.com/xuboboo/web2api/core/region	1.698s
+ok  	github.com/xuboboo/web2api/mcp	3.717s
+ok  	github.com/xuboboo/web2api/platform	201.115s
+ok  	github.com/xuboboo/web2api/so360	3.540s
+ok  	github.com/xuboboo/web2api/sogou	3.752s
+?   	github.com/xuboboo/web2api/testutil	[no test files]
+?   	github.com/xuboboo/web2api/testutil/ithelper	[no test files]
+TEST_RACE=0
+VET=0
+BUILD=0
+NODE=0
+PASS batch UI has so360 option
+PASS batch UI default includes so360
+PASS paced path exists
+PASS baidu chunk 1-2
+PASS baidu wait 120000-300000
+PASS so360 chunk 1
+PASS so360 wait 60000-180000
+PASS single engine per request
+PASS baidu OR so360 routes to paced path
+PASS submit invalidates old run
+PASS route change stops old loop
+PASS pending timer is cancellable
+PASS fetch timeout supported
+PASS curl keeps full user request
+PASS waiting time shown
+PASS progress announced
+PASS timeout timer always cleared
+PASS old 20-cap removed
+PASS no stale empty-state ceiling
+PASS DefaultEngines contains so360
+PASS config pace so360 60..180
+PASS stop control exists
+PASS cancel helper exists
+PASS in-flight fetch aborts
+PASS config pace baidu 120..300
+PASS bing rate 6 burst 1
+PASS bing pace 30..66
+PASS bing UI chunk 1
+PASS bing UI wait 30..66s
+PASS bing triggers paced path
+PASS async job renders progressive results
+PASS polling controllers not globally aborted
+PASS job GET calls pass null body
+PASS poll only on completion change
+PASS csv default Chinese headers
+PASS csv readable error labels
+PASS csv raw language switch
+PASS sogou rate 1 burst 1
+PASS sogou pace 120..300
+PASS sogou session rotation
+PASS sogou UI chunk 1
+PASS sogou UI wait 120..300s
+PASS sogou triggers paced path
+PASS csv headers follow selected engines
+PASS cooling job yields worker
+PASS cooling job independence test
+PASS curl payload shell-escaped
+PASS stop cancels server job
+PASS stopped status state
+PASS validation before DOM changes
+PASS persistent live region
+PASS tab semantics
+PASS schedule URL validation
+PASS onController requests abortable
+PASS cross-engine pacing
+PASS job id stored before cancel check
+PASS tablist and tabpanel
+PASS run state guard
+PASS schedule rejects credential URLs
+PASS terminal job status text
+PASS 429/503 default Retry-After
+PASS bolt ForEach mutation avoided
+PASS platform cap injectable
+PASS mcp cap injectable
+PASS report present
+SUMMARY 65/65
+PACE=0
+AGENT_DOC_CONTRACT_OK files=25
+DOC_CONTRACT=0
+SUMMARY rounds=10 checks=650 passed=650 failed=[] hashes_stable=True
+AUDIT10=0
+0 issues.
+GOLANGCI=0
+=== Symbol Results ===
+
+No vulnerabilities found.
+
+Your code is affected by 0 vulnerabilities.
+This scan also found 0 vulnerabilities in packages you import and 1
+vulnerability in modules you require, but your code doesn't appear to call these
+vulnerabilities.
+Use '-show verbose' for more details.
+GOVULN=0

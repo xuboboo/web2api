@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-rod/rod"
@@ -90,15 +91,44 @@ type Sogou struct {
 	// gate remembers a recent browser-side challenge so the plain-HTTP path is
 	// preferred while it is active.
 	gate *core.CaptchaGate
+	// navCount is a pointer so per-request scoped copies do not copy an atomic
+	// counter (vet: copylocks).
+	navCount *atomic.Uint64
 }
+
+// sogouHomepage is the warm-up target after a session rotation.
+const sogouHomepage = "https://www.sogou.com/"
 
 // New creates a Sogou engine instance with browser/runtime options applied.
 func New(browser core.Browser, opts core.SearchEngineOptions) *Sogou {
-	sog := Sogou{Browser: browser, gate: &core.CaptchaGate{}}
+	sog := Sogou{Browser: browser, gate: &core.CaptchaGate{}, navCount: &atomic.Uint64{}}
 	opts.Init()
 	sog.SearchEngineOptions = opts
 	sog.logger = core.NewEngineLogger("Sogou")
 	return &sog
+}
+
+// maybeRotateSession recycles the browser-session cookies and warms the
+// homepage so Sogou sees a returning visitor instead of a cold client.
+// CookieRotateEvery <= 0 disables it.
+func (sog *Sogou) maybeRotateSession(ctx context.Context) {
+	every := sog.CookieRotateEvery
+	if every <= 0 {
+		return
+	}
+	if sog.navCount.Add(1)%uint64(every) != 0 {
+		return
+	}
+	sog.DropLaneCookies(ctx)
+	if !sog.HomepageWarmOnRotate {
+		return
+	}
+	page, err := sog.Navigate(ctx, sogouHomepage)
+	if err != nil {
+		sog.logger.Debug("Homepage warm-up after cookie rotation failed: %v", err)
+		return
+	}
+	core.DeferClosePage(ctx, page, &sog.Browser)()
 }
 
 // Name returns the stable engine identifier.
@@ -109,6 +139,7 @@ func (sog *Sogou) Name() string {
 // Search executes a Sogou web search and returns normalized search results.
 // When the browser session is challenged, it falls back to the plain-HTTP path.
 func (sog *Sogou) Search(ctx context.Context, query core.Query) ([]core.SearchResult, error) {
+	sog.maybeRotateSession(ctx)
 	rawQuery := query
 	rawQuery.Insecure = rawQuery.Insecure || sog.Insecure
 

@@ -721,6 +721,10 @@ func setConfigDefaults(v *viper.Viper) {
 	v.SetDefault("baidu.index_title_probe", true)
 	v.SetDefault("baidu.cookie_rotate_every", 8)
 	v.SetDefault("baidu.homepage_warm_on_rotate", true)
+	// Sogou is stricter than Baidu: rotate the session after every navigation
+	// and warm the homepage so a cold client does not enter antispider.
+	v.SetDefault("sogou.cookie_rotate_every", 1)
+	v.SetDefault("sogou.homepage_warm_on_rotate", true)
 	// Security (契约 B + S4) defaults mirror platform helpers, except the
 	// serve command deliberately requires auth on the dedicated data plane.
 	v.SetDefault("security.admin_rate_per_minute", 60)

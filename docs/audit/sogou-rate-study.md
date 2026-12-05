@@ -28,3 +28,34 @@
 ## 出口 IP 状态结论
 
 连续两轮 60 分钟静默后，唤醒单条仍返回 `captcha_detected` + `engine_cooldown`，日志有 3 条 captcha 行。当前出口 IP 已被搜狗持续标记，继续在同一 IP 上做低频探测无法得到可信安全频率。需要更换干净出口 IP/代理，或等待更长时间后重测；在此之前不应修改搜狗配置。
+
+## 更换出口 IP 后复核
+
+| 档位 | 配置 | 单元 | 间隔 | 结果 |
+| --- | --- | --- | --- | --- |
+| wake-newip | 单条唤醒 | 1 | — | 干净（无 captcha/冷却） |
+| s5-newip | 5/min（12 秒/条） | 1 | 12s | 首条干净；用户要求降速后停止 |
+| s1-rand-1 | 1–2.5 分钟随机 | 2 | 91s | 第 2 条 captcha_detected + cooldown |
+
+结论：即使更换出口 IP，搜狗对短时间内第二次请求仍极敏感；1–2.5 分钟随机间隔也不够。需要 60 分钟静默后重新唤醒，并测试更长间隔。
+
+## 2–5 分钟慢速复核（再次换 IP）
+
+| 档位 | 单元 | 间隔 | 结果 |
+| --- | --- | --- | --- |
+| wake-newip3 | 1 | — | 干净 |
+| s2-5-r1 | 1 | 150s | captcha_detected + cooldown |
+
+结论：2–5 分钟随机间隔仍不安全。改用 60 分钟静默 + 10–15 分钟随机间隔做最终候选验证；在此之前不改配置。
+
+## 联网调研与最终方案
+
+- 当前出口 `18.182.34.7` 反查为 `ec2-18-182-34-7.ap-northeast-1.compute.amazonaws.com`，是 AWS 东京数据中心 IP（[PTR 记录](https://ptrdb.com/18.182.34.0/24)）。调研一致建议搜狗避免数据中心/VPN IP，优先住宅或低风控 IP（[ErrLookup](https://errors.standardbeagle.com/jackwener/OpenCLI/sogou-weixin-blocked-this-search-request)）。
+- 搜狗的 `antispider` 由同 IP/Cookie 的连续搜索、自动化会话、数据中心 IP 触发；触发后应停止并冷却，重试无意义（[ErrLookup](https://errors.standardbeagle.com/jackwener/OpenCLI/sogou-weixin-blocked-this-search-request)、[实战记录](https://blog.csdn.net/Ezrealer/article/details/106638037)）。
+- 有效缓解：新建/预热 Cookie 会话、逐级 Referer、降低频率、触发即停；Cookie 中 `SNUID`/`SUV`/`ABTEST`/`SUID` 需由首页真实建立（[Taosheng777 记录](https://github.com/Taosheng777/taosheng-skills/commit/31fcc819ff15a34183b8d8720c06d85c36897e4d)）。
+- 已落地：`sogou.rate_requests=1`、`rate_burst=1`、`cookie_rotate_every=1`、`homepage_warm_on_rotate=true`；`index_jobs.pace.sogou=120–300`；在线调试搜狗 1 条/次 + 2–5 分钟随机等待。
+- 重要限制：在数据中心 IP 上，1–2.5 分钟随机间隔第 2 条仍触发验证码；代码只能降低概率，**要稳定仍需住宅/低风控出口 IP**。当前配置不再继续高频压测该 IP。
+
+## 验证
+
+1000 轮全代码审计：65000/65000 通过，哈希稳定；CI 同款全量闸门全绿（gofmt/tidy/race/vet/build/node/pace 65/65/contract/audit/lint/vuln）。

@@ -207,10 +207,10 @@ serve 收到首个停止信号后进入排水（30 秒上限），随后关闭�
 | `proxy` | 空 | 绑定 `proxies.entries` 中的 tag |
 | `disabled` | `false` | 关闭后不注册端点 |
 | `index_title_probe` | `false`（baidu 内置 `true`） | 收录查询用页面标题而不是 URL 当检索词 |
-| `cookie_rotate_every` | `0`（baidu 内置 `8`） | 每 N 次导航清一次 Cookie 罐并可选预热首页，`0`=不轮换 |
+| `cookie_rotate_every` | `0`（baidu 内置 `8`，sogou 内置 `1`） | 每 N 次导航清一次 Cookie 罐并可选预热首页，`0`=不轮换 |
 | `homepage_warm_on_rotate` | `false`（baidu 内置 `true`） | 轮换后访问引擎首页，模拟回访用户 |
 
-> 注：`默认值` 列指代码内置默认（cmd/root.go 的 setConfigDefaults）。baidu 三个键另有内置覆盖（index_title_probe=true / cookie_rotate_every=8 / homepage_warm_on_rotate=true），与其余引擎不同。历史键 `captcha` / `captcha.solver_enabled` / `2captcha.apikey` 已随打码功能下架移除，启动会明确告警。
+> 注：`默认值` 列指代码内置默认（cmd/root.go 的 setConfigDefaults）。baidu 有 `index_title_probe=true / cookie_rotate_every=8 / homepage_warm_on_rotate=true`；sogou 因风控更严，内置 `cookie_rotate_every=1 / homepage_warm_on_rotate=true`。历史键 `captcha` / `captcha.solver_enabled` / `2captcha.apikey` 已随打码功能下架移除，启动会明确告警。
 
 ### 百度收录查询（index_title_probe / 节奏）
 
@@ -251,7 +251,7 @@ stability:
 baidu: { rate_requests: 5, rate_burst: 1, profile: chrome-win-uhd620,
          index_title_probe: true, cookie_rotate_every: 8, homepage_warm_on_rotate: true }
 bing:  { rate_requests: 6, rate_burst: 1, search_box: true }
-sogou: { rate_requests: 8,  rate_burst: 1, profile: chrome-win-uhd620 }
+sogou: { rate_requests: 1, rate_burst: 1, cookie_rotate_every: 1, homepage_warm_on_rotate: true, profile: chrome-win-uhd620 }
 so360: { rate_requests: 5, rate_burst: 1, profile: chrome-win-uhd620 }
 # 批量任务节奏(按引擎覆盖, 随机区间秒): 360 实测 1-3min 间隔零风控,
 # 30s-2min 触发 qcaptcha 7/10; 默认固定 12s/条偏快, 故显式放慢。
@@ -269,6 +269,6 @@ platform: { enabled: true, data_dir: ./data, admin_username: admin, admin_passwo
 | `WEB2API_SERVER_CONFIG_PATH` | 显式指定配置文件路径（等价 `--config`） |
 
 
-### index_jobs.pace.so360 / index_jobs.pace.baidu / index_jobs.pace.bing
+### index_jobs.pace.so360 / index_jobs.pace.baidu / index_jobs.pace.bing / index_jobs.pace.sogou
 
-360 批量节奏：每批 1 条 URL、批间随机 60-180 秒（已验证 18 批零风控）。百度批量节奏：随机 120-300 秒，与控制台在线调试百度 2-5 分钟策略一致。必应批量节奏：随机 30-66 秒（10 秒/条底层限速 + 随机余量），与控制台在线调试必应策略一致。
+360 批量节奏：每批 1 条 URL、批间随机 60-180 秒（已验证 18 批零风控）。百度批量节奏：随机 120-300 秒，与控制台在线调试百度 2-5 分钟策略一致。必应批量节奏：随机 30-66 秒（10 秒/条底层限速 + 随机余量）。搜狗批量节奏：随机 120-300 秒（2-5 分钟，1 条/次 + 1 分钟/条底层限速 + 每次 Cookie 轮换/首页预热），与在线调试一致；仍需住宅/低风控 IP，数据中心 IP 即便放慢也会触发。
