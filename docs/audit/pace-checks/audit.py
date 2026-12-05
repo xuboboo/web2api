@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fresh source audit rounds; no cached conclusions."""
-import hashlib, json, os, sys
+import hashlib, json, os, subprocess, sys
 from datetime import datetime
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
@@ -8,14 +8,25 @@ TARGETS = [
   'web/admin/assets/app.js', 'config.yaml', 'platform/model.go', 'platform/model_test.go',
   'docs/API.md', 'docs/CONFIGURATION.md', 'docs/audit/2026-12-05_pace-360-baidu.md',
   'docs/audit/pace-checks/check.js', 'core/index_job_csv_i18n.go',
-  'core/index_job_http.go', 'mcp/openapi.yaml',
+  'core/index_job_http.go', 'core/index_job_manager.go', 'core/index_job_test.go', 'mcp/openapi.yaml',
   'core/middleware.go', 'platform/store_bolt.go', 'platform/job_submit.go',
   'mcp/tools.go', 'cmd/serve.go',
 ]
+SOURCE_SUFFIXES = {'.go','.js','.mjs','.py','.yaml','.yml','.md','.sh','.ps1'}
+
 def load():
   out = {}
   for rel in TARGETS:
     raw = (ROOT / rel).read_bytes()
+    out[rel] = {'text': raw.decode('utf-8','replace'), 'sha256': hashlib.sha256(raw).hexdigest()}
+  tracked = subprocess.check_output(['git', '-C', str(ROOT), 'ls-files'], text=True).splitlines()
+  for rel in tracked:
+    if os.path.splitext(rel)[1].lower() not in SOURCE_SUFFIXES or rel in out:
+      continue
+    path = ROOT / rel
+    if not path.exists():
+      continue
+    raw = path.read_bytes()
     out[rel] = {'text': raw.decode('utf-8','replace'), 'sha256': hashlib.sha256(raw).hexdigest()}
   return out
 def checks(src):
@@ -58,6 +69,8 @@ def checks(src):
     ('polling controllers not globally aborted', "opts.timeoutMs > 0 && typeof opts.onController === 'function'" in js),
     ('job GET calls pass null body', "api('GET', '/api/index/check/jobs/' + encodeURIComponent(jobID), {" not in js),
     ('poll only on completion change', 'completed === lastCompleted' in js),
+    ('cooling job yields worker', 'm.requeueWaitingJob(id)' in src['core/index_job_manager.go']['text'] and 'waitRequeue' in src['core/index_job_manager.go']['text']),
+    ('cooling job independence test', 'TestIndexJobWaitingEngineDoesNotBlockOtherJobs' in src['core/index_job_test.go']['text']),
     ('curl payload shell-escaped', ".replace(/'/g" in js),
     ('stop cancels server job', "api('DELETE', '/api/index/check/jobs/'" in js),
     ('stopped status state', "status === 'stopped'" in js and '已终止' in js),
@@ -80,6 +93,7 @@ def checks(src):
     ('platform cap injectable', 'func SetMaxBilledIndexJobURLs' in src['platform/job_submit.go']['text'] and 'platform.SetMaxBilledIndexJobURLs(config.IndexJobs.MaxURLs)' in src['cmd/serve.go']['text']),
     ('mcp cap injectable', 'func SetMaxJobURLs' in src['mcp/tools.go']['text'] and 'mcp.SetMaxJobURLs(config.IndexJobs.MaxURLs)' in src['cmd/serve.go']['text']),
     ('report present', '批量任务 360 默认引擎' in report and '百度 + 360' in report),
+    ('full source snapshot', len(src) >= 400),
   ]
 def main():
   count = int(sys.argv[1]) if len(sys.argv) > 1 else 100

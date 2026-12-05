@@ -211,6 +211,44 @@ func TestIndexJobRunsToDone(t *testing.T) {
 	}
 }
 
+func TestIndexJobWaitingEngineDoesNotBlockOtherJobs(t *testing.T) {
+	baidu := &indexEngineMock{name: "baidu", initialized: true}
+	bing := &indexEngineMock{name: "bing", initialized: true}
+	engines := []SearchEngine{baidu, bing}
+	cfg := DefaultResilientConfig()
+	cfg.Retry = RetryConfig{MaxRetries: 0, InitialBackoff: time.Millisecond, MaxBackoff: time.Millisecond, BackoffFactor: 1}
+	rs := NewResilientSearcher(engines, cfg)
+	m := NewIndexJobManager(t.TempDir(), engines, rs, IndexJobOptions{Chunk: 2, WaitPollCap: 100 * time.Millisecond})
+	m.Start(context.Background())
+	t.Cleanup(m.Stop)
+	rs.ForceCooldown("baidu", 1)
+	cooled, apiErr := m.Submit(context.Background(), []string{"https://example.test/cooling"}, []string{"baidu"})
+	if apiErr != nil {
+		t.Fatalf("submit cooled job: %+v", apiErr)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		job, _ := m.Get(cooled.ID, "")
+		if job != nil && job.Status == IndexJobWaiting {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	healthy, apiErr := m.Submit(context.Background(), []string{"https://example.test/healthy"}, []string{"bing"})
+	if apiErr != nil {
+		t.Fatalf("submit healthy job: %+v", apiErr)
+	}
+	done := waitForJob(t, m, healthy.ID, 3*time.Second)
+	if done.Status != IndexJobDone || done.Completed != 1 {
+		t.Fatalf("healthy job blocked by cooling job: status=%s completed=%d", done.Status, done.Completed)
+	}
+	rs.ResetCooldown("baidu")
+	cooledDone := waitForJob(t, m, cooled.ID, 3*time.Second)
+	if cooledDone.Status != IndexJobDone || cooledDone.Completed != 1 {
+		t.Fatalf("cooled job did not resume: status=%s completed=%d", cooledDone.Status, cooledDone.Completed)
+	}
+}
+
 func TestIndexJobResumesAfterRestart(t *testing.T) {
 	dir := t.TempDir()
 	urls := []string{"https://example.test/1", "https://example.test/2", "https://example.test/3"}

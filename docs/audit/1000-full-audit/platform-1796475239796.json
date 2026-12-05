@@ -1,0 +1,22 @@
+{
+  "target": "http://127.0.0.1:7000/web-tool",
+  "mode": "read-only",
+  "finished_at": "2026-12-05T12:53:59.782Z",
+  "passed": 2,
+  "total": 2,
+  "critical_failures": 0,
+  "results": [
+    {
+      "group": "infra",
+      "name": "健康、就绪、官网和独立文档响应契约",
+      "ok": true,
+      "ms": 321
+    },
+    {
+      "group": "agent",
+      "name": "公开规范可下载，数据端点要求鉴权",
+      "ok": true,
+      "ms": 28
+    }
+  ]
+}

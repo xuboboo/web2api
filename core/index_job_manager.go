@@ -101,9 +101,11 @@ type jobState struct {
 	attempts map[string]int
 	cancel   context.CancelFunc
 	running  bool
-	urlBytes int64
-	urlCount int64
-	lazyLoad bool
+	// waitRequeue marks a job that yielded the single worker while cooling.
+	waitRequeue bool
+	urlBytes    int64
+	urlCount    int64
+	lazyLoad    bool
 }
 
 // releaseLocked drops the heavy part of a finished job (the submitted URL list
@@ -926,7 +928,7 @@ func (m *IndexJobManager) runJob(parent context.Context, id string) {
 	}
 
 	st.mu.Lock()
-	if st.job.Status != IndexJobQueued || st.running {
+	if (st.job.Status != IndexJobQueued && st.job.Status != IndexJobWaiting) || st.running {
 		st.mu.Unlock()
 		return
 	}
@@ -971,13 +973,13 @@ func (m *IndexJobManager) runJob(parent context.Context, id string) {
 			st.job.Status = IndexJobWaiting
 			st.job.WaitSeconds = int(wait.Seconds())
 			st.job.UpdatedAt = time.Now().UTC()
+			st.waitRequeue = true
 			m.saveJobLocked(st)
 			st.mu.Unlock()
-			if err := SleepContext(jobCtx, wait); err != nil {
-				m.suspend(st)
-				return
-			}
-			continue
+			// Yield the single worker: a cooling engine must not block jobs
+			// whose engines are healthy. A timer requeues this job later.
+			time.AfterFunc(wait, func() { m.requeueWaitingJob(id) })
+			return
 		}
 		st.job.Status = IndexJobRunning
 		st.job.WaitSeconds = 0
@@ -1031,6 +1033,35 @@ func (m *IndexJobManager) runJob(parent context.Context, id string) {
 				}
 			}
 		}
+	}
+}
+
+// requeueWaitingJob returns a cooled job to the queue after its wait.
+func (m *IndexJobManager) requeueWaitingJob(id string) {
+	m.mu.Lock()
+	st, ok := m.jobs[id]
+	m.mu.Unlock()
+	if !ok {
+		return
+	}
+	st.mu.Lock()
+	if st.job.Status.Terminal() || st.running || !st.waitRequeue {
+		st.mu.Unlock()
+		return
+	}
+	st.job.Status = IndexJobQueued
+	st.job.WaitSeconds = 0
+	st.job.UpdatedAt = time.Now().UTC()
+	m.saveJobLocked(st)
+	st.mu.Unlock()
+	select {
+	case m.queue <- id:
+		st.mu.Lock()
+		st.waitRequeue = false
+		st.mu.Unlock()
+	default:
+		// Queue is unexpectedly full; retry shortly instead of blocking.
+		time.AfterFunc(time.Second, func() { m.requeueWaitingJob(id) })
 	}
 }
 
