@@ -1,0 +1,25 @@
+{
+  "scores": {
+    "full": [
+      97,
+      92,
+      97
+    ],
+    "domain": [
+      93,
+      93,
+      91
+    ],
+    "minimal": [
+      93,
+      96,
+      95
+    ]
+  },
+  "averages": {
+    "full": 95.33,
+    "domain": 92.33,
+    "minimal": 94.67
+  },
+  "reviewer_note": "Independent subagent route magpie/opencode-go/hy4-flash; same model family, separate context; Codex reviewer backend failed."
+}

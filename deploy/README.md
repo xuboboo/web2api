@@ -8,7 +8,7 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| `docker-compose.yml` | 独立部署编排：从仓库根构建镜像、映射 `radar.ydsdoa.cn`、挂载 `config.yaml`、内置健康检查与日志轮转 |
+| `docker-compose.yml` | 独立部署编排：从仓库根构建镜像、映射 `127.0.0.1:7000`、挂载 `config.yaml`、内置健康检查与日志轮转 |
 | `docker-compose.local.yaml` | 覆盖层：复用根目录 `docker-compose.yaml` 时改用本地镜像（一般不单独使用） |
 | `e2e.mjs` | 默认只读探针；`E2E_ISOLATED=1` 运行独立实例契约（Node 18+） |
 | `steady-check.mjs` | 低节流稳态观测脚本(对搜索引擎的持续可用性,冷却 503 单独标记) |
@@ -27,7 +27,7 @@ docker compose -f deploy/docker-compose.yml up -d --build
 
 # 状态与健康
 docker compose -f deploy/docker-compose.yml ps
-curl.exe -s https://radar.ydsdoa.cn/web-tool/health
+curl.exe -s http://127.0.0.1:7000/web-tool/health
 ```
 
 > 之后每条 `docker compose -f deploy/docker-compose.yml ...` 命令都需要该变量（compose 每次都会插值整个文件）。不想每次设置就在 `deploy/` 下放一个 `.env`（已被 `.gitignore` 与 `.dockerignore` 排除）：
@@ -39,11 +39,11 @@ curl.exe -s https://radar.ydsdoa.cn/web-tool/health
 部署形态：
 
 - 容器名 `serp`，镜像 `web2api:local`（构建自仓库 `Dockerfile`，运行时为 `chromedp/headless-shell`）
-- 官网入口 **`https://radar.ydsdoa.cn/web-tool/`**；管理控制台 **`https://radar.ydsdoa.cn/web-tool/console/`**（根路径 `/` 无任何路由）
-- 端口 `radar.ydsdoa.cn`（仅回环；需要外部访问时改 compose 里的映射或在前面加反向代理,见下文 nginx 示例）
+- 官网入口 **`http://127.0.0.1:7000/web-tool/`**；管理控制台 **`http://127.0.0.1:7000/web-tool/console/`**（根路径 `/` 无任何路由）
+- 端口 `127.0.0.1:7000`（仅回环；需要外部访问时改 compose 里的映射或在前面加反向代理,见下文 nginx 示例）
 - `shm_size: 512mb`（Chrome 渲染共享内存）、`mem_limit: 768m`、`cpus: 2.0`、`pids_limit: 128` 为容器资源上限；按目标主机压测结果可通过 `WEB2API_MEM_LIMIT`、`WEB2API_CPUS`、`WEB2API_PIDS_LIMIT` 覆盖。`init: true`（tini 回收 Chrome 子进程）
 - 配置以只读方式挂载：`../config.yaml:/usr/src/app/config.yaml:ro`
-- 健康检查：容器内 `wget --spider https://radar.ydsdoa.cn/web-tool/health`，30s 间隔
+- 健康检查：容器内 `wget --spider http://127.0.0.1:7000/web-tool/health`，30s 间隔
 - 日志：json-file，单文件 20MB × 3
 - 平台数据（API key、用量、JWT 密钥）写在容器 `/usr/src/app/data`;已挂载命名卷 `web2api-data` 做持久化,重建容器数据不丢失。首次升级从旧版（无卷）迁移时,旧容器内的数据不会自动进入新卷,请在升级前用 `docker cp serp:/usr/src/app/data ./data` 备份,升级后再写回卷
 
@@ -99,7 +99,7 @@ proxies:
 
 ```powershell
 # 公开入口只读验收
-node deploy/e2e.mjs https://radar.ydsdoa.cn
+node deploy/e2e.mjs http://127.0.0.1:7000
 
 # 完整契约验收（独立实例、临时数据卷、默认任务上限 5000）。
 # 此模式会创建密钥并测试引擎冷却及账号锁定。
@@ -107,7 +107,7 @@ $env:E2E_ISOLATED = '1'
 try { node deploy/e2e.mjs http://127.0.0.1:17000 } finally { Remove-Item Env:E2E_ISOLATED }
 
 # 搜索引擎稳态观测（先把测试密钥设为 WEB2API_API_KEY，冷却 503 单独标记）
-node deploy/steady-check.mjs https://radar.ydsdoa.cn 3 20000
+node deploy/steady-check.mjs http://127.0.0.1:7000 3 20000
 
 # 单元测试
 go test ./...

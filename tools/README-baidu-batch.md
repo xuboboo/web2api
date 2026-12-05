@@ -46,7 +46,7 @@ python3 /opt/web2api/tools/baidu-batch.py --urls urls.txt --daily-max 100
 或 curl：
 
 ```bash
-curl -X POST https://radar.ydsdoa.cn/web-tool/v1/index/check \
+curl -X POST {BASE}/v1/index/check \
   -H "X-API-Key: $W2A_KEY" -H "Content-Type: application/json" \
   -d '{"urls":["https://a.com","https://b.com"],"engines":["baidu"]}'
 ```

@@ -6,7 +6,7 @@ Short, copy-pasteable examples for using Web2API from JavaScript and Python.
 
 ## Start a server
 
-Most examples expect Web2API at `https://radar.ydsdoa.cn/web-tool/` (console: `https://radar.ydsdoa.cn/web-tool/console/`); for a local instance use `http://127.0.0.1:7000/web-tool/`.
+Most examples expect Web2API at `http://127.0.0.1:7000/web-tool/` (console: `http://127.0.0.1:7000/web-tool/console/`); for a local instance use `http://127.0.0.1:7000/web-tool/`.
 
 ```bash
 # Docker
@@ -22,10 +22,10 @@ A search is a single HTTP GET, so you can check the server with `curl`:
 
 ```bash
 # One engine
-curl "https://radar.ydsdoa.cn/web-tool/bing/search?text=open+source+search+api&limit=10"
+curl "http://127.0.0.1:7000/web-tool/bing/search?text=open+source+search+api&limit=10"
 
 # Several engines at once
-curl "https://radar.ydsdoa.cn/web-tool/v1/index/check?url=https%3A%2F%2Fexample.com&engines=bing,baidu"
+curl "http://127.0.0.1:7000/web-tool/v1/index/check?url=https%3A%2F%2Fexample.com&engines=bing,baidu"
 ```
 
 ## SDKs and integrations
