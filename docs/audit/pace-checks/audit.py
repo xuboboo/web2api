@@ -69,6 +69,7 @@ def checks(src):
     ('polling controllers not globally aborted', "opts.timeoutMs > 0 && typeof opts.onController === 'function'" in js),
     ('job GET calls pass null body', "api('GET', '/api/index/check/jobs/' + encodeURIComponent(jobID), {" not in js),
     ('poll only on completion change', 'completed === lastCompleted' in js),
+    ('csv headers follow selected engines', 'TestIndexJobCSVHeadersFollowSelectedEngines' in src['core/index_job_test.go']['text'] and 'csvEngineLabels' in src['core/index_job_csv_i18n.go']['text']),
     ('cooling job yields worker', 'm.requeueWaitingJob(id)' in src['core/index_job_manager.go']['text'] and 'waitRequeue' in src['core/index_job_manager.go']['text']),
     ('cooling job independence test', 'TestIndexJobWaitingEngineDoesNotBlockOtherJobs' in src['core/index_job_test.go']['text']),
     ('curl payload shell-escaped', ".replace(/'/g" in js),

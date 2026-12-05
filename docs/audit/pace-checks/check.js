@@ -53,6 +53,7 @@ const checks = [
   ['csv default Chinese headers', /待查网址/.test(csvI18n) && /"百度"/.test(csvI18n) && /-收录状态/.test(csvI18n)],
   ['csv readable error labels', /验证码\/反爬拦截/.test(csvI18n) && /引擎冷却中/.test(csvI18n)],
   ['csv raw language switch', /lang=en/.test(apiDoc) && /style = CSVRaw/.test(csvHTTP)],
+  ['csv headers follow selected engines', /TestIndexJobCSVHeadersFollowSelectedEngines/.test(jobTest) && /csvEngineLabels/.test(csvI18n)],
   ['cooling job yields worker', /m\.requeueWaitingJob\(id\)/.test(jobMgr) && /waitRequeue/.test(jobMgr)],
   ['cooling job independence test', /TestIndexJobWaitingEngineDoesNotBlockOtherJobs/.test(jobTest)],
   ['curl payload shell-escaped', src.includes(".replace(/'/g")],

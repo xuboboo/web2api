@@ -542,6 +542,39 @@ func TestIndexJobCSV(t *testing.T) {
 	}
 }
 
+func TestIndexJobCSVHeadersFollowSelectedEngines(t *testing.T) {
+	cases := []struct {
+		name      string
+		engines   []string
+		want      []string
+		forbidden []string
+	}{
+		{"baidu", []string{"baidu"}, []string{"百度-收录状态"}, []string{"必应-", "360搜索-", "搜狗-"}},
+		{"bing", []string{"bing"}, []string{"必应-收录状态"}, []string{"百度-", "360搜索-", "搜狗-"}},
+		{"so360", []string{"so360"}, []string{"360搜索-收录状态"}, []string{"百度-", "必应-", "搜狗-"}},
+		{"360 alias", []string{"360"}, []string{"360搜索-收录状态"}, []string{"百度-", "必应-", "搜狗-"}},
+		{"sogou", []string{"sogou"}, []string{"搜狗-收录状态"}, []string{"百度-", "必应-", "360搜索-"}},
+		{"all", []string{"baidu", "so360", "bing", "sogou"}, []string{"百度-收录状态", "360搜索-收录状态", "必应-收录状态", "搜狗-收录状态"}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			out := string(WriteCSV(nil, tc.engines))
+			header := strings.Split(out, "\r\n")[0]
+			header = strings.TrimPrefix(header, "\ufeff")
+			for _, want := range tc.want {
+				if !strings.Contains(header, want) {
+					t.Errorf("header %q missing %q", header, want)
+				}
+			}
+			for _, bad := range tc.forbidden {
+				if strings.Contains(header, bad) {
+					t.Errorf("header %q unexpectedly contains %q", header, bad)
+				}
+			}
+		})
+	}
+}
+
 func TestIndexJobCSVRawStylePreserved(t *testing.T) {
 	rows := []IndexCheckURLResult{{URL: "https://example.test/1", Engines: map[string]IndexCheckEngineOutcome{
 		"baidu": {success: &IndexCheckSuccess{Indexed: true, Match: IndexMatchExact, MatchedResultURL: "https://example.test/1", TotalResults: 9}},
