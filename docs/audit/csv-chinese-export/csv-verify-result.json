@@ -1,0 +1,35 @@
+{
+  "job_id": "job_20261205T061558_e0ed9bc522",
+  "total": 21,
+  "zh_header": "待查网址,必应-收录状态,必应-匹配方式,必应-命中网址,必应-结果数,必应-错误",
+  "raw_header": "url,bing_indexed,bing_match,bing_matched_result_url,bing_total_results,bing_error",
+  "zh_bytes": 1349,
+  "raw_bytes": 1108,
+  "checks": [
+    [
+      "bom",
+      true
+    ],
+    [
+      "zh headers",
+      true
+    ],
+    [
+      "no raw header in zh",
+      true
+    ],
+    [
+      "raw header preserved",
+      true
+    ],
+    [
+      "zh indexed value",
+      true
+    ],
+    [
+      "zh match value",
+      true
+    ]
+  ],
+  "pass": true
+}
