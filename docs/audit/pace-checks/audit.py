@@ -80,6 +80,7 @@ def checks(src):
     ('sogou session rotation', 'maybeRotateSession' in src['sogou/search.go']['text'] and 'HomepageWarmOnRotate' in src['sogou/search.go']['text']),
     ('sogou UI chunk 1', "if (eng === 'sogou') return 1;" in js),
     ('sogou UI wait 120..300s', '120000 + Math.floor(Math.random() * 180001)' in js),
+    ('playground result pagination', 'var unitRows = []' in js and 'pg-pager' in js and 'pgState.resultPage = 1' in js),
     ('csv headers follow selected engines', 'TestIndexJobCSVHeadersFollowSelectedEngines' in src['core/index_job_test.go']['text'] and 'csvEngineLabels' in src['core/index_job_csv_i18n.go']['text']),
     ('cooling job yields worker', 'm.requeueWaitingJob(id)' in src['core/index_job_manager.go']['text'] and 'waitRequeue' in src['core/index_job_manager.go']['text']),
     ('cooling job independence test', 'TestIndexJobWaitingEngineDoesNotBlockOtherJobs' in src['core/index_job_test.go']['text']),

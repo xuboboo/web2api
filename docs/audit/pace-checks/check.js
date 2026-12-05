@@ -70,6 +70,7 @@ const checks = [
   ['sogou UI chunk 1', /if \(eng === 'sogou'\) return 1;/.test(src)],
   ['sogou UI wait 120..300s', /if \(eng === 'sogou'\) return 120000 \+ Math\.floor\(Math\.random\(\) \* 180001\);/.test(src)],
   ['sogou triggers paced path', /engines\.indexOf\('sogou'\) >= 0/.test(src)],
+  ['playground result pagination', /var unitRows = \[\]/.test(src) && /pg-pager/.test(src) && /pgState\.resultPage = 1/.test(src)],
   ['csv headers follow selected engines', /TestIndexJobCSVHeadersFollowSelectedEngines/.test(jobTest) && /csvEngineLabels/.test(csvI18n)],
   ['cooling job yields worker', /m\.requeueWaitingJob\(id\)/.test(jobMgr) && /waitRequeue/.test(jobMgr)],
   ['cooling job independence test', /TestIndexJobWaitingEngineDoesNotBlockOtherJobs/.test(jobTest)],

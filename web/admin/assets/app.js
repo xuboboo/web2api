@@ -3239,6 +3239,7 @@
   function pagePlayground(root) {
     var pgState = {
       view: 'table', lastData: null, lastReq: null, lastStatus: null,
+      resultPage: 1, pageSize: 10,
       _paceTimer: null, _controllers: [], running: false
     };
 
@@ -3453,6 +3454,7 @@
         return;
       }
       pgState.lastReq = { urls: urls, engines: engines.slice() };
+      pgState.resultPage = 1;
       /* 首次检测显示骨架屏(空态节点不占位);此后旧结果原位降透明 */
       if (!pgState.lastData) {
         termBody.innerHTML = '';
@@ -3874,7 +3876,7 @@
         el('th', { text: '命中地址' }),
         el('th', { class: 'td-num-h', text: '结果数' }),
         el('th', { class: 'td-num-h', text: '耗时' })));
-      var tbody = el('tbody');
+      var unitRows = [];
       results.forEach(function (r) {
         var enginesMap = (r && r.engines && typeof r.engines === 'object') ? r.engines : {};
         var names = Object.keys(enginesMap).sort(function (a, b) {
@@ -3883,9 +3885,21 @@
           return ia - ib;
         });
         names.forEach(function (name, idx) {
-          var o = enginesMap[name] || {};
+          unitRows.push({ url: r.url || '', name: name, o: enginesMap[name] || {}, first: idx === 0 });
+        });
+      });
+      var pageSize = pgState.pageSize > 0 ? pgState.pageSize : 10;
+      var totalPages = Math.max(1, Math.ceil(unitRows.length / pageSize));
+      if (pgState.resultPage > totalPages) pgState.resultPage = totalPages;
+      if (pgState.resultPage < 1) pgState.resultPage = 1;
+      var pageRows = unitRows.slice((pgState.resultPage - 1) * pageSize, pgState.resultPage * pageSize);
+      var tbody = el('tbody');
+      pageRows.forEach(function (item) {
+          var r = { url: item.url };
+          var name = item.name;
+          var o = item.o;
           var urlTd = el('td', { class: 'td-mono', title: r.url || '', text: truncate(r.url || '', 46) });
-          if (idx > 0) { urlTd.setAttribute('style', 'color:transparent;user-select:none;'); urlTd.setAttribute('aria-hidden', 'true'); }
+          if (!item.first) { urlTd.setAttribute('style', 'color:transparent;user-select:none;'); urlTd.setAttribute('aria-hidden', 'true'); }
           var engineTd = el('td', null, el('span', { class: 'chip', text: name }));
 
           var statusTd, matchTd, hitTd, totalTd, tookTd;
@@ -3918,9 +3932,21 @@
             tookTd = el('td', { class: 'td-num', text: fmtDuration(o.took_ms) });
           }
           tbody.appendChild(el('tr', null, urlTd, engineTd, statusTd, matchTd, hitTd, totalTd, tookTd));
-        });
       });
       termBody.appendChild(el('div', { class: 'table-wrap' }, el('table', { class: 'table' }, thead, tbody)));
+      var pager = el('div', { class: 'pg-pager', style: 'display:flex;align-items:center;gap:10px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap;' });
+      var prev = el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: '上一页' });
+      prev.disabled = pgState.resultPage <= 1;
+      prev.onclick = function () { pgState.resultPage -= 1; renderResult(); };
+      var next = el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: '下一页' });
+      next.disabled = pgState.resultPage >= totalPages;
+      next.onclick = function () { pgState.resultPage += 1; renderResult(); };
+      pager.appendChild(el('span', { class: 'muted', text: '共 ' + unitRows.length + ' 条 · 每页 ' + pageSize + ' 条' }));
+      pager.appendChild(prev);
+      pager.appendChild(el('span', { class: 'muted', text: '第 ' + pgState.resultPage + ' / ' + totalPages + ' 页' }));
+      pager.appendChild(next);
+      pager.appendChild(el('span', { class: 'muted', text: '切换 JSON 可看全量数据' }));
+      termBody.appendChild(pager);
     }
 
     function truncate(s, n) {

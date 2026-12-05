@@ -1,0 +1,7 @@
+{
+  "count": 1000,
+  "checks": 72000,
+  "passed": 72000,
+  "failed_rounds": [],
+  "hashes_stable": true
+}

@@ -1,0 +1,8 @@
+{
+  "rows_page1": 10,
+  "rows_page2": 1,
+  "rows_back": 10,
+  "pager1": "共 11 条 · 每页 10 条\n上一页\n第 1 / 2 页\n下一页\n切换 JSON 可看全量数据",
+  "pager2": "共 11 条 · 每页 10 条\n上一页\n第 2 / 2 页\n下一页\n切换 JSON 可看全量数据",
+  "pass": true
+}
