@@ -59,3 +59,9 @@
 ## 验证
 
 1000 轮全代码审计：65000/65000 通过，哈希稳定；CI 同款全量闸门全绿（gofmt/tidy/race/vet/build/node/pace 65/65/contract/audit/lint/vuln）。
+
+## 新“住宅 IP”唤醒复核（2026-12-06）
+
+- 当前出口 `31.223.184.137`，WHOIS 为 `G-Core Labs Customer assignment`（JP），更接近托管/代理网络而非家庭宽带（[WHOIS](https://ip.sb/whois/31.223.184.0/24)）。
+- 按 60 秒/条、无并发、单条真实 URL 唤醒：`captcha_detected` + `engine_cooldown`，日志 3 条 captcha，判定不干净。
+- 结论：该出口已被搜狗风控；不再继续探测，避免加深封禁。需要真正的家庭宽带/移动运营商出口，或由用户完成一次人工验证后再测。

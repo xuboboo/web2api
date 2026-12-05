@@ -1,0 +1,41 @@
+{
+  "tag": "wake-resi",
+  "rate_config": 1,
+  "burst": 1,
+  "count": 1,
+  "wall_s": 3.8,
+  "effective_rate": 15.7,
+  "api_captcha": 1,
+  "api_cooldown": 1,
+  "log_captcha": 3,
+  "log_cooldown": 0,
+  "log_degraded": 0,
+  "bad_metric": [],
+  "clean": false,
+  "captcha_lines": [
+    "[2026-12-06 00:11:15][error][engine=sogou][request_id=2ac32ed7][query_hash=ee5af335a064][browser_profile_id=chrome-win-amd][\"Captcha detected: https://www.sogou.com/captcha/?m=1&antip=web_hd&from=%2Fsogou%3Fie%3Dutf8%26query%3Dhttps%253A%252F%252Fnews.qq.com%252F&suuid=7bf6f8d0-f0c6-11f1-a71f-31cd44604085\"]",
+    "[2026-12-06 00:11:15][warning][engine=sogou][request_id=2ac32ed7][\"CAPTCHA detected, skipping retries\"]",
+    "[2026-12-06 00:11:15][warning][engine=index_check][request_id=2ac32ed7][browser_profile_ids=chrome-win-amd,chrome-win-uhd620][code=captcha_detected][error=\"captcha detected\"][\"Index check unit failed\"]"
+  ],
+  "cooldown_lines": [],
+  "rows": [
+    {
+      "i": 0,
+      "t": "00:11:15",
+      "gap_next": 60.0,
+      "url": "https://news.qq.com/",
+      "code": 200,
+      "took": 3.8,
+      "indexed": null,
+      "err": "captcha_detected",
+      "cache": null,
+      "cooldown": [
+        {
+          "engine": "sogou",
+          "until": "2026-12-05T16:21:15Z",
+          "reason": "COOLDOWN"
+        }
+      ]
+    }
+  ]
+}
