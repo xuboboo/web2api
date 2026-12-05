@@ -1,0 +1,23 @@
+{
+  "wall_s": 902.4,
+  "chunks": 5,
+  "units": 6,
+  "errors": [
+    {
+      "url": "https://www.163.com/",
+      "engine": "so360",
+      "error": {
+        "code": "captcha_detected",
+        "message": "captcha detected"
+      }
+    }
+  ],
+  "statuses": [
+    200,
+    200,
+    200,
+    200,
+    200
+  ],
+  "pass": false
+}

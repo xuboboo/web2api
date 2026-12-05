@@ -3567,11 +3567,11 @@
       if (!pgState.running) return;
       pgState.running = false;
       pgRunToken++;
-      if (pgState._paceTimer) {
-        if (pgState._paceTimer.timer) clearTimeout(pgState._paceTimer.timer);
-        if (pgState._paceTimer.resolve) pgState._paceTimer.resolve();
-        pgState._paceTimer = null;
-      }
+      (pgState._paceTimers || []).forEach(function (t) {
+        if (t.timer) clearTimeout(t.timer);
+        if (t.resolve) t.resolve();
+      });
+      pgState._paceTimers = [];
       (pgState._controllers || []).forEach(function (c) {
         try { if (c && !c.signal.aborted) c.abort(); } catch (e) { /* ignore */ }
       });
@@ -3651,46 +3651,50 @@
       if (engines.indexOf('sogou') >= 0) engineQueue.push('sogou');
       otherEngines.forEach(function (e) { engineQueue.push(e); });
 
-      // 先把所有引擎的所有块展开成线性计划，确保跨引擎边界也有随机间隔
-      var plans = [];
-      engineQueue.forEach(function (eng) {
+      // 每个引擎一条独立链并行执行；链内仍按该引擎的安全节奏串行。
+      // 这样百度/360/必应可以同时推进，而不是一个引擎跑完再跑下一个。
+      pgState._paceTimers = [];
+      var chains = engineQueue.map(function (eng) {
         var engUrls = urls.slice();
+        var plans = [];
         var i = 0;
         while (i < engUrls.length) {
           var sz = Math.min(chunkSizeFor(eng), engUrls.length - i);
           plans.push({ eng: eng, chunk: engUrls.slice(i, i + sz) });
           i += sz;
         }
-      });
-      acc.total = plans.length;
-      var chain = Promise.resolve();
-      plans.forEach(function (plan, idx) {
-        chain = chain.then(function () {
-          if (!isActive()) throw new Error('cancelled');
-          return api('POST', '/api/playground/check', { urls: plan.chunk, engines: [plan.eng] }, {
-            timeoutMs: 60000, onController: registerController
-          }).then(function (data) {
-            if (!isActive()) throw new Error('cancelled');
-            merge(data);
-            renderProgress(0);
-          }).catch(function (e) {
-            acc.err = e;
-            acc.failed = acc.done + 1;
-            throw e;
-          });
-        });
-        var w = waitMsFor(plan.eng);
-        if (w > 0 && idx < plans.length - 1) {
+        acc.total += plans.length;
+        var chain = Promise.resolve();
+        plans.forEach(function (plan, idx) {
           chain = chain.then(function () {
             if (!isActive()) throw new Error('cancelled');
-            renderProgress(w);
-            return new Promise(function (resolve) {
-              var t = setTimeout(function () { pgState._paceTimer = null; resolve(); }, w);
-              pgState._paceTimer = { timer: t, resolve: resolve };
+            return api('POST', '/api/playground/check', { urls: plan.chunk, engines: [plan.eng] }, {
+              timeoutMs: 60000, onController: registerController
+            }).then(function (data) {
+              if (!isActive()) throw new Error('cancelled');
+              merge(data);
+              renderProgress(0);
+            }).catch(function (e) {
+              acc.err = e;
+              acc.failed = acc.done + 1;
+              throw e;
             });
           });
-        }
+          var w = waitMsFor(plan.eng);
+          if (w > 0 && idx < plans.length - 1) {
+            chain = chain.then(function () {
+              if (!isActive()) throw new Error('cancelled');
+              renderProgress(w);
+              return new Promise(function (resolve) {
+                var t = setTimeout(function () { resolve(); }, w);
+                pgState._paceTimers.push({ timer: t, resolve: resolve });
+              });
+            });
+          }
+        });
+        return chain;
       });
+      var chain = Promise.all(chains);
 
       chain.then(function () {
         if (!isActive()) return;

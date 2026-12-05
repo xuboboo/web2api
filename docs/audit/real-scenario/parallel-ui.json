@@ -1,0 +1,35 @@
+{
+  "first_requests": [
+    {
+      "engines": [
+        "baidu"
+      ],
+      "urls": [
+        "https://www.qq.com/",
+        "https://www.163.com/"
+      ],
+      "t": 1796501637.845004
+    },
+    {
+      "engines": [
+        "so360"
+      ],
+      "urls": [
+        "https://www.qq.com/"
+      ],
+      "t": 1796501640.8485446
+    },
+    {
+      "engines": [
+        "bing"
+      ],
+      "urls": [
+        "https://www.qq.com/"
+      ],
+      "t": 1796501643.8538015
+    }
+  ],
+  "max_inflight": 3,
+  "elapsed": 10.4,
+  "pass": true
+}
