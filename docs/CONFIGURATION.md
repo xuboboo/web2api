@@ -250,7 +250,7 @@ stability:
 ```yaml
 baidu: { rate_requests: 5, rate_burst: 1, profile: chrome-win-uhd620,
          index_title_probe: true, cookie_rotate_every: 8, homepage_warm_on_rotate: true }
-bing:  { rate_requests: 20, rate_burst: 1, search_box: true }
+bing:  { rate_requests: 6, rate_burst: 1, search_box: true }
 sogou: { rate_requests: 8,  rate_burst: 1, profile: chrome-win-uhd620 }
 so360: { rate_requests: 5, rate_burst: 1, profile: chrome-win-uhd620 }
 # 批量任务节奏(按引擎覆盖, 随机区间秒): 360 实测 1-3min 间隔零风控,
@@ -269,6 +269,6 @@ platform: { enabled: true, data_dir: ./data, admin_username: admin, admin_passwo
 | `WEB2API_SERVER_CONFIG_PATH` | 显式指定配置文件路径（等价 `--config`） |
 
 
-### index_jobs.pace.so360 / index_jobs.pace.baidu
+### index_jobs.pace.so360 / index_jobs.pace.baidu / index_jobs.pace.bing
 
-360 批量节奏：每批 1 条 URL、批间随机 60-180 秒（已验证 18 批零风控）。百度批量节奏：随机 120-300 秒，与控制台在线调试百度 2-5 分钟策略一致。
+360 批量节奏：每批 1 条 URL、批间随机 60-180 秒（已验证 18 批零风控）。百度批量节奏：随机 120-300 秒，与控制台在线调试百度 2-5 分钟策略一致。必应批量节奏：随机 30-66 秒（10 秒/条底层限速 + 随机余量），与控制台在线调试必应策略一致。
