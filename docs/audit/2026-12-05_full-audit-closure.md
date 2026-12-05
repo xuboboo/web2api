@@ -24,7 +24,7 @@
 ## 验证
 
 - go test -count=1 ./...、go vet、go test -race、go build、node --check、check.js 26/26、audit.py 100 轮 2600/2600：全通过（gates.log）。
-- 真浏览器：批量下拉默认 baidu,so360 且含搜狗/四引擎；3 条百度 URL 产生 2 次单引擎请求（2 条 + 1 条），两次请求间隔落在 2–5 分钟策略；终止按钮点击后请求数不再增加（browser-results.json、stop-proof.txt）。
+- 真浏览器：批量下拉默认 baidu,so360 且含搜狗/四引擎；3 条百度 URL 产生 2 次单引擎请求（2 条 + 1 条），两次请求间隔落在 2–5 分钟策略；终止按钮点击后请求数不再增加（browser-gap-derived.json（浏览器请求形状见 browser-results.json）、stop-proof.txt）。
 - 运行时契约：四引擎含 so360，单引擎百度 playground 与单引擎 so360 API 均 200（verify_runtime.py）。
 - 本机部署：127.0.0.1:7000 health healthy，部署的 app.js 含终止按钮、360 选项与百度节奏代码。
 
@@ -42,3 +42,15 @@
 部署：本机 7000 端口已更新到最终构建（完成后再次重建以获得干净 VCS 戳），health healthy。
 安全说明：之前误提交的隔离测试 secret.key 已从 HEAD 删除，且该隔离实例已销毁、密钥不用于任何部署，实质等同失效；历史提交仍在远端，如仓库公开请按已暴露处理并必要时清理历史。CI 门禁已阻止同类文件再次入库。
 证据：docs/audit/pace-checks/（gates.log、browser-results.json、stop-job-proof.txt、check.js、audit.py）。
+
+## 历史密钥说明
+
+CI 的“Check no runtime secrets are tracked”只扫描 HEAD 树，不扫描 git 历史。历史提交中仍包含早期 `data-panelv2/secret.key` 与隔离审计实例的 `secret.key`/DB；这些实例均已销毁，当前本机与部署密钥不匹配，按已暴露处理但不再可用。未经仓库所有者明确同意不做历史改写与强制推送。
+
+## 第二轮 10 次审计（同日 08:xx）
+
+再次从磁盘执行 10 轮源码审计（4400/4400 通过）与 10 轮 100 项动态检查（1000/1000 通过），并联前端/后端/发布三组独立审查与联网最佳实践对照。
+本轮新增修复：api() 在仅传 onController 时也创建 AbortController（异步轮询可真取消）；>20 条提交响应到达前终止时补发 DELETE 避免孤儿任务；跨引擎边界也插入随机间隔；buildCurl 保留完整用户请求快照；失败/取消任务不再显示 HTTP 409；playground 与调用日志页补齐 tablist/tabpanel/aria-controls/方向键/Home/End；只有运行中的任务才允许终止；定时巡检拒绝带凭据 URL；重复 URL 单元格 aria-hidden。
+后端新增修复：429/503 统一默认 Retry-After=60；bbolt rebuildUsageIndex 改为先收集键再删除（避免 ForEach 中变更）；REST/MCP 的 5000 条硬编码上限改为由 index_jobs.max_urls 注入；新增对应回归测试。
+历史密钥：git 历史中仍有早期测试 secret.key 与 DB，HEAD 与 CI 门禁只保证当前树干净；未经所有者同意不做历史改写与强推。浏览器节奏证据以 browser-gap-derived.json（服务端日志推导 160.3s/172.0s）为准。
+证据：docs/audit/pace-checks/gates.log、check.js（44/44）、audit.py（100 轮 4400/4400）、browser-gap-derived.json、stop-job-proof.txt。

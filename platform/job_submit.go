@@ -13,7 +13,16 @@ import (
 	"github.com/xuboboo/web2api/core"
 )
 
-const maxBilledIndexJobURLs = 5000
+// maxBilledIndexJobURLs mirrors index_jobs.max_urls; serve injects the
+// configured value at startup. Keep the default for standalone tests.
+var maxBilledIndexJobURLs = 5000
+
+// SetMaxBilledIndexJobURLs installs the configured per-job URL ceiling.
+func SetMaxBilledIndexJobURLs(n int) {
+	if n > 0 {
+		maxBilledIndexJobURLs = n
+	}
+}
 
 type scheduledBillingContextKey struct{}
 

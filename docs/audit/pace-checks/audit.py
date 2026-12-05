@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fresh source audit rounds; no cached conclusions."""
-import hashlib, json, sys
+import hashlib, json, os, sys
 from datetime import datetime
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
@@ -8,6 +8,8 @@ TARGETS = [
   'web/admin/assets/app.js', 'config.yaml', 'platform/model.go', 'platform/model_test.go',
   'docs/API.md', 'docs/CONFIGURATION.md', 'docs/audit/2026-12-05_pace-360-baidu.md',
   'docs/audit/pace-checks/check.js',
+  'core/middleware.go', 'platform/store_bolt.go', 'platform/job_submit.go',
+  'mcp/tools.go', 'cmd/serve.go',
 ]
 def load():
   out = {}
@@ -28,13 +30,13 @@ def checks(src):
     ('baidu wait 120000-300000', '120000 + Math.floor(Math.random() * 180001)' in js),
     ('so360 chunk 1', "if (eng === 'so360') return 1;" in js),
     ('so360 wait 60000-180000', '60000 + Math.floor(Math.random() * 120001)' in js),
-    ('single engine per request', 'engines: [eng]' in js),
+    ('single engine per request', 'engines: [eng]' in js or 'engines: [plan.eng]' in js),
     ('baidu OR so360 routes to paced path', "engines.indexOf('baidu') >= 0 || engines.indexOf('so360') >= 0" in js),
     ('submit invalidates old run', 'pgRunToken++;' in js),
     ('route change guard', "location.hash === '#/playground'" in js),
     ('timer is cancellable', '{ timer: t, resolve: resolve }' in js),
     ('fetch timeout supported', 'opts.timeoutMs > 0' in js and 'controller.abort()' in js),
-    ('curl reflects actual paced request', 'pgState.lastReq = { urls: chunk.slice(), engines: [eng] };' in js),
+    ('curl keeps full user request', '{ urls: urls.slice(), engines: engines.slice() }' in js and 'pgState.lastReq = { urls: chunk.slice()' not in js),
     ('waiting time shown', '下次请求等待 ' in js and 'waiting_ms' in js),
     ('progress announced', "'aria-live': 'polite'" in js and "role: 'status'" in js),
     ('timeout timer always cleared', '.finally(function () {' in js and 'clearTimeout(timeoutTimer)' in js),
@@ -53,6 +55,17 @@ def checks(src):
     ('persistent live region', 'var liveRegion = el(' in js),
     ('tab semantics', "role: 'tab'" in js and 'aria-selected' in js),
     ('schedule URL validation', 'badScheduleUrl' in js),
+    ('onController requests abortable', "opts.timeoutMs > 0 || typeof opts.onController === 'function'" in js),
+    ('cross-engine pacing', 'idx < plans.length - 1' in js),
+    ('job id stored before cancel check', 'pgState._jobID = jobID;' in js and js.index('pgState._jobID = jobID;') > js.index('if (data && data.job_id)')),
+    ('tablist and tabpanel', "role: 'tablist'" in js and "role: 'tabpanel'" in js),
+    ('run state guard', 'pgState.running' in js and 'if (pgState.running) cancelPlaygroundRun();' in js),
+    ('schedule rejects credential URLs', 'p.username || p.password' in js),
+    ('terminal job status text', 'job_cancelled' in js and '任务已取消' in js),
+    ('429/503 default Retry-After', 'retryAfter <= 0 && (code == fiber.StatusTooManyRequests' in src['core/middleware.go']['text']),
+    ('bolt ForEach mutation avoided', 'var stale [][]byte' in src['platform/store_bolt.go']['text'] and 'bucket.Delete(k)' in src['platform/store_bolt.go']['text']),
+    ('platform cap injectable', 'func SetMaxBilledIndexJobURLs' in src['platform/job_submit.go']['text'] and 'platform.SetMaxBilledIndexJobURLs(config.IndexJobs.MaxURLs)' in src['cmd/serve.go']['text']),
+    ('mcp cap injectable', 'func SetMaxJobURLs' in src['mcp/tools.go']['text'] and 'mcp.SetMaxJobURLs(config.IndexJobs.MaxURLs)' in src['cmd/serve.go']['text']),
     ('report present', '批量任务 360 默认引擎' in report and '百度 + 360' in report),
   ]
 def main():
@@ -78,7 +91,7 @@ def main():
     'failed_rounds': [r['round'] for r in rounds if r['failures']],
     'hashes_stable': all(r['sha256'] == rounds[0]['sha256'] for r in rounds),
   }
-  out = ROOT / 'docs' / 'audit' / 'pace-checks' / 'audit-summary.json'
+  out = Path(os.environ.get('W2A_AUDIT_OUTPUT', str(Path(os.environ.get('TEMP', '/tmp')) / 'w2a-audit-summary.json')))
   out.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding='utf-8')
   print('SUMMARY rounds=%d checks=%d passed=%d failed=%s hashes_stable=%s' % (
     summary['count'], summary['checks'], summary['passed'],

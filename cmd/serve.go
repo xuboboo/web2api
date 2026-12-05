@@ -21,6 +21,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 	"github.com/xuboboo/web2api/core"
+	"github.com/xuboboo/web2api/mcp"
 	"github.com/xuboboo/web2api/platform"
 	"golang.org/x/time/rate"
 )
@@ -702,6 +703,10 @@ func buildServerOptions(corsCfg core.CORSConfig, proxyCfg core.ProxyConfig) core
 		}
 		opts.IndexJobDir = dir
 		opts.IndexJobMaxURLs = config.IndexJobs.MaxURLs
+		// REST/MCP guard caps must follow the same configured ceiling so they do
+		// not accept a batch the queue will reject after consuming a rate token.
+		platform.SetMaxBilledIndexJobURLs(config.IndexJobs.MaxURLs)
+		mcp.SetMaxJobURLs(config.IndexJobs.MaxURLs)
 		opts.IndexJobMaxQueuedURLs = config.IndexJobs.MaxQueuedURLs
 		opts.IndexJobMaxQueuedURLBytes = config.IndexJobs.MaxQueuedURLBytes
 		opts.IndexJobChunk = config.IndexJobs.Chunk

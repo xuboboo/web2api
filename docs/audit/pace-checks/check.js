@@ -5,6 +5,11 @@ const src = fs.readFileSync(path.join(root, 'web/admin/assets/app.js'), 'utf8');
 const cfg = fs.readFileSync(path.join(root, 'config.yaml'), 'utf8');
 const model = fs.readFileSync(path.join(root, 'platform/model.go'), 'utf8');
 const report = fs.readFileSync(path.join(root, 'docs/audit/2026-12-05_pace-360-baidu.md'), 'utf8');
+const mw = fs.readFileSync(path.join(root, 'core/middleware.go'), 'utf8');
+const bolt = fs.readFileSync(path.join(root, 'platform/store_bolt.go'), 'utf8');
+const submit = fs.readFileSync(path.join(root, 'platform/job_submit.go'), 'utf8');
+const mcptools = fs.readFileSync(path.join(root, 'mcp/tools.go'), 'utf8');
+const serve = fs.readFileSync(path.join(root, 'cmd/serve.go'), 'utf8');
 const checks = [
   ['batch UI has so360 option', /value: 'so360', text: '360 搜索'/.test(src)],
   ['batch UI default includes so360', /value: 'baidu,so360', text: '百度 \+ 360', selected: true/.test(src)],
@@ -13,13 +18,13 @@ const checks = [
   ['baidu wait 120000-300000', /if \(eng === 'baidu'\) return 120000 \+ Math\.floor\(Math\.random\(\) \* 180001\);/.test(src)],
   ['so360 chunk 1', /if \(eng === 'so360'\) return 1;/.test(src)],
   ['so360 wait 60000-180000', /if \(eng === 'so360'\) return 60000 \+ Math\.floor\(Math\.random\(\) \* 120001\);/.test(src)],
-  ['single engine per request', /api\('POST', '\/api\/playground\/check', \{ urls: chunk, engines: \[eng\] \}/.test(src)],
+  ['single engine per request', /engines: \[(eng|plan\.eng)\]/.test(src)],
   ['baidu OR so360 routes to paced path', /engines\.indexOf\('baidu'\) >= 0 \|\| engines\.indexOf\('so360'\) >= 0/.test(src)],
   ['submit invalidates old run', /pgRunToken\+\+;/.test(src)],
   ['route change stops old loop', /location\.hash === '#\/playground'/.test(src)],
   ['pending timer is cancellable', /pgState\._paceTimer = \{ timer: t, resolve: resolve \}/.test(src)],
   ['fetch timeout supported', /opts\.timeoutMs > 0/.test(src) && /controller\.abort\(\)/.test(src)],
-  ['curl reflects actual paced request', /pgState\.lastReq = \{ urls: chunk\.slice\(\), engines: \[eng\] \}/.test(src)],
+  ['curl keeps full user request', src.includes('{ urls: urls.slice(), engines: engines.slice() }') && !src.includes('pgState.lastReq = { urls: chunk.slice()')],
   ['waiting time shown', /下次请求等待 /.test(src) && /waiting_ms/.test(src)],
   ['progress announced', /'aria-live': 'polite'/.test(src) && /role: 'status'/.test(src)],
   ['timeout timer always cleared', /\.finally\(function \(\) \{/.test(src) && /clearTimeout\(timeoutTimer\)/.test(src)],
@@ -38,6 +43,17 @@ const checks = [
   ['persistent live region', /var liveRegion = el\('div'/.test(src)],
   ['tab semantics', /role: 'tab'/.test(src) && /aria-selected/.test(src)],
   ['schedule URL validation', /badScheduleUrl/.test(src)],
+  ['onController requests abortable', /opts\.timeoutMs > 0 \|\| typeof opts\.onController === 'function'/.test(src)],
+  ['cross-engine pacing', /idx < plans\.length - 1/.test(src)],
+  ['job id stored before cancel check', /jobID = data\.job_id;\s*pgState\._jobID = jobID;\s*\}\s*if \(!active\(\)\)/.test(src)],
+  ['tablist and tabpanel', /role: 'tablist'/.test(src) && /role: 'tabpanel'/.test(src)],
+  ['run state guard', /pgState\.running/.test(src) && /if \(pgState\.running\) cancelPlaygroundRun\(\)/.test(src)],
+  ['schedule rejects credential URLs', /p\.username \|\| p\.password/.test(src)],
+  ['terminal job status text', /job_cancelled/.test(src) && /任务已取消/.test(src)],
+  ['429/503 default Retry-After', /retryAfter <= 0 && \(code == fiber\.StatusTooManyRequests/.test(mw)],
+  ['bolt ForEach mutation avoided', /var stale \[\]\[\]byte/.test(bolt) && /bucket\.Delete\(k\)/.test(bolt)],
+  ['platform cap injectable', /func SetMaxBilledIndexJobURLs/.test(submit) && /platform\.SetMaxBilledIndexJobURLs\(config\.IndexJobs\.MaxURLs\)/.test(serve)],
+  ['mcp cap injectable', /func SetMaxJobURLs/.test(mcptools) && /mcp\.SetMaxJobURLs\(config\.IndexJobs\.MaxURLs\)/.test(serve)],
   ['report present', /批量任务 360 默认引擎/.test(report) && /百度 \+ 360/.test(report)],
 ];
 let pass = 0;

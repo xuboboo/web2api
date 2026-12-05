@@ -697,9 +697,10 @@
     if (token) headers['Authorization'] = 'Bearer ' + token;
 
     var controller = null, timeoutTimer = null;
-    if (opts.timeoutMs > 0 && typeof AbortController === 'function') {
+    // 注册 onController 的请求也必须可取消（例如异步任务轮询没有超时预算）
+    if ((opts.timeoutMs > 0 || typeof opts.onController === 'function') && typeof AbortController === 'function') {
       controller = new AbortController();
-      timeoutTimer = setTimeout(function () { controller.abort(); }, opts.timeoutMs);
+      if (opts.timeoutMs > 0) timeoutTimer = setTimeout(function () { controller.abort(); }, opts.timeoutMs);
     }
     var fetchOpts = {
       method: method,
@@ -1184,7 +1185,7 @@
           var selectedScheduleKey = scheduleKey ? scheduleKey.value : '';
           if (!scheduleName.value.trim() || !selectedScheduleKey || !urls.length || urls.length > 5000) { toast('请填写计划名、可用计费密钥和 1–5000 个 URL', 'error'); return; }
           var badScheduleUrl = urls.find(function (u) {
-            try { var p = new URL(u); return p.protocol !== 'http:' && p.protocol !== 'https:'; }
+            try { var p = new URL(u); return (p.protocol !== 'http:' && p.protocol !== 'https:') || p.username || p.password; }
             catch (e) { return true; }
           });
           if (badScheduleUrl) { toast('仅接受 http/https 绝对地址:' + badScheduleUrl.slice(0, 80), 'error'); return; }
@@ -2756,19 +2757,19 @@
     }));
 
     var tabUsage = el('button', {
-      class: 'on', type: 'button', role: 'tab', 'aria-selected': 'true',
-      text: '计费明细'
+      id: 'log-tab-usage', class: 'on', type: 'button', role: 'tab', 'aria-selected': 'true',
+      'aria-controls': 'log-panel-usage', tabindex: '0', text: '计费明细'
     });
     var tabCalls = el('button', {
-      type: 'button', role: 'tab', 'aria-selected': 'false',
-      text: '请求明细'
+      id: 'log-tab-calls', type: 'button', role: 'tab', 'aria-selected': 'false',
+      'aria-controls': 'log-panel-calls', tabindex: '-1', text: '请求明细'
     });
     root.appendChild(el('div', { class: 'page-toolbar' },
       el('div', { class: 'toolbar-actions' },
         el('div', { class: 'utabs', role: 'tablist', 'aria-label': '日志视图' }, tabUsage, tabCalls))));
 
-    var usagePane = el('div', { role: 'tabpanel' });
-    var callsPane = el('div', { role: 'tabpanel', hidden: 'hidden' });
+    var usagePane = el('div', { id: 'log-panel-usage', role: 'tabpanel', 'aria-labelledby': 'log-tab-usage' });
+    var callsPane = el('div', { id: 'log-panel-calls', role: 'tabpanel', 'aria-labelledby': 'log-tab-calls', hidden: 'hidden' });
     root.appendChild(usagePane);
     root.appendChild(callsPane);
 
@@ -2788,9 +2789,20 @@
       tabCalls.classList.toggle('on', !isUsage);
       tabUsage.setAttribute('aria-selected', String(isUsage));
       tabCalls.setAttribute('aria-selected', String(!isUsage));
+      tabUsage.setAttribute('tabindex', isUsage ? '0' : '-1');
+      tabCalls.setAttribute('tabindex', isUsage ? '-1' : '0');
     }
     tabUsage.addEventListener('click', function () { activate('usage'); });
     tabCalls.addEventListener('click', function () { activate('calls'); });
+    [tabUsage, tabCalls].forEach(function (tab) {
+      tab.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Home') { tabUsage.focus(); activate('usage'); ev.preventDefault(); return; }
+        if (ev.key === 'End') { tabCalls.focus(); activate('calls'); ev.preventDefault(); return; }
+        if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+        var next = tab === tabUsage ? tabCalls : tabUsage;
+        next.focus(); activate(tab === tabUsage ? 'calls' : 'usage'); ev.preventDefault();
+      });
+    });
 
     if (window.w2aOpenCallHandler) {
       window.removeEventListener('w2a:open-call', window.w2aOpenCallHandler);
@@ -3222,7 +3234,7 @@
   function pagePlayground(root) {
     var pgState = {
       view: 'table', lastData: null, lastReq: null, lastStatus: null,
-      _paceTimer: null, _controllers: []
+      _paceTimer: null, _controllers: [], running: false
     };
 
     /* 左:参数表单(仅真实控件:urls + engines,请求体 { urls, engines }) */
@@ -3319,12 +3331,14 @@
         curlBtn));
 
     /* 右:终端卡(§4.6:三圆点 + pill Tab + 主体 + 底部状态条) */
-    var segTable = el('button', { class: 'term-tab on', type: 'button', text: '表格', role: 'tab', 'aria-selected': 'true', tabindex: '0' });
-    var segJson = el('button', { class: 'term-tab', type: 'button', text: 'JSON', role: 'tab', 'aria-selected': 'false', tabindex: '-1' });
+    var segTable = el('button', { id: 'pg-tab-table', class: 'term-tab on', type: 'button', text: '表格', role: 'tab', 'aria-selected': 'true', 'aria-controls': 'pg-result-panel', tabindex: '0' });
+    var segJson = el('button', { id: 'pg-tab-json', class: 'term-tab', type: 'button', text: 'JSON', role: 'tab', 'aria-selected': 'false', 'aria-controls': 'pg-result-panel', tabindex: '-1' });
     segTable.addEventListener('click', function () { switchView('table'); });
     segJson.addEventListener('click', function () { switchView('json'); });
     [segTable, segJson].forEach(function (tab) {
       tab.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Home') { segTable.focus(); segTable.click(); ev.preventDefault(); return; }
+        if (ev.key === 'End') { segJson.focus(); segJson.click(); ev.preventDefault(); return; }
         if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
         var next = tab === segTable ? segJson : segTable;
         next.focus(); next.click(); ev.preventDefault();
@@ -3335,8 +3349,8 @@
       el('div', { style: 'display:flex;align-items:center;gap:12px;' },
         el('div', { class: 'term-dots', 'aria-hidden': 'true' }, el('i'), el('i'), el('i')),
         el('span', { class: 'code-lang', text: '检测结果' })),
-      el('div', { class: 'term-tabs' }, segTable, segJson));
-    var termBody = el('div', { class: 'card-body' });
+      el('div', { class: 'term-tabs', role: 'tablist' }, segTable, segJson));
+    var termBody = el('div', { id: 'pg-result-panel', class: 'card-body', role: 'tabpanel', 'aria-labelledby': 'pg-tab-table' });
     var footPath = el('span', { text: 'POST /web-tool/api/playground/check' });
     var footStatus = el('span', { class: 'term-status', role: 'status', 'aria-live': 'polite' }, el('i'), el('span', { text: '待发起' }));
     var termFoot = el('div', { class: 'term-foot' }, footPath, footStatus);
@@ -3353,13 +3367,13 @@
     function setFootStatus(status) {
       var cls = 'term-status';
       if (status === 200) cls += ' ok';
-      else if (typeof status === 'number' || status === 'stopped') cls += ' err';
+      else if (typeof status === 'number' || status === 'stopped' || status === 'job_failed' || status === 'job_cancelled') cls += ' err';
       footStatus.className = cls;
       footStatus.innerHTML = '';
       footStatus.appendChild(el('i'));
       footStatus.appendChild(el('span', {
         text: typeof status === 'number' ? (status + ' ' + httpReason(status)) :
-          (status === 'stopped' ? '已终止' : '待发起')
+          ({ stopped: '已终止', job_failed: '任务失败', job_cancelled: '任务已取消' }[status] || '待发起')
       }));
     }
 
@@ -3371,6 +3385,7 @@
       segJson.setAttribute('aria-selected', String(v === 'json'));
       segTable.setAttribute('tabindex', v === 'table' ? '0' : '-1');
       segJson.setAttribute('tabindex', v === 'json' ? '0' : '-1');
+      termBody.setAttribute('aria-labelledby', v === 'table' ? 'pg-tab-table' : 'pg-tab-json');
       if (pgState.lastData) renderResult();
     }
 
@@ -3419,7 +3434,7 @@
         return;
       }
       // 先取消旧任务并校验，再改 DOM / lastReq，避免非法输入留下骨架屏和假 curl
-      cancelPlaygroundRun();
+      if (pgState.running) cancelPlaygroundRun();
       if (urls.length > 5000) {
         showFormErr('单次最多 5000 条 URL,当前输入了 ' + urls.length + ' 条,请删减后重试。');
         return;
@@ -3467,8 +3482,8 @@
         };
         if (extra) Object.keys(extra).forEach(function (key) { meta[key] = extra[key]; });
         if (meta.job_status && meta.job_status !== 'done') {
-          pgState.lastStatus = 409;
-          setFootStatus(409);
+          pgState.lastStatus = meta.job_status === 'cancelled' ? 'job_cancelled' : 'job_failed';
+          setFootStatus(pgState.lastStatus);
           meta.error = { chunk: 'job', message: '任务状态 ' + meta.job_status };
         } else {
           pgState.lastStatus = 200;
@@ -3501,12 +3516,16 @@
       return api('POST', '/api/playground/check', { urls: urls, engines: engines }, {
         onController: registerController
       }).then(function (data) {
-        if (!active()) throw new Error('cancelled');
         if (data && data.job_id) {
           jobID = data.job_id;
           pgState._jobID = jobID;
-          return poll();
         }
+        if (!active()) {
+          // 提交响应到达前已终止：服务端可能已建任务，补发取消
+          if (jobID) api('DELETE', '/api/index/check/jobs/' + encodeURIComponent(jobID)).catch(function () {});
+          throw new Error('cancelled');
+        }
+        if (jobID) return poll();
         paint(Array.isArray(data.results) ? data.results : [], {});
       }).catch(function (e) {
         if (!active()) return;
@@ -3518,7 +3537,10 @@
         termBody.appendChild(errorNode(err, function () { submitBtn.click(); }));
         throw err;
       }).then(function () {
-        if (active()) setBtnLoading(submitBtn, false);
+        if (active()) {
+          pgState.running = false;
+          setBtnLoading(submitBtn, false);
+        }
       });
     }
 
@@ -3527,6 +3549,8 @@
      * 运行令牌避免切页/重新提交时旧循环继续发请求。 */
     var pgRunToken = 0;
     function cancelPlaygroundRun() {
+      if (!pgState.running) return;
+      pgState.running = false;
       pgRunToken++;
       if (pgState._paceTimer) {
         if (pgState._paceTimer.timer) clearTimeout(pgState._paceTimer.timer);
@@ -3603,46 +3627,44 @@
       if (so360On) engineQueue.push('so360');
       otherEngines.forEach(function (e) { engineQueue.push(e); });
 
-      var chain = Promise.resolve();
+      // 先把所有引擎的所有块展开成线性计划，确保跨引擎边界也有随机间隔
+      var plans = [];
       engineQueue.forEach(function (eng) {
         var engUrls = urls.slice();
         var i = 0;
         while (i < engUrls.length) {
           var sz = Math.min(chunkSizeFor(eng), engUrls.length - i);
-          var chunk = engUrls.slice(i, i + sz);
+          plans.push({ eng: eng, chunk: engUrls.slice(i, i + sz) });
           i += sz;
-          acc.total += 1;
-          (function (chunk, eng) {
-            chain = chain.then(function () {
-              if (!isActive()) throw new Error('cancelled');
-              pgState.lastReq = { urls: chunk.slice(), engines: [eng] };
-              return api('POST', '/api/playground/check', { urls: chunk, engines: [eng] }, {
-                timeoutMs: 60000, onController: registerController
-              })
-                .then(function (data) {
-                  if (!isActive()) throw new Error('cancelled');
-                  merge(data);
-                  renderProgress(0);
-                })
-                .catch(function (e) {
-                  acc.err = e;
-                  acc.failed = acc.done + 1;
-                  throw e;
-                });
+        }
+      });
+      acc.total = plans.length;
+      var chain = Promise.resolve();
+      plans.forEach(function (plan, idx) {
+        chain = chain.then(function () {
+          if (!isActive()) throw new Error('cancelled');
+          return api('POST', '/api/playground/check', { urls: plan.chunk, engines: [plan.eng] }, {
+            timeoutMs: 60000, onController: registerController
+          }).then(function (data) {
+            if (!isActive()) throw new Error('cancelled');
+            merge(data);
+            renderProgress(0);
+          }).catch(function (e) {
+            acc.err = e;
+            acc.failed = acc.done + 1;
+            throw e;
+          });
+        });
+        var w = waitMsFor(plan.eng);
+        if (w > 0 && idx < plans.length - 1) {
+          chain = chain.then(function () {
+            if (!isActive()) throw new Error('cancelled');
+            renderProgress(w);
+            return new Promise(function (resolve) {
+              var t = setTimeout(function () { pgState._paceTimer = null; resolve(); }, w);
+              pgState._paceTimer = { timer: t, resolve: resolve };
             });
-            var w = waitMsFor(eng);
-            if (w > 0 && i < engUrls.length) {
-              chain = chain.then(function () {
-                if (!isActive()) throw new Error('cancelled');
-                renderProgress(w);
-                return new Promise(function (resolve) {
-                  var t = setTimeout(function () { pgState._paceTimer = null; resolve(); }, w);
-                  // 重新提交时唤醒旧等待链，避免悬挂 Promise 与后台继续请求
-                  pgState._paceTimer = { timer: t, resolve: resolve };
-                });
-              });
-            }
-          })(chunk, eng);
+          });
         }
       });
 
@@ -3666,12 +3688,16 @@
           termBody.appendChild(errorNode(finalErr, function () { submitBtn.click(); }));
         }
       }).then(function () {
-        if (isActive()) setBtnLoading(submitBtn, false);
+        if (isActive()) {
+          pgState.running = false;
+          setBtnLoading(submitBtn, false);
+        }
       });
       return chain;
     }
 
     function runBatchCheck(urls, engines, startedAt) {
+      pgState.running = true;
       /* >20 条统一转后台任务，与表单文案一致；≤20 条含节奏引擎时走客户端节奏路径 */
       if (urls.length > 20) return runAsyncCheck(urls, engines, startedAt);
       if (engines.indexOf('baidu') >= 0 || engines.indexOf('so360') >= 0) {
@@ -3754,7 +3780,10 @@
           termBody.appendChild(errorNode(finalErr, function () { submitBtn.click(); }));
         }
       }).then(function () {
-        if (active()) setBtnLoading(submitBtn, false);
+        if (active()) {
+          pgState.running = false;
+          setBtnLoading(submitBtn, false);
+        }
       });
     }
 
@@ -3834,7 +3863,7 @@
         names.forEach(function (name, idx) {
           var o = enginesMap[name] || {};
           var urlTd = el('td', { class: 'td-mono', title: r.url || '', text: truncate(r.url || '', 46) });
-          if (idx > 0) urlTd.setAttribute('style', 'color:transparent;user-select:none;');
+          if (idx > 0) { urlTd.setAttribute('style', 'color:transparent;user-select:none;'); urlTd.setAttribute('aria-hidden', 'true'); }
           var engineTd = el('td', null, el('span', { class: 'chip', text: name }));
 
           var statusTd, matchTd, hitTd, totalTd, tookTd;

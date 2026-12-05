@@ -599,6 +599,9 @@ func TestCooldownDedicatedSearchTriggeredByInterception(t *testing.T) {
 	if resp.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("first (trigger) request status=%d, want 429 captcha_detected", resp.StatusCode)
 	}
+	if resp.Header.Get("Retry-After") == "" {
+		t.Fatal("captcha 429 must carry Retry-After (contract B)")
+	}
 	if got := baidu.searchCalls; got != 1 {
 		t.Fatalf("calls=%d, want 1", got)
 	}

@@ -41,7 +41,15 @@ const (
 const maxCheckURLs = core.MaxIndexCheckURLs
 
 // maxJobURLs mirrors index_jobs.max_urls (the per-job ceiling).
-const maxJobURLs = 5000
+// serve injects the configured value at startup; default keeps tests stable.
+var maxJobURLs = 5000
+
+// SetMaxJobURLs installs the configured per-job URL ceiling.
+func SetMaxJobURLs(n int) {
+	if n > 0 {
+		maxJobURLs = n
+	}
+}
 
 func isKnownEngine(name string) bool {
 	name = strings.ToLower(strings.TrimSpace(name))

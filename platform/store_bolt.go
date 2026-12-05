@@ -370,10 +370,20 @@ func (s *boltStore) indexUsageLocked(tx *bolt.Tx, rec *UsageRecord) error {
 // rebuildUsageIndex re-derives every day bucket from the usage journal.
 func (s *boltStore) rebuildUsageIndex() error {
 	return s.db.Update(func(tx *bolt.Tx) error {
-		if err := tx.Bucket(boltBucketName(bucketUsageDaily)).ForEach(func(k, _ []byte) error {
-			return tx.Bucket(boltBucketName(bucketUsageDaily)).Delete(k)
+		bucket := tx.Bucket(boltBucketName(bucketUsageDaily))
+		// bbolt forbids mutating a bucket while ForEach walks it; collect the
+		// keys first, then delete after the cursor finishes.
+		var stale [][]byte
+		if err := bucket.ForEach(func(k, _ []byte) error {
+			stale = append(stale, append([]byte(nil), k...))
+			return nil
 		}); err != nil {
 			return err
+		}
+		for _, k := range stale {
+			if err := bucket.Delete(k); err != nil {
+				return err
+			}
 		}
 		return tx.Bucket(boltBucketName(bucketUsage)).ForEach(func(_, v []byte) error {
 			var r UsageRecord

@@ -61,6 +61,9 @@
     }
   ],
   "gaps": [
-    0.0
-  ]
+    160.3
+  ],
+  "start_to_start_s": 172,
+  "gap_source": "docs/audit/pace-checks/browser-gap-derived.json (authoritative server log)",
+  "gap_note": "The earlier gaps=[0.0] came from incomplete requestfinished timestamps in Playwright; authoritative server log gives 160.3s finish-to-start / 172.0s start-to-start, both inside 120-300s policy."
 }

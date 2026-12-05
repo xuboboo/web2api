@@ -395,9 +395,15 @@ func JSONErrorMiddleware() fiber.ErrorHandler {
 			Meta:      meta,
 		}
 		if isAPIError {
-			if apiErr.RetryAfterSeconds > 0 {
-				c.Set(fiber.HeaderRetryAfter, strconv.Itoa(apiErr.RetryAfterSeconds))
-				resp.RetryAfterSeconds = apiErr.RetryAfterSeconds
+			retryAfter := apiErr.RetryAfterSeconds
+			// Contract B: every 429/503 carries Retry-After even when the
+			// producer did not know the cooldown tier (captcha/upstream 429).
+			if retryAfter <= 0 && (code == fiber.StatusTooManyRequests || code == fiber.StatusServiceUnavailable) {
+				retryAfter = 60
+			}
+			if retryAfter > 0 {
+				c.Set(fiber.HeaderRetryAfter, strconv.Itoa(retryAfter))
+				resp.RetryAfterSeconds = retryAfter
 			}
 		}
 
