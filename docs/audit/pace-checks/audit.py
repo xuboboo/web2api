@@ -53,6 +53,7 @@ def checks(src):
     ('bing UI chunk 1', "if (eng === 'bing') return 1;" in src['web/admin/assets/app.js']['text']),
     ('bing UI wait 30..66s', '30000 + Math.floor(Math.random() * 37001)' in src['web/admin/assets/app.js']['text']),
     ('bing triggers paced path', "engines.indexOf('baidu') >= 0 || engines.indexOf('so360') >= 0 || engines.indexOf('bing') >= 0" in src['web/admin/assets/app.js']['text']),
+    ('async job renders progressive results', '每次轮询都读取已完成的结果行' in js and 'payload.results' in js),
     ('curl payload shell-escaped', ".replace(/'/g" in js),
     ('stop cancels server job', "api('DELETE', '/api/index/check/jobs/'" in js),
     ('stopped status state', "status === 'stopped'" in js and '已终止' in js),

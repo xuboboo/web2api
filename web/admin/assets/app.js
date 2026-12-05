@@ -3498,17 +3498,21 @@
           onController: registerController
         }).then(function (st) {
           if (!active()) throw new Error('cancelled');
-          paint([], { progress: { chunk: st.completed || 0, chunks: st.total || urls.length } });
-          if (st.status === 'done' || st.status === 'failed' || st.status === 'cancelled') {
-            return api('GET', '/api/index/check/jobs/' + encodeURIComponent(jobID) + '/results?limit=5000', {
-              onController: registerController
-            }).then(function (payload) {
-              if (!active()) throw new Error('cancelled');
-              paint(Array.isArray(payload.results) ? payload.results : [], { job_status: st.status });
+          // 每次轮询都读取已完成的结果行：页面直接、逐步显示，不等任务全部结束
+          return api('GET', '/api/index/check/jobs/' + encodeURIComponent(jobID) + '/results?limit=5000', {
+            onController: registerController
+          }).then(function (payload) {
+            if (!active()) throw new Error('cancelled');
+            var rows = Array.isArray(payload.results) ? payload.results : [];
+            var extra = {
+              progress: { chunk: st.completed || rows.length, chunks: st.total || urls.length },
+              job_status: st.status
+            };
+            paint(rows, extra);
+            if (st.status === 'done' || st.status === 'failed' || st.status === 'cancelled') return;
+            return new Promise(function (resolve) {
+              setTimeout(function () { resolve(poll()); }, 2000);
             });
-          }
-          return new Promise(function (resolve) {
-            setTimeout(function () { resolve(poll()); }, 2000);
           });
         });
       }

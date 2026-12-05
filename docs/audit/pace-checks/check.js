@@ -41,6 +41,7 @@ const checks = [
   ['bing UI chunk 1', /if \(eng === 'bing'\) return 1;/.test(src)],
   ['bing UI wait 30..66s', /if \(eng === 'bing'\) return 30000 \+ Math\.floor\(Math\.random\(\) \* 37001\);/.test(src)],
   ['bing triggers paced path', /engines\.indexOf\('baidu'\) >= 0 \|\| engines\.indexOf\('so360'\) >= 0 \|\| engines\.indexOf\('bing'\) >= 0/.test(src)],
+  ['async job renders progressive results', /每次轮询都读取已完成的结果行/.test(src) && /payload\.results/.test(src)],
   ['curl payload shell-escaped', src.includes(".replace(/'/g")],
   ['stop cancels server job', /api\('DELETE', '\/api\/index\/check\/jobs\/'/.test(src)],
   ['stopped status state', /status === 'stopped'/.test(src) && /'已终止'/.test(src)],
