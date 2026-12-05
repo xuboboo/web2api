@@ -72,7 +72,7 @@ def checks(src):
     ('session rotation supported by all engines', all('maybeRotateSession' in src[p]['text'] for p in ['baidu/search.go','sogou/search.go','so360/search.go','bing/search.go'])),
     ('baidu session rotation enabled', 'v.SetDefault("baidu.cookie_rotate_every", 8)' in src['cmd/root.go']['text'] and 'v.SetDefault("baidu.homepage_warm_on_rotate", true)' in src['cmd/root.go']['text']),
     ('sogou session rotation enabled', 'v.SetDefault("sogou.cookie_rotate_every", 1)' in src['cmd/root.go']['text'] and 'v.SetDefault("sogou.homepage_warm_on_rotate", true)' in src['cmd/root.go']['text']),
-    ('360 and bing rotation default on', all(x in src['cmd/root.go']['text'] for x in ['v.SetDefault("so360.cookie_rotate_every", 8)', 'v.SetDefault("so360.homepage_warm_on_rotate", true)', 'v.SetDefault("bing.cookie_rotate_every", 8)', 'v.SetDefault("bing.homepage_warm_on_rotate", true)'])),
+    ('360 and bing rotation default off', all(x in src['cmd/root.go']['text'] for x in ['v.SetDefault("so360.cookie_rotate_every", 0)', 'v.SetDefault("so360.homepage_warm_on_rotate", false)', 'v.SetDefault("bing.cookie_rotate_every", 0)', 'v.SetDefault("bing.homepage_warm_on_rotate", false)'])),
     ('sogou rate 1 burst 1', 'rate_requests: 1' in cfg and 'rate_burst: 1' in cfg),
     ('sogou pace 120..300', 'min_seconds: 120' in cfg and 'max_seconds: 300' in cfg),
     ('sogou session rotation', 'maybeRotateSession' in src['sogou/search.go']['text'] and 'HomepageWarmOnRotate' in src['sogou/search.go']['text']),

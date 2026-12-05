@@ -93,8 +93,8 @@ func New(browser core.Browser, opts core.SearchEngineOptions) *So360 {
 }
 
 // maybeRotateSession recycles the browser-session cookies and optionally warms
-// the homepage. Enabled by default via cmd/root.go (8 navigations + warm-up)
-// to match Baidu's measured-safe session hygiene.
+// the homepage. Disabled by default (cmd/root.go sets 0/false); operators can
+// enable it if their exit IP is flagged.
 func (eng *So360) maybeRotateSession(ctx context.Context) {
 	every := eng.CookieRotateEvery
 	if every <= 0 {
