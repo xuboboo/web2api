@@ -111,24 +111,33 @@ func New(browser core.Browser, opts core.SearchEngineOptions) *Sogou {
 // maybeRotateSession recycles the browser-session cookies and warms the
 // homepage so Sogou sees a returning visitor instead of a cold client.
 // CookieRotateEvery <= 0 disables it.
-func (sog *Sogou) maybeRotateSession(ctx context.Context) {
+func (sog *Sogou) maybeRotateSession(ctx context.Context) error {
 	every := sog.CookieRotateEvery
 	if every <= 0 {
-		return
+		return nil
 	}
 	if sog.navCount.Add(1)%uint64(every) != 0 {
-		return
+		return nil
 	}
 	sog.DropLaneCookies(ctx)
 	if !sog.HomepageWarmOnRotate {
-		return
+		return nil
 	}
 	page, err := sog.Navigate(ctx, sogouHomepage)
 	if err != nil {
 		sog.logger.Debug("Homepage warm-up after cookie rotation failed: %v", err)
-		return
+		return nil
 	}
-	core.DeferClosePage(ctx, page, &sog.Browser)()
+	defer core.DeferClosePage(ctx, page, &sog.Browser)()
+	if info, infoErr := page.Info(); infoErr == nil {
+		lowered := strings.ToLower(info.URL)
+		if strings.Contains(lowered, "captcha") || strings.Contains(lowered, "antispider") {
+			sog.logger.Error("Captcha detected during homepage warm-up: %s", info.URL)
+			sog.gate.Trip(0)
+			return core.ErrCaptcha
+		}
+	}
+	return nil
 }
 
 // Name returns the stable engine identifier.
@@ -139,7 +148,11 @@ func (sog *Sogou) Name() string {
 // Search executes a Sogou web search and returns normalized search results.
 // When the browser session is challenged, it falls back to the plain-HTTP path.
 func (sog *Sogou) Search(ctx context.Context, query core.Query) ([]core.SearchResult, error) {
-	sog.maybeRotateSession(ctx)
+	// A challenged homepage means the session/exit IP is already flagged;
+	// stop before issuing another SERP query and deepening the challenge.
+	if err := sog.maybeRotateSession(ctx); err != nil {
+		return nil, err
+	}
 	rawQuery := query
 	rawQuery.Insecure = rawQuery.Insecure || sog.Insecure
 

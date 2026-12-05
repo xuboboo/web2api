@@ -80,3 +80,7 @@
 - 搜狗首页表单：`#query` → `https://www.sogou.com/web?query=...`。
 - headless 与 headed Chrome 都从首页输入真实 URL，仍被重定向到 `/captcha`。
 - 结论：不是直接 URL 入口、不是 headless 检测、不是频率；该出口 IP/会话已被搜狗标记。停止自动探测；需人工完成一次验证码或换更干净住宅出口。
+
+## 首页预热失败即停（本轮修复）
+
+发现：搜狗首页预热如果被挑战，旧实现只记 debug 日志，随后仍继续发 SERP 查询，等于在已标记会话上继续增加请求。已改为 `maybeRotateSession` 返回错误：首页 URL 出现 `captcha`/`antispider` 时记录 error、触发 CaptchaGate，并让 `Search` 立即返回 `core.ErrCaptcha`，不再发搜索请求。此改动防止加深封禁；不绕过验证码。

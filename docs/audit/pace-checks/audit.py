@@ -75,6 +75,7 @@ def checks(src):
     ('360 and bing rotation default off', all(x in src['cmd/root.go']['text'] for x in ['v.SetDefault("so360.cookie_rotate_every", 0)', 'v.SetDefault("so360.homepage_warm_on_rotate", false)', 'v.SetDefault("bing.cookie_rotate_every", 0)', 'v.SetDefault("bing.homepage_warm_on_rotate", false)'])),
     ('sogou rate 1 burst 1', 'rate_requests: 1' in cfg and 'rate_burst: 1' in cfg),
     ('sogou pace 120..300', 'min_seconds: 120' in cfg and 'max_seconds: 300' in cfg),
+    ('sogou warm-up fails closed on captcha', 'Captcha detected during homepage warm-up' in src['sogou/search.go']['text'] and 'if err := sog.maybeRotateSession(ctx); err != nil' in src['sogou/search.go']['text']),
     ('sogou session rotation', 'maybeRotateSession' in src['sogou/search.go']['text'] and 'HomepageWarmOnRotate' in src['sogou/search.go']['text']),
     ('sogou UI chunk 1', "if (eng === 'sogou') return 1;" in js),
     ('sogou UI wait 120..300s', '120000 + Math.floor(Math.random() * 180001)' in js),

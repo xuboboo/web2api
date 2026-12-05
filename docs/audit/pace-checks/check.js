@@ -64,6 +64,7 @@ const checks = [
   ['360 and bing rotation default off', /v\.SetDefault\("so360\.cookie_rotate_every", 0\)/.test(rootCfg) && /v\.SetDefault\("so360\.homepage_warm_on_rotate", false\)/.test(rootCfg) && /v\.SetDefault\("bing\.cookie_rotate_every", 0\)/.test(rootCfg) && /v\.SetDefault\("bing\.homepage_warm_on_rotate", false\)/.test(rootCfg)],
   ['sogou rate 1 burst 1', /sogou:\s*\n\s*(?:#.*\n\s*)*rate_requests: 1\s*\n\s*rate_burst: 1/.test(cfg)],
   ['sogou pace 120..300', /sogou:\s*\n\s*(?:#.*\n\s*)*min_seconds: 120\s*\n\s*max_seconds: 300/.test(cfg)],
+  ['sogou warm-up fails closed on captcha', /Captcha detected during homepage warm-up/.test(sogouSrc) && /if err := sog\.maybeRotateSession\(ctx\); err != nil/.test(sogouSrc)],
   ['sogou session rotation', /CookieRotateEvery/.test(sogouSrc) && /HomepageWarmOnRotate/.test(sogouSrc) && /maybeRotateSession/.test(sogouSrc)],
   ['sogou UI chunk 1', /if \(eng === 'sogou'\) return 1;/.test(src)],
   ['sogou UI wait 120..300s', /if \(eng === 'sogou'\) return 120000 \+ Math\.floor\(Math\.random\(\) \* 180001\);/.test(src)],
