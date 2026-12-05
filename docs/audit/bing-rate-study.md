@@ -46,3 +46,8 @@
 | 5 | 20 | 17.2/min | 0 | 0 | 0 | 干净 |
 
 服务端运行日志无 captcha/cooldown 行。证据：`docs/audit/bing-rate/live-rounds-20261205.json`。
+
+## 第二次 5 轮复核（独立证据）
+
+再次对同一已部署配置跑 5 轮 × 20 条，共 100 单元；本次使用 100 条带唯一查询参数的新 URL，`meta.cache="hit"` 为 0，确保每次都真实打引擎。有效速率 13.4–14.3/min，API captcha=0、429/503=0、降级指标=0，服务端日志无 captcha/cooldown。
+证据：`docs/audit/bing-rate/live-rounds-repeat2-20261205.json`。
