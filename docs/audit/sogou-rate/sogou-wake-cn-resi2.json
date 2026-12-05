@@ -1,0 +1,41 @@
+{
+  "tag": "wake-cn-resi2",
+  "rate_config": 1,
+  "burst": 1,
+  "count": 1,
+  "wall_s": 2.6,
+  "effective_rate": 23.5,
+  "api_captcha": 1,
+  "api_cooldown": 1,
+  "log_captcha": 3,
+  "log_cooldown": 0,
+  "log_degraded": 0,
+  "bad_metric": [],
+  "clean": false,
+  "captcha_lines": [
+    "[2026-12-06 00:28:08][error][engine=sogou][request_id=2c280901][query_hash=224519b35567][browser_profile_id=chrome-win-amd][\"Captcha detected: https://www.sogou.com/captcha/?m=1&antip=web_hd&from=%2Fsogou%3Fie%3Dutf8%26query%3Dhttps%253A%252F%252Fwww.xinhuanet.com%252F&suuid=d7c54070-f0c8-11f1-9974-d753bc01b684\"]",
+    "[2026-12-06 00:28:08][warning][engine=sogou][request_id=2c280901][\"CAPTCHA detected, skipping retries\"]",
+    "[2026-12-06 00:28:08][warning][engine=index_check][request_id=2c280901][browser_profile_ids=chrome-win-amd,chrome-win-uhd620][code=captcha_detected][error=\"captcha detected\"][\"Index check unit failed\"]"
+  ],
+  "cooldown_lines": [],
+  "rows": [
+    {
+      "i": 0,
+      "t": "00:28:08",
+      "gap_next": 135.4,
+      "url": "https://www.xinhuanet.com/",
+      "code": 200,
+      "took": 2.6,
+      "indexed": null,
+      "err": "captcha_detected",
+      "cache": null,
+      "cooldown": [
+        {
+          "engine": "sogou",
+          "until": "2026-12-05T16:38:08Z",
+          "reason": "COOLDOWN"
+        }
+      ]
+    }
+  ]
+}

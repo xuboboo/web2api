@@ -1,0 +1,41 @@
+{
+  "tag": "wake-cn-resi",
+  "rate_config": 1,
+  "burst": 1,
+  "count": 1,
+  "wall_s": 2.7,
+  "effective_rate": 22.3,
+  "api_captcha": 1,
+  "api_cooldown": 1,
+  "log_captcha": 3,
+  "log_cooldown": 0,
+  "log_degraded": 0,
+  "bad_metric": [],
+  "clean": false,
+  "captcha_lines": [
+    "[2026-12-06 00:13:14][error][engine=sogou][request_id=e47899de][query_hash=a6a6d229c4a0][browser_profile_id=chrome-win-amd][\"Captcha detected: https://www.sogou.com/captcha/?m=1&antip=web_hd&from=%2Fsogou%3Fie%3Dutf8%26query%3Dhttps%253A%252F%252Fwww.toutiao.com%252F&suuid=c3185a60-f0c6-11f1-b18a-f57f0d6c964b\"]",
+    "[2026-12-06 00:13:14][warning][engine=sogou][request_id=e47899de][\"CAPTCHA detected, skipping retries\"]",
+    "[2026-12-06 00:13:14][warning][engine=index_check][request_id=e47899de][browser_profile_ids=chrome-win-amd,chrome-win-uhd620][code=captcha_detected][error=\"captcha detected\"][\"Index check unit failed\"]"
+  ],
+  "cooldown_lines": [],
+  "rows": [
+    {
+      "i": 0,
+      "t": "00:13:14",
+      "gap_next": 60.0,
+      "url": "https://www.toutiao.com/",
+      "code": 200,
+      "took": 2.7,
+      "indexed": null,
+      "err": "captcha_detected",
+      "cache": null,
+      "cooldown": [
+        {
+          "engine": "sogou",
+          "until": "2026-12-05T16:23:14Z",
+          "reason": "COOLDOWN"
+        }
+      ]
+    }
+  ]
+}
