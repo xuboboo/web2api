@@ -60,3 +60,10 @@
 - 异步任务：`async=1` 提交 3 条必应 URL → job 完成 3/3，进度间隔 48.3s / 58.4s，落在 30–66s。
 
 证据：`docs/audit/bing-rate/browser-ui-verify.json`、`job-pace-verify.json`。
+
+## 在线调试页直接、逐步显示后台任务结果
+
+发现并修复两个真实缺陷：`api()` 的 GET 轮询把 `onController` 选项误当 body 传入（浏览器报 GET 不能带 body），以及轮询 controller 被全局取消列表误 abort。修复后后台任务 202 会立即轮询；只在完成数变化时拉取结果并渲染，避免管理接口 429。
+
+真浏览器验证（隔离实例，仅把 pace.bing 临时调到 1–2 秒以缩短耗时，代码与生产一致）：21 条 URL 提交后台任务后，任务未结束时页面已显示 1 行结果，最终显示 21 行。
+证据：`docs/audit/bing-rate/progressive-proof.json`。

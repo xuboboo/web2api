@@ -1,0 +1,30 @@
+{
+  "job_id": "job_20261205T061558_e0ed9bc522",
+  "rows": 21,
+  "sample": [
+    {
+      "url": "https://www.qq.com/?w2a-prog=0",
+      "engines": {
+        "bing": {
+          "indexed": false,
+          "match": "none",
+          "matched_result_url": "",
+          "total_results": 19,
+          "took_ms": 5435
+        }
+      }
+    },
+    {
+      "url": "https://www.qq.com/?w2a-prog=1",
+      "engines": {
+        "bing": {
+          "indexed": false,
+          "match": "none",
+          "matched_result_url": "",
+          "total_results": 19,
+          "took_ms": 5074
+        }
+      }
+    }
+  ]
+}

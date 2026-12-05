@@ -1,0 +1,95 @@
+POLLINGFIX_GATES 2026-12-05T16:02:38.9719231+08:00
+?   	github.com/xuboboo/web2api	[no test files]
+ok  	github.com/xuboboo/web2api/baidu	1.938s
+ok  	github.com/xuboboo/web2api/bing	1.662s
+ok  	github.com/xuboboo/web2api/cmd	4.687s
+ok  	github.com/xuboboo/web2api/core	5.708s
+ok  	github.com/xuboboo/web2api/core/browser	0.555s
+?   	github.com/xuboboo/web2api/core/fpcheck	[no test files]
+ok  	github.com/xuboboo/web2api/core/fpcheck/detectors	0.843s
+ok  	github.com/xuboboo/web2api/core/region	0.517s
+ok  	github.com/xuboboo/web2api/mcp	1.486s
+ok  	github.com/xuboboo/web2api/platform	17.225s
+ok  	github.com/xuboboo/web2api/so360	1.771s
+ok  	github.com/xuboboo/web2api/sogou	1.596s
+?   	github.com/xuboboo/web2api/testutil	[no test files]
+?   	github.com/xuboboo/web2api/testutil/ithelper	[no test files]
+=== TEST 0 ===
+=== VET 0 ===
+?   	github.com/xuboboo/web2api	[no test files]
+ok  	github.com/xuboboo/web2api/baidu	3.490s
+ok  	github.com/xuboboo/web2api/bing	3.458s
+ok  	github.com/xuboboo/web2api/cmd	24.377s
+ok  	github.com/xuboboo/web2api/core	8.710s
+ok  	github.com/xuboboo/web2api/core/browser	1.701s
+?   	github.com/xuboboo/web2api/core/fpcheck	[no test files]
+ok  	github.com/xuboboo/web2api/core/fpcheck/detectors	2.343s
+ok  	github.com/xuboboo/web2api/core/region	1.592s
+ok  	github.com/xuboboo/web2api/mcp	3.883s
+ok  	github.com/xuboboo/web2api/platform	175.919s
+ok  	github.com/xuboboo/web2api/so360	3.413s
+ok  	github.com/xuboboo/web2api/sogou	3.418s
+?   	github.com/xuboboo/web2api/testutil	[no test files]
+?   	github.com/xuboboo/web2api/testutil/ithelper	[no test files]
+=== RACE 0 ===
+=== BUILD 0 ===
+=== NODE 0 ===
+PASS batch UI has so360 option
+PASS batch UI default includes so360
+PASS paced path exists
+PASS baidu chunk 1-2
+PASS baidu wait 120000-300000
+PASS so360 chunk 1
+PASS so360 wait 60000-180000
+PASS single engine per request
+PASS baidu OR so360 routes to paced path
+PASS submit invalidates old run
+PASS route change stops old loop
+PASS pending timer is cancellable
+PASS fetch timeout supported
+PASS curl keeps full user request
+PASS waiting time shown
+PASS progress announced
+PASS timeout timer always cleared
+PASS old 20-cap removed
+PASS no stale empty-state ceiling
+PASS DefaultEngines contains so360
+PASS config pace so360 60..180
+PASS stop control exists
+PASS cancel helper exists
+PASS in-flight fetch aborts
+PASS config pace baidu 120..300
+PASS bing rate 6 burst 1
+PASS bing pace 30..66
+PASS bing UI chunk 1
+PASS bing UI wait 30..66s
+PASS bing triggers paced path
+PASS async job renders progressive results
+PASS polling controllers not globally aborted
+PASS job GET calls pass null body
+PASS poll only on completion change
+PASS curl payload shell-escaped
+PASS stop cancels server job
+PASS stopped status state
+PASS validation before DOM changes
+PASS persistent live region
+PASS tab semantics
+PASS schedule URL validation
+PASS onController requests abortable
+PASS cross-engine pacing
+PASS job id stored before cancel check
+PASS tablist and tabpanel
+PASS run state guard
+PASS schedule rejects credential URLs
+PASS terminal job status text
+PASS 429/503 default Retry-After
+PASS bolt ForEach mutation avoided
+PASS platform cap injectable
+PASS mcp cap injectable
+PASS report present
+SUMMARY 53/53
+=== PACE 0 ===
+AGENT_DOC_CONTRACT_OK files=14
+=== DOC 0 ===
+SUMMARY rounds=100 checks=5300 passed=5300 failed=[] hashes_stable=True
+=== AUDIT100 0 ===

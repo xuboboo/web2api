@@ -710,7 +710,11 @@
     };
     if (controller) {
       fetchOpts.signal = controller.signal;
-      if (typeof opts.onController === 'function') opts.onController(controller);
+      // 只有带超时的请求才注册到全局取消列表：轮询请求没有 timeout，
+      // 其 controller 不应被 50 上限逻辑 abort，否则 202 后会立即报网络异常。
+      if (opts.timeoutMs > 0 && typeof opts.onController === 'function') {
+        opts.onController(controller);
+      }
     }
     return fetch(API_BASE + path, fetchOpts).catch(function (fetchErr) {
       /* D-03: 网络层失败(fetch reject, 典型: 服务端 IdleTimeout 关闭 keep-alive
@@ -3472,6 +3476,8 @@
     function runAsyncCheck(urls, engines, startedAt) {
       var token = ++pgRunToken;
       var jobID = '';
+      var currentRows = [];
+      var lastCompleted = -1;
       function active() { return token === pgRunToken && location.hash === '#/playground'; }
       function paint(rows, extra) {
         if (!active()) return;
@@ -3481,7 +3487,7 @@
           units: urls.length * engines.length
         };
         if (extra) Object.keys(extra).forEach(function (key) { meta[key] = extra[key]; });
-        if (meta.job_status && meta.job_status !== 'done') {
+        if (meta.job_status === 'failed' || meta.job_status === 'cancelled') {
           pgState.lastStatus = meta.job_status === 'cancelled' ? 'job_cancelled' : 'job_failed';
           setFootStatus(pgState.lastStatus);
           meta.error = { chunk: 'job', message: '任务状态 ' + meta.job_status };
@@ -3494,25 +3500,27 @@
       }
       function poll() {
         if (!active()) return Promise.reject(new Error('cancelled'));
-        return api('GET', '/api/index/check/jobs/' + encodeURIComponent(jobID), {
+        return api('GET', '/api/index/check/jobs/' + encodeURIComponent(jobID), null, {
           onController: registerController
         }).then(function (st) {
           if (!active()) throw new Error('cancelled');
-          // 每次轮询都读取已完成的结果行：页面直接、逐步显示，不等任务全部结束
-          return api('GET', '/api/index/check/jobs/' + encodeURIComponent(jobID) + '/results?limit=5000', {
+          var completed = st.completed || 0;
+          var terminal = st.status === 'done' || st.status === 'failed' || st.status === 'cancelled';
+          var extra = { progress: { chunk: completed, chunks: st.total || urls.length }, job_status: st.status };
+          // 只在完成数变化或任务结束时拉结果：页面逐步出结果，又不会把管理接口打 429
+          if (completed === lastCompleted && !terminal) {
+            paint(currentRows, extra);
+            return new Promise(function (resolve) { setTimeout(function () { resolve(poll()); }, 3000); });
+          }
+          lastCompleted = completed;
+          return api('GET', '/api/index/check/jobs/' + encodeURIComponent(jobID) + '/results?limit=5000', null, {
             onController: registerController
           }).then(function (payload) {
             if (!active()) throw new Error('cancelled');
-            var rows = Array.isArray(payload.results) ? payload.results : [];
-            var extra = {
-              progress: { chunk: st.completed || rows.length, chunks: st.total || urls.length },
-              job_status: st.status
-            };
-            paint(rows, extra);
-            if (st.status === 'done' || st.status === 'failed' || st.status === 'cancelled') return;
-            return new Promise(function (resolve) {
-              setTimeout(function () { resolve(poll()); }, 2000);
-            });
+            currentRows = Array.isArray(payload.results) ? payload.results : [];
+            paint(currentRows, extra);
+            if (terminal) return;
+            return new Promise(function (resolve) { setTimeout(function () { resolve(poll()); }, 3000); });
           });
         });
       }
