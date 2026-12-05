@@ -61,7 +61,7 @@ const checks = [
   ['session rotation supported by all engines', [/maybeRotateSession/.test(baiduSrc), /maybeRotateSession/.test(so360Src), /maybeRotateSession/.test(bingSrc), /maybeRotateSession/.test(sogouSrc)].every(Boolean)],
   ['baidu session rotation enabled', /v\.SetDefault\("baidu\.cookie_rotate_every", 8\)/.test(rootCfg) && /v\.SetDefault\("baidu\.homepage_warm_on_rotate", true\)/.test(rootCfg)],
   ['sogou session rotation enabled', /v\.SetDefault\("sogou\.cookie_rotate_every", 1\)/.test(rootCfg) && /v\.SetDefault\("sogou\.homepage_warm_on_rotate", true\)/.test(rootCfg)],
-  ['360 and bing rotation default off', !/v\.SetDefault\("so360\.cookie_rotate_every"/.test(rootCfg) && !/v\.SetDefault\("bing\.cookie_rotate_every"/.test(rootCfg)],
+  ['360 and bing rotation default on', /v\.SetDefault\("so360\.cookie_rotate_every", 8\)/.test(rootCfg) && /v\.SetDefault\("so360\.homepage_warm_on_rotate", true\)/.test(rootCfg) && /v\.SetDefault\("bing\.cookie_rotate_every", 8\)/.test(rootCfg) && /v\.SetDefault\("bing\.homepage_warm_on_rotate", true\)/.test(rootCfg)],
   ['sogou rate 1 burst 1', /sogou:\s*\n\s*(?:#.*\n\s*)*rate_requests: 1\s*\n\s*rate_burst: 1/.test(cfg)],
   ['sogou pace 120..300', /sogou:\s*\n\s*(?:#.*\n\s*)*min_seconds: 120\s*\n\s*max_seconds: 300/.test(cfg)],
   ['sogou session rotation', /CookieRotateEvery/.test(sogouSrc) && /HomepageWarmOnRotate/.test(sogouSrc) && /maybeRotateSession/.test(sogouSrc)],

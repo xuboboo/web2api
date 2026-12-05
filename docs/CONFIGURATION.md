@@ -207,10 +207,10 @@ serve 收到首个停止信号后进入排水（30 秒上限），随后关闭�
 | `proxy` | 空 | 绑定 `proxies.entries` 中的 tag |
 | `disabled` | `false` | 关闭后不注册端点 |
 | `index_title_probe` | `false`（baidu 内置 `true`） | 收录查询用页面标题而不是 URL 当检索词 |
-| `cookie_rotate_every` | `0`（baidu 内置 `8`，sogou 内置 `1`；360/bing 保持 `0`，可按需开启） | 每 N 次导航清一次 Cookie 罐并可选预热首页，`0`=不轮换 |
-| `homepage_warm_on_rotate` | `false`（baidu/sogou 内置 `true`；360/bing 默认 `false`，可按需开启） | 轮换后访问引擎首页，模拟回访用户 |
+| `cookie_rotate_every` | `8`（baidu/so360/bing 内置 `8`，sogou 内置 `1`） | 每 N 次导航清一次 Cookie 罐并可选预热首页，`0`=不轮换；四个引擎默认均已开启，无需手动配置 |
+| `homepage_warm_on_rotate` | `true`（四个引擎内置均为 `true`） | 轮换后访问引擎首页，模拟回访用户 |
 
-> 注：`默认值` 列指代码内置默认（cmd/root.go 的 setConfigDefaults）。四个引擎都实现了 `cookie_rotate_every`/`homepage_warm_on_rotate`；baidu 内置 `8/true`，sogou 内置 `1/true`，360 与 bing 因实测节奏已安全而保持 `0/false`，出口 IP 被标记时可手动开启。历史键 `captcha` / `captcha.solver_enabled` / `2captcha.apikey` 已随打码功能下架移除，启动会明确告警。
+> 注：`默认值` 列指代码内置默认（cmd/root.go 的 setConfigDefaults）。四个引擎都实现了 `cookie_rotate_every`/`homepage_warm_on_rotate` 并默认开启：baidu/so360/bing 为 `8/true`，sogou 因风控更严为 `1/true`。无需手动添加配置键。历史键 `captcha` / `captcha.solver_enabled` / `2captcha.apikey` 已随打码功能下架移除，启动会明确告警。
 
 ### 百度收录查询（index_title_probe / 节奏）
 

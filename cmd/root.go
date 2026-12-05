@@ -725,6 +725,11 @@ func setConfigDefaults(v *viper.Viper) {
 	// and warm the homepage so a cold client does not enter antispider.
 	v.SetDefault("sogou.cookie_rotate_every", 1)
 	v.SetDefault("sogou.homepage_warm_on_rotate", true)
+	// 360 与必应按百度节奏默认开启会话轮换，避免配置遗漏导致风控计时。
+	v.SetDefault("so360.cookie_rotate_every", 8)
+	v.SetDefault("so360.homepage_warm_on_rotate", true)
+	v.SetDefault("bing.cookie_rotate_every", 8)
+	v.SetDefault("bing.homepage_warm_on_rotate", true)
 	// Security (契约 B + S4) defaults mirror platform helpers, except the
 	// serve command deliberately requires auth on the dedicated data plane.
 	v.SetDefault("security.admin_rate_per_minute", 60)

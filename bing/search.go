@@ -46,8 +46,8 @@ func (bing *Bing) Name() string {
 }
 
 // maybeRotateSession recycles the browser-session cookies and optionally warms
-// the homepage. Disabled by default: Bing's measured-safe pace has no captcha;
-// operators can enable it if their exit IP is flagged.
+// the homepage. Enabled by default via cmd/root.go (8 navigations + warm-up)
+// to match Baidu's measured-safe session hygiene.
 func (bing *Bing) maybeRotateSession(ctx context.Context) {
 	every := bing.CookieRotateEvery
 	if every <= 0 {
