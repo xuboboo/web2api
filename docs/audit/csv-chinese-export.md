@@ -23,3 +23,6 @@ https://www.qq.com/?w2a-prog=0,未收录,无,—,19,—
 `lang=en` 仍为 `url,bing_indexed,...,false,none`。自动检查全部通过：BOM、中文表头、无英文默认表头、中文收录值、中文匹配值、英文兼容。
 
 证据：`docs/audit/csv-chinese-export/`。
+## 按引擎表头复核
+
+真实任务导出分别验证：`baidu` → `百度-*`；`bing` → `必应-*`；`so360` 与别名 `360` → `360搜索-*`；`sogou` → `搜狗-*`（单测覆盖）。不再出现“查 360 输出百度列”的串台风险。证据：`docs/audit/csv-chinese-export/result.json`。

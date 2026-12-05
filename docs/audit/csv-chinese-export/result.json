@@ -1,0 +1,9 @@
+{
+  "headers": {
+    "baidu": true,
+    "bing": true,
+    "so360": true,
+    "360": true
+  },
+  "pass": true
+}
