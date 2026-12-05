@@ -36,6 +36,7 @@ def checks(src):
   report = src['docs/audit/2026-12-05_pace-360-baidu.md']['text']
   return [
     ('batch UI has so360 option', "value: 'so360', text: '360 搜索'" in js),
+    ('batch UI three-engine option', "value: 'baidu,bing,so360', text: '百度 + Bing + 360'" in js),
     ('batch UI default includes so360', "value: 'baidu,so360', text: '百度 + 360', selected: true" in js),
     ('paced path exists', 'function runPacedBaidu(urls, engines, startedAt)' in js),
     ('baidu chunk 1-2', 'Math.random() < 0.5 ? 1 : 2' in js),

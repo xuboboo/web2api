@@ -1055,6 +1055,7 @@
       el('option', { value: 'baidu', text: '百度' }), el('option', { value: 'bing', text: 'Bing' }),
       el('option', { value: 'sogou', text: '搜狗' }), el('option', { value: 'so360', text: '360 搜索' }),
       el('option', { value: 'baidu,bing', text: '百度 + Bing' }), el('option', { value: 'baidu,so360', text: '百度 + 360', selected: true }),
+      el('option', { value: 'baidu,bing,so360', text: '百度 + Bing + 360' }),
       el('option', { value: 'baidu,sogou,so360,bing', text: '全部（四引擎）' }));
     var preview = el('p', { id: 'batch-preview', class: 'form-hint', role: 'status' });
     var submit = el('button', { class: 'btn btn-primary', type: 'button', text: '提交批量任务', onclick: submitJob });

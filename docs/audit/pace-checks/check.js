@@ -22,6 +22,7 @@ const baiduSrc = fs.readFileSync(path.join(root, 'baidu/search.go'), 'utf8');
 const rootCfg = fs.readFileSync(path.join(root, 'cmd/root.go'), 'utf8');
 const checks = [
   ['batch UI has so360 option', /value: 'so360', text: '360 搜索'/.test(src)],
+  ['batch UI three-engine option', /value: 'baidu,bing,so360', text: '百度 \+ Bing \+ 360'/.test(src)],
   ['batch UI default includes so360', /value: 'baidu,so360', text: '百度 \+ 360', selected: true/.test(src)],
   ['paced path exists', /function runPacedBaidu\(urls, engines, startedAt\)/.test(src)],
   ['baidu chunk 1-2', /if \(eng === 'baidu'\) return \(Math\.random\(\) < 0\.5 \? 1 : 2\);/.test(src)],
