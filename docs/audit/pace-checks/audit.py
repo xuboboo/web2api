@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fresh source audit rounds; no cached conclusions."""
-import hashlib, json, os, subprocess, sys
+import hashlib, json, os, re, subprocess, sys
 from datetime import datetime
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
@@ -88,13 +88,13 @@ def checks(src):
     ('curl payload shell-escaped', ".replace(/'/g" in js),
     ('stop cancels server job', "api('DELETE', '/api/index/check/jobs/'" in js),
     ('stopped status state', "status === 'stopped'" in js and '已终止' in js),
-    ('validation before DOM changes', 'cancelPlaygroundRun();' in js and js.index('cancelPlaygroundRun();') < js.index("if (urls.length > 5000)")),
+    ('validation before cancelling a run or changing results', re.search(r'if \(urls\.length > 5000\).*?if \(badUrl\).*?if \(pgState\.running\) cancelPlaygroundRun\(\);\s*pgState\.lastReq =', js, re.S)),
     ('persistent live region', 'var liveRegion = el(' in js),
     ('tab semantics', "role: 'tab'" in js and 'aria-selected' in js),
     ('schedule URL validation', 'badScheduleUrl' in js),
     ('onController requests abortable', "opts.timeoutMs > 0 || typeof opts.onController === 'function'" in js),
     ('cross-engine pacing', 'idx < plans.length - 1' in js),
-    ('job id stored before cancel check', 'pgState._jobID = jobID;' in js and js.index('pgState._jobID = jobID;') > js.index('if (data && data.job_id)')),
+    ('late job response cancels its own job', re.search(r"jobID = \(data && data\.job_id\) \|\| '';\s*if \(!active\(\)\).*?if \(jobID\) api\('DELETE',.*?if \(jobID\) \{\s*pgState\._jobID = jobID;", js, re.S)),
     ('tablist and tabpanel', "role: 'tablist'" in js and "role: 'tabpanel'" in js),
     ('run state guard', 'pgState.running' in js and 'if (pgState.running) cancelPlaygroundRun();' in js),
     ('schedule rejects credential URLs', 'p.username || p.password' in js),

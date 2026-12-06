@@ -24,12 +24,7 @@ services:
       - "127.0.0.1:7000:7000"
     command: serve
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:7000/web-tool/health"]
-      interval: 30s
-      timeout: 5s
-      start_period: 15s
-      retries: 3
+    # Inherit the image healthcheck so every deployment uses the same HTTP probe.
     cap_drop:
       - ALL
     security_opt:
@@ -63,8 +58,7 @@ services:
       # while platform.admin_password is still the public default (see
       # docs/audit/FINDINGS.md F-26). Either export a strong password here:
       #   ADMIN_PASSWORD='...' docker compose up -d
-      # or set platform.admin_password in the mounted config.yaml. The ":?"
-      # form makes a missing value a clear error instead of an exit-1 loop.
+      # The ":?" form makes a missing value a clear error instead of an exit-1 loop.
       WEB2API_PLATFORM_ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD to a strong admin password before 'docker compose up'}
 
 volumes:

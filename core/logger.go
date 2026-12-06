@@ -10,9 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -339,20 +337,13 @@ func (w *rotatingFileWriter) pruneLocked() int {
 		return 0
 	}
 	cutoff := time.Now().AddDate(0, 0, -w.retentionDays)
-	matches, err := filepath.Glob(w.path + ".*")
+	matches, err := LogRotationFiles(w.path)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "log retention glob failed for %s: %v\n", w.path, err)
+		fmt.Fprintf(os.Stderr, "log retention directory read failed for %s: %v\n", w.path, err)
 		return 0
 	}
 	removed := 0
-	base := filepath.Base(w.path)
 	for _, name := range matches {
-		// Glob normalization can drop a "./" prefix; compare basenames.
-		suffix := strings.TrimPrefix(filepath.Base(name), base+".")
-		n, err := strconv.Atoi(suffix)
-		if err != nil || n < 1 {
-			continue // only positive numeric rotations are managed here
-		}
 		info, err := os.Stat(name)
 		if err != nil || info.IsDir() || !info.ModTime().Before(cutoff) {
 			continue

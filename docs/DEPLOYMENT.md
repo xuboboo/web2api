@@ -36,11 +36,11 @@ export ADMIN_PASSWORD
 # 2) 构建并启动（本仓库 compose 从源码构建，保证镜像与代码一致）
 cd /opt/web2api
 ADMIN_PASSWORD="$ADMIN_PASSWORD" docker compose up -d --build
-unset ADMIN_PASSWORD
 
 # 3) 验证
 docker compose ps
 docker compose logs --tail=50 web2api
+unset ADMIN_PASSWORD
 curl -s http://127.0.0.1:7000/web-tool/health
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:7000/web-tool/console/   # 预期 200/301
 ```

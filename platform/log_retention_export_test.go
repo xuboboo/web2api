@@ -12,7 +12,10 @@ import (
 )
 
 func TestAuditQueryIncludesRotations(t *testing.T) {
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "[audit]")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	audit := newAuditLog(dir, 4096, 5)
 	defer func() { _ = audit.Close() }()
 	audit.Append(AuditEntry{TS: time.Now().Add(-2 * time.Hour), Action: "old.rotation", RequestID: "rot-1"})

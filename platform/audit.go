@@ -15,14 +15,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
-	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/sirupsen/logrus"
+	"github.com/xuboboo/web2api/core"
 )
 
 // AuditEntry is one audit trail line.
@@ -242,19 +240,13 @@ func (a *AuditLog) pruneLocked() int {
 		return 0
 	}
 	cutoff := time.Now().AddDate(0, 0, -a.retentionDays)
-	matches, err := filepath.Glob(a.path + ".*")
+	matches, err := core.LogRotationFiles(a.path)
 	if err != nil {
 		logAuditFailure(err)
 		return 0
 	}
 	removed := 0
-	base := filepath.Base(a.path)
 	for _, name := range matches {
-		suffix := strings.TrimPrefix(filepath.Base(name), base+".")
-		n, err := strconv.Atoi(suffix)
-		if err != nil || n < 1 {
-			continue
-		}
 		info, err := os.Stat(name)
 		if err != nil || info.IsDir() || !info.ModTime().Before(cutoff) {
 			continue
@@ -360,28 +352,11 @@ func (a *AuditLog) Query(limit, offset int) ([]AuditEntry, int, error) {
 
 // auditFilesNewestFirst lists audit.log then its numeric rotations .1..N.
 func auditFilesNewestFirst(path string) ([]string, error) {
-	files := []string{path}
-	matches, err := filepath.Glob(path + ".*")
+	rotations, err := core.LogRotationFiles(path)
 	if err != nil {
 		return nil, err
 	}
-	type rotation struct {
-		name string
-		n    int
-	}
-	var rotations []rotation
-	for _, name := range matches {
-		n, err := strconv.Atoi(strings.TrimPrefix(name, path+"."))
-		if err != nil || n < 1 {
-			continue
-		}
-		rotations = append(rotations, rotation{name: name, n: n})
-	}
-	sort.Slice(rotations, func(i, j int) bool { return rotations[i].n < rotations[j].n })
-	for _, r := range rotations {
-		files = append(files, r.name)
-	}
-	return files, nil
+	return append([]string{path}, rotations...), nil
 }
 
 // PruneActiveExpired removes expired entries from the live audit.log. The

@@ -116,26 +116,47 @@ func QueryLogs(q LogQuery, format string) ([]LogEntry, int, error) {
 
 // logFilesNewestFirst lists logs.txt followed by .1, .2 … .N (oldest last).
 func logFilesNewestFirst() ([]string, error) {
-	files := []string{logFilePath}
-	matches, err := filepath.Glob(logFilePath + ".*")
+	rotations, err := LogRotationFiles(logFilePath)
+	if err != nil {
+		return nil, err
+	}
+	return append([]string{logFilePath}, rotations...), nil
+}
+
+// LogRotationFiles lists archived siblings in numeric order, newest first.
+// Read the directory literally so separators and glob characters in paths
+// cannot make existing archives disappear from queries or retention.
+func LogRotationFiles(path string) ([]string, error) {
+	dir, base := filepath.Dir(path), filepath.Base(path)
+	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
 	type rotation struct {
-		name string
-		n    int
+		name   string
+		number int
 	}
 	var rotations []rotation
-	for _, name := range matches {
-		n, err := strconv.Atoi(strings.TrimPrefix(name, logFilePath+"."))
-		if err != nil || n < 1 {
+	for _, entry := range entries {
+		suffix, ok := strings.CutPrefix(entry.Name(), base+".")
+		if !ok || !entry.Type().IsRegular() {
 			continue
 		}
-		rotations = append(rotations, rotation{name: name, n: n})
+		number, err := strconv.Atoi(suffix)
+		if err != nil || number < 1 {
+			continue
+		}
+		rotations = append(rotations, rotation{name: entry.Name(), number: number})
 	}
-	sort.Slice(rotations, func(i, j int) bool { return rotations[i].n < rotations[j].n })
-	for _, r := range rotations {
-		files = append(files, r.name)
+	sort.SliceStable(rotations, func(i, j int) bool {
+		return rotations[i].number < rotations[j].number
+	})
+	files := make([]string, len(rotations))
+	for i, archive := range rotations {
+		files[i] = filepath.Join(dir, archive.name)
 	}
 	return files, nil
 }

@@ -615,7 +615,7 @@
     state.userId = '';
   }
 
-  /* 把 /api/me(或登录响应中的 user)的角色落到全局;缺失/未知 role 兼容为 admin */
+  /* 把 /api/me 或登录响应中的角色保存到全局，缺失和未知角色按只读处理。 */
   function applyMe(me) {
     me = me || {};
     if (me.username) {
@@ -653,7 +653,9 @@
   function extractErrMsg(data, status) {
     if (data && typeof data === 'object') {
       if (typeof data.error === 'string' && data.error) {
-        if (data.error === 'unauthorized') return '未授权或登录已过期';
+        if (data.error === 'unauthorized') {
+          return data.reason === 'UNAUTHORIZED' ? '计费密钥已失效，请选择可用密钥' : '未授权或登录已过期';
+        }
         if (data.error === 'forbidden') {
           if (data.reason === 'blacklisted') return '访问被拒绝:当前 IP 或网段已被列入黑名单';
           if (data.code === 'insufficient_role') return '权限不足:当前角色无权执行该操作';
@@ -739,7 +741,8 @@
         if (text) {
           try { data = JSON.parse(text); } catch (e) { data = null; }
         }
-        if (res.status === 401 && !opts.skipAuthRedirect) {
+        if (res.status === 401 && !opts.skipAuthRedirect && token === getToken() &&
+            !(data && data.reason === 'UNAUTHORIZED')) {
           onUnauthorized();
         }
         if (!res.ok) {
@@ -3453,8 +3456,6 @@
         showFormErr('请至少勾选 1 个检测引擎。');
         return;
       }
-      // 先取消旧任务并校验，再改 DOM / lastReq，避免非法输入留下骨架屏和假 curl
-      if (pgState.running) cancelPlaygroundRun();
       if (urls.length > 5000) {
         showFormErr('单次最多 5000 条 URL,当前输入了 ' + urls.length + ' 条,请删减后重试。');
         return;
@@ -3467,6 +3468,7 @@
         showFormErr('存在非法 URL,仅接受 http/https 绝对地址:' + badUrl.slice(0, 80));
         return;
       }
+      if (pgState.running) cancelPlaygroundRun();
       pgState.lastReq = { urls: urls, engines: engines.slice() };
       pgState.resultPage = 1;
       /* 首次检测显示骨架屏(空态节点不占位);此后旧结果原位降透明 */
@@ -3506,35 +3508,36 @@
         if (extra) Object.keys(extra).forEach(function (key) { meta[key] = extra[key]; });
         if (meta.job_status === 'failed' || meta.job_status === 'cancelled') {
           pgState.lastStatus = meta.job_status === 'cancelled' ? 'job_cancelled' : 'job_failed';
-          setFootStatus(pgState.lastStatus);
-          meta.error = { chunk: 'job', message: '任务状态 ' + meta.job_status };
         } else {
           pgState.lastStatus = 200;
-          setFootStatus(200);
         }
+        setFootStatus(pgState.lastStatus);
         pgState.lastData = { id: jobID, results: rows || [], meta: meta };
         renderResult();
       }
       function poll() {
         if (!active()) return Promise.reject(new Error('cancelled'));
         return api('GET', '/api/index/check/jobs/' + encodeURIComponent(jobID), null, {
-          onController: registerController
+          timeoutMs: 15000, onController: registerController
         }).then(function (st) {
           if (!active()) throw new Error('cancelled');
           var completed = st.completed || 0;
           var terminal = st.status === 'done' || st.status === 'failed' || st.status === 'cancelled';
-          var extra = { progress: { chunk: completed, chunks: st.total || urls.length }, job_status: st.status };
+          var total = st.total || urls.length;
+          var units = total * (Array.isArray(st.engines) && st.engines.length ? st.engines.length : engines.length);
+          var extra = { units: units, job_status: st.status };
+          if (!terminal) extra.progress = { completed: completed, total: total };
           // 只在完成数变化或任务结束时拉结果：页面逐步出结果，又不会把管理接口打 429
           if (completed === lastCompleted && !terminal) {
             paint(currentRows, extra);
             return new Promise(function (resolve) { setTimeout(function () { resolve(poll()); }, 3000); });
           }
-          lastCompleted = completed;
           return api('GET', '/api/index/check/jobs/' + encodeURIComponent(jobID) + '/results?limit=5000', null, {
-            onController: registerController
+            timeoutMs: 15000, onController: registerController
           }).then(function (payload) {
             if (!active()) throw new Error('cancelled');
             currentRows = Array.isArray(payload.results) ? payload.results : [];
+            lastCompleted = completed;
             paint(currentRows, extra);
             if (terminal) return;
             return new Promise(function (resolve) { setTimeout(function () { resolve(poll()); }, 3000); });
@@ -3542,35 +3545,42 @@
         });
       }
       pgState.lastReq = { urls: urls.slice(), engines: engines.slice() };
-      return api('POST', '/api/playground/check', { urls: urls, engines: engines }, {
-        onController: registerController
-      }).then(function (data) {
-        if (data && data.job_id) {
-          jobID = data.job_id;
-          pgState._jobID = jobID;
-        }
+      // 保留提交响应，停止后仍可用返回的任务 ID 取消服务端任务。
+      return api('POST', '/api/playground/check', { urls: urls, engines: engines }).then(function (data) {
+        jobID = (data && data.job_id) || '';
         if (!active()) {
           // 提交响应到达前已终止：服务端可能已建任务，补发取消
           if (jobID) api('DELETE', '/api/index/check/jobs/' + encodeURIComponent(jobID)).catch(function () {});
           throw new Error('cancelled');
         }
-        if (jobID) return poll();
-        paint(Array.isArray(data.results) ? data.results : [], {});
-      }).catch(function (e) {
+        if (jobID) {
+          pgState._jobID = jobID;
+          return poll();
+        }
+        paint(Array.isArray(data && data.results) ? data.results : [], {});
+      }).catch(showAsyncError).finally(finish);
+
+      function showAsyncError(err) {
         if (!active()) return;
-        var err = e || { status: 0, message: '已终止' };
         pgState.lastStatus = typeof err.status === 'number' ? err.status : 0;
         setFootStatus(pgState.lastStatus);
         termBody.classList.remove('is-busy');
         termBody.innerHTML = '';
-        termBody.appendChild(errorNode(err, function () { submitBtn.click(); }));
-        throw err;
-      }).then(function () {
+        termBody.appendChild(errorNode(err, function () {
+          if (!jobID) { submitBtn.click(); return; }
+          if (pgState.running) return;
+          pgState.running = true; syncStopBtn();
+          setBtnLoading(submitBtn, true, '检测中…');
+          poll().catch(showAsyncError).finally(finish);
+        }));
+      }
+
+      function finish() {
         if (active()) {
           pgState.running = false; syncStopBtn();
           setBtnLoading(submitBtn, false);
         }
-      });
+      }
     }
 
     /* 百度节奏路径：每次请求 1–2 条 URL，请求体只带 baidu 一个引擎，
@@ -3741,6 +3751,7 @@
     }
 
     function runBatchCheck(urls, engines, startedAt) {
+      pgState._jobID = null;
       pgState.running = true; syncStopBtn();
       /* >20 条统一转后台任务，与表单文案一致；≤20 条含节奏引擎时走客户端节奏路径 */
       if (urls.length > 20) return runAsyncCheck(urls, engines, startedAt);
@@ -3843,11 +3854,14 @@
       if (data.meta) {
         if (data.meta.request_id) metaBits.push('request_id ' + data.meta.request_id);
         if (data.meta.took_ms !== undefined) metaBits.push('耗时 ' + fmtDuration(data.meta.took_ms));
-        /* 计量口径 B-01:只实扣无错误的单元;分块进行中显示批次进度 */
         if (data.meta.progress) {
-          metaBits.push('第 ' + data.meta.progress.chunk + '/' + data.meta.progress.chunks + ' 批 · 已出 ' + okUnitCount(results) + '/' + data.meta.units + ' 条');
+          var progress = data.meta.progress;
+          var label = progress.total !== undefined
+            ? '已处理 ' + progress.completed + '/' + progress.total + ' 个 URL'
+            : '第 ' + progress.chunk + '/' + progress.chunks + ' 批';
+          metaBits.push(label + ' · 成功 ' + okUnitCount(results) + '/' + data.meta.units + ' 项');
         } else if (data.meta.units !== undefined) {
-          metaBits.push('计费 ' + okUnitCount(results) + ' / ' + data.meta.units + ' 次');
+          metaBits.push('成功 ' + okUnitCount(results) + '/' + data.meta.units + ' 项 · 不计费');
         }
       }
       if (data.meta && data.meta.waiting_ms) {

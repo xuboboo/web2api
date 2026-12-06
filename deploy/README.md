@@ -8,7 +8,7 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| `docker-compose.yml` | 独立部署编排：从仓库根构建镜像、映射 `127.0.0.1:7000`、挂载 `config.yaml`、内置健康检查与日志轮转 |
+| `docker-compose.yml` | 独立部署编排：从仓库根构建镜像、默认绑定 Docker 网桥地址、挂载 `config.yaml`、继承镜像健康检查并启用日志轮转 |
 | `docker-compose.local.yaml` | 覆盖层：复用根目录 `docker-compose.yaml` 时改用本地镜像（一般不单独使用） |
 | `e2e.mjs` | 默认只读探针；`E2E_ISOLATED=1` 运行独立实例契约（Node 18+） |
 | `steady-check.mjs` | 低节流稳态观测脚本(对搜索引擎的持续可用性,冷却 503 单独标记) |
@@ -23,6 +23,7 @@
 # "非 loopback + 默认管理员密码"时会拒绝启动（见 docs/audit/FINDINGS.md F-26）。
 # 缺这个变量时 docker compose 会在解析阶段直接报错，不会进重启循环。
 $env:ADMIN_PASSWORD = '<强密码>'
+$env:WEB2API_BIND_IP = '127.0.0.1'
 docker compose -f deploy/docker-compose.yml up -d --build
 
 # 状态与健康
@@ -30,20 +31,20 @@ docker compose -f deploy/docker-compose.yml ps
 curl.exe -s http://127.0.0.1:7000/web-tool/health
 ```
 
-> 之后每条 `docker compose -f deploy/docker-compose.yml ...` 命令都需要该变量（compose 每次都会插值整个文件）。不想每次设置就在 `deploy/` 下放一个 `.env`（已被 `.gitignore` 与 `.dockerignore` 排除）：
+> Compose 每次都读取变量。可以在仓库根目录的 `.env` 中设置，或使用 `docker compose --env-file deploy/.env -f deploy/docker-compose.yml ...` 显式指定文件。
 >
 > ```powershell
-> 'ADMIN_PASSWORD=<强密码>' | Out-File -Encoding ascii deploy\.env
+> @('ADMIN_PASSWORD=<强密码>', 'WEB2API_BIND_IP=127.0.0.1') | Out-File -Encoding ascii deploy\.env
 > ```
 
 部署形态：
 
-- 容器名 `serp`，镜像 `web2api:local`（构建自仓库 `Dockerfile`，运行时为 `chromedp/headless-shell`）
+- Compose 服务名 `web2api`，镜像 `web2api:local`（构建自仓库 `Dockerfile`，运行时为 `chromedp/headless-shell`）
 - 官网入口 **`http://127.0.0.1:7000/web-tool/`**；管理控制台 **`http://127.0.0.1:7000/web-tool/console/`**（根路径 `/` 无任何路由）
-- 端口 `127.0.0.1:7000`（仅回环；需要外部访问时改 compose 里的映射或在前面加反向代理,见下文 nginx 示例）
-- `shm_size: 512mb`（Chrome 渲染共享内存）、`mem_limit: 768m`、`cpus: 2.0`、`pids_limit: 128` 为容器资源上限；按目标主机压测结果可通过 `WEB2API_MEM_LIMIT`、`WEB2API_CPUS`、`WEB2API_PIDS_LIMIT` 覆盖。`init: true`（tini 回收 Chrome 子进程）
+- 端口默认绑定 Docker 网桥的 `172.17.0.1:7000`，供容器内 nginx 回源。本机验收用 `WEB2API_BIND_IP=127.0.0.1`，对外通过 TLS 反向代理访问。
+- `shm_size: 512mb`（Chrome 渲染共享内存）、`mem_limit: 1536m`、`cpus: 2.0`、`pids_limit: 512` 为容器资源上限。按目标主机压测结果可通过 `WEB2API_MEM_LIMIT`、`WEB2API_CPUS`、`WEB2API_PIDS_LIMIT` 覆盖。`init: true` 用于回收 Chrome 子进程。
 - 配置以只读方式挂载：`../config.yaml:/usr/src/app/config.yaml:ro`
-- 健康检查：容器内 `wget --spider http://127.0.0.1:7000/web-tool/health`，30s 间隔
+- 镜像每 30 秒在容器内检查 `GET /web-tool/health` 是否返回 HTTP 200。
 - 日志：json-file，单文件 20MB × 3
 - 平台数据（API key、用量、JWT 密钥）写在容器 `/usr/src/app/data`;已挂载命名卷 `web2api-data` 做持久化,重建容器数据不丢失。首次升级从旧版（无卷）迁移时,旧容器内的数据不会自动进入新卷,请在升级前用 `docker cp serp:/usr/src/app/data ./data` 备份,升级后再写回卷
 
@@ -125,9 +126,9 @@ go test ./...
 ## 7. 运维手册
 
 ```powershell
-docker logs -f serp                       # 实时日志（含 engine / request_id / status）
-docker logs serp --tail 200 | Select-String 'error'
-docker stats --no-stream serp             # 资源占用
+docker compose -f deploy/docker-compose.yml logs -f web2api
+docker compose -f deploy/docker-compose.yml logs --tail 200 web2api | Select-String 'error'
+docker compose -f deploy/docker-compose.yml stats --no-stream web2api
 docker compose -f deploy/docker-compose.yml restart
 docker compose -f deploy/docker-compose.yml up -d --build --force-recreate   # 升级
 docker compose -f deploy/docker-compose.yml down
@@ -145,7 +146,7 @@ docker compose -f deploy/docker-compose.yml down
 | `401 unauthorized` | API key 无效/被禁用/已删除 | 控制台 `/web-tool/console/` → API 密钥页检查 |
 | `429 quota_exceeded` | key 当日配额用尽 | 调高日配额或等次日清零 |
 | 端口冲突 | 宿主机 7000 被占用 | 改 compose 的端口映射，或清理残留容器 |
-| 容器不 healthy | 浏览器启动失败/配置错误 | `docker logs serp` 查看启动日志 |
+| 容器不 healthy | 健康检查失败 | `docker compose -f deploy/docker-compose.yml logs web2api` 查看启动日志 |
 
 ## 8. 许可证
 

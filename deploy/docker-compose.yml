@@ -4,7 +4,7 @@
 #   docker compose -f deploy/docker-compose.yml ps              # status
 #   docker compose -f deploy/docker-compose.yml down            # stop
 #
-# Serves the panel + API on http://127.0.0.1:7000/web-tool/ (loopback only).
+# Serves the panel + API via a local reverse proxy or a loopback binding.
 #
 # The whole app lives under the fixed /web-tool sub-path: panel at /web-tool/,
 # public API at /web-tool/v1/*, Agent plane at /web-tool/mcp (+ /web-tool/openapi.yaml
@@ -41,7 +41,7 @@ services:
     # 宿主 nginx 跑在容器里（hj-tech-radar-nginx-1），经 host.docker.internal
     # （docker0 网关 172.17.0.1）回源；只绑 docker0，不暴露公网。
     ports:
-      - "172.17.0.1:7000:7000"
+      - "${WEB2API_BIND_IP:-172.17.0.1}:7000:7000"
     command: serve
     volumes:
       - ../config.yaml:/usr/src/app/config.yaml:ro
@@ -55,16 +55,9 @@ services:
       # while platform.admin_password is still the public default (see
       # docs/audit/FINDINGS.md F-26). Provide a strong password here:
       #   ADMIN_PASSWORD='...' docker compose -f deploy/docker-compose.yml up -d
-      # or set platform.admin_password in the mounted ../config.yaml. The ":?"
-      # form makes a missing value an immediate error instead of a restart loop.
+      # The ":?" form makes a missing value an immediate error instead of a restart loop.
       WEB2API_PLATFORM_ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD to a strong admin password before 'docker compose up'}
-    # 本机 apt 不可用，运行镜像内没有 wget；用 bash /dev/tcp 直接探测 HTTP 200。
-    healthcheck:
-      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/7000 && printf 'GET /web-tool/health HTTP/1.0\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
-      interval: 30s
-      timeout: 5s
-      start_period: 15s
-      retries: 3
+    # 继承镜像的 HTTP 健康检查。
     cap_drop:
       - ALL
     security_opt:

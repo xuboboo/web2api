@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strconv"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 // TestDockerfileEnvContract pins the environment variables the Dockerfile sets.
@@ -93,14 +95,34 @@ func TestDockerfilePackageInstallFailureCannotBeMasked(t *testing.T) {
 // privilege/logging baseline. A successful YAML parse alone does not catch
 // accidental drift between the root and standalone deployment manifests.
 func TestComposeManifestsShareContainerSecurityBaseline(t *testing.T) {
+	dockerfile, err := os.ReadFile("../Dockerfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, required := range []string{"HEALTHCHECK ", "/web-tool/health", "/dev/tcp/127.0.0.1/"} {
+		if !containsLine(dockerfile, required) {
+			t.Errorf("Dockerfile healthcheck must contain %q", required)
+		}
+	}
 	for _, path := range []string{"../docker-compose.yaml", "../deploy/docker-compose.yml"} {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatalf("read %s: %v", path, err)
 		}
+		var manifest struct {
+			Services map[string]map[string]yaml.Node
+		}
+		if err := yaml.Unmarshal(raw, &manifest); err != nil {
+			t.Fatalf("parse %s: %v", path, err)
+		}
+		service, ok := manifest.Services["web2api"]
+		if !ok {
+			t.Fatalf("%s must define the web2api service", path)
+		}
+		if _, overridesHealthcheck := service["healthcheck"]; overridesHealthcheck {
+			t.Errorf("%s must inherit the image healthcheck", path)
+		}
 		for _, required := range []string{
-			"healthcheck:",
-			"/web-tool/health",
 			"cap_drop:",
 			"- ALL",
 			"no-new-privileges:true",
