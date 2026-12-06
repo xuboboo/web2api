@@ -12,7 +12,7 @@ test:
 	$(GO) test -race -count=1 $(PKGS)
 
 test-integration:
-	WEB2API_INTEGRATION_TESTS=1 $(GO) test -race -count=1 -timeout=120s -tags=integration $(PKGS)
+	WEB2API_INTEGRATION_TESTS=1 $(GO) test -race -count=1 -timeout=5m -tags=integration $(PKGS)
 
 lint:
 	$(GO) vet $(PKGS)

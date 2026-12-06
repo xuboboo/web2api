@@ -217,7 +217,7 @@ func mountPlatformAndPanel(serv *core.Server) (func() error, error) {
 	app := serv.FiberApp()
 
 	var plat *platform.Platform
-	var stopScheduleRunner context.CancelFunc
+	var stopScheduleRunner func()
 	if config.Platform.Enabled {
 		var err error
 		plat, err = platform.New(config.Platform, serv.EngineStatusSnapshot)
@@ -286,8 +286,11 @@ func mountPlatformAndPanel(serv *core.Server) (func() error, error) {
 			// the store closes — previously it ran on context.Background() and
 			// kept ticking (silently erroring) against a closed bbolt.
 			schedCtx, schedCancel := context.WithCancel(context.Background())
-			stopScheduleRunner = schedCancel
-			plat.StartScheduleRunner(schedCtx, config.IndexJobs.ScheduleInterval)
+			done := plat.StartScheduleRunner(schedCtx, config.IndexJobs.ScheduleInterval)
+			stopScheduleRunner = func() {
+				schedCancel()
+				<-done
+			}
 		}
 		// Agent 平面(契约 C):POST /mcp + openapi.yaml + llms.txt,同样
 		// 根植于 BasePath。必须在 mountStaticPanels 之前注册,静态通配不覆盖这些路由。

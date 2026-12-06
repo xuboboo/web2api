@@ -12,20 +12,19 @@ TARGETS = [
   'core/middleware.go', 'platform/store_bolt.go', 'platform/job_submit.go',
   'mcp/tools.go', 'cmd/serve.go',
 ]
-SOURCE_SUFFIXES = {'.go','.js','.mjs','.py','.yaml','.yml','.md','.sh','.ps1'}
+SOURCE_SUFFIXES = {'.go','.js','.mjs','.py','.yaml','.yml','.md','.sh','.ps1','.html','.css','.json','.txt'}
+SOURCE_NAMES = {'Dockerfile', 'Makefile', 'go.mod', 'go.sum', '.dockerignore', '.gitignore', '.gitattributes'}
 
 def load():
   out = {}
   for rel in TARGETS:
     raw = (ROOT / rel).read_bytes()
     out[rel] = {'text': raw.decode('utf-8','replace'), 'sha256': hashlib.sha256(raw).hexdigest()}
-  tracked = subprocess.check_output(['git', '-C', str(ROOT), 'ls-files'], text=True).splitlines()
+  tracked = os.fsdecode(subprocess.check_output(['git', '-C', str(ROOT), 'ls-files', '-z'])).split('\0')
   for rel in tracked:
-    if os.path.splitext(rel)[1].lower() not in SOURCE_SUFFIXES or rel in out:
+    if rel in out or (Path(rel).name not in SOURCE_NAMES and Path(rel).suffix.lower() not in SOURCE_SUFFIXES):
       continue
     path = ROOT / rel
-    if not path.exists():
-      continue
     raw = path.read_bytes()
     out[rel] = {'text': raw.decode('utf-8','replace'), 'sha256': hashlib.sha256(raw).hexdigest()}
   return out
@@ -111,6 +110,8 @@ def checks(src):
   ]
 def main():
   count = int(sys.argv[1]) if len(sys.argv) > 1 else 100
+  if count < 1:
+    raise SystemExit('audit round count must be positive')
   rounds = []
   for i in range(1, count + 1):
     src = load()
@@ -137,6 +138,6 @@ def main():
   print('SUMMARY rounds=%d checks=%d passed=%d failed=%s hashes_stable=%s' % (
     summary['count'], summary['checks'], summary['passed'],
     summary['failed_rounds'], summary['hashes_stable']), flush=True)
-  raise SystemExit(0 if summary['passed'] == summary['checks'] else 1)
+  raise SystemExit(0 if summary['passed'] == summary['checks'] and summary['hashes_stable'] else 1)
 if __name__ == '__main__':
   main()

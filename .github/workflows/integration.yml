@@ -26,4 +26,5 @@ jobs:
           cache: true
 
       - name: Run integration tests
-        run: go test -race -count=1 -timeout=120s -tags=integration ./...
+        # The integration build also runs the platform suite under the race detector.
+        run: go test -race -count=1 -timeout=5m -tags=integration ./...
