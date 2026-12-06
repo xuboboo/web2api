@@ -952,6 +952,7 @@ func (m *IndexJobManager) runJob(parent context.Context, id string) {
 		m.finish(st, IndexJobFailed, engineErr.Message)
 		return
 	}
+	minChunk, maxChunk := m.jobChunkRange(selected)
 
 	for {
 		if jobCtx.Err() != nil {
@@ -984,7 +985,11 @@ func (m *IndexJobManager) runJob(parent context.Context, id string) {
 		st.job.Status = IndexJobRunning
 		st.job.WaitSeconds = 0
 
-		take := m.opts.Chunk
+		sampled, err := randomDuration(time.Duration(minChunk), time.Duration(maxChunk))
+		take := minChunk
+		if err == nil {
+			take = int(sampled)
+		}
 		if take > len(st.pending) {
 			take = len(st.pending)
 		}
@@ -1111,6 +1116,27 @@ func (m *IndexJobManager) jobPaceFor(engines []SearchEngine) time.Duration {
 		}
 	}
 	return slowest
+}
+
+func (m *IndexJobManager) jobChunkRange(engines []SearchEngine) (int, int) {
+	var minChunk, maxChunk int
+	for _, engine := range engines {
+		pace := m.opts.Pace[engine.Name()]
+		if pace.Chunk <= 0 {
+			continue
+		}
+		lower := pace.ChunkMin
+		if lower <= 0 || lower > pace.Chunk {
+			lower = pace.Chunk
+		}
+		if maxChunk == 0 || pace.Chunk < maxChunk || (pace.Chunk == maxChunk && lower < minChunk) {
+			minChunk, maxChunk = lower, pace.Chunk
+		}
+	}
+	if maxChunk == 0 {
+		return m.opts.Chunk, m.opts.Chunk
+	}
+	return minChunk, maxChunk
 }
 
 // selectedEngines resolves the job's engines against the live registry.

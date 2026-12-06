@@ -142,6 +142,8 @@ type IndexJobsConfig struct {
 type EnginePaceConfig struct {
 	MinSeconds int `mapstructure:"min_seconds"`
 	MaxSeconds int `mapstructure:"max_seconds"`
+	Chunk      int `mapstructure:"chunk"`     // Maximum URLs per round when this engine is selected.
+	ChunkMin   int `mapstructure:"chunk_min"` // Minimum; defaults to Chunk.
 }
 
 type ResilienceConfig struct {

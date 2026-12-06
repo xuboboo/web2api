@@ -49,3 +49,27 @@ func TestEngineIntervalUsesPaceForETA(t *testing.T) {
 		t.Fatalf("ETA interval = %v, want 120s midpoint", got)
 	}
 }
+
+func TestBaiduJobChunkAndETA(t *testing.T) {
+	baidu := &paceTestEngine{name: "baidu"}
+	so360 := &paceTestEngine{name: "so360"}
+	m := &IndexJobManager{opts: IndexJobOptions{
+		Chunk: 1,
+		Pace: map[string]JobPaceRange{
+			"baidu": {Min: 60 * time.Second, Max: 150 * time.Second, ChunkMin: 1, Chunk: 2},
+		},
+	}}
+	for _, engines := range [][]SearchEngine{{baidu}, {baidu, so360}} {
+		lo, hi := m.jobChunkRange(engines)
+		if lo != 1 || hi != 2 {
+			t.Fatalf("Baidu chunk range = %d–%d, want 1–2", lo, hi)
+		}
+	}
+	if lo, hi := m.jobChunkRange([]SearchEngine{so360}); lo != 1 || hi != 1 {
+		t.Fatalf("360-only chunk = %d–%d, want 1–1", lo, hi)
+	}
+	job := &IndexJob{Total: 67, Completed: 2}
+	if got := job.eta(105*time.Second, 1, 2); got != 44*105*time.Second {
+		t.Fatalf("ETA with 65 URLs remaining = %v, want 44 intervals", got)
+	}
+}

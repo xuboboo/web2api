@@ -112,6 +112,20 @@ func TestEvaluateIndexSERPByTitleWithoutTitleIsNotIndexed(t *testing.T) {
 	}
 }
 
+func TestBaiduTitleMatchDoesNotConfuseAdjacentArticles(t *testing.T) {
+	const target = "https://www.onlinedown.net/article/10049854.htm"
+	const title = "MiniMax M4对比Opus 5.5，6项基准差距逐项拆解"
+	opts := IndexResolveOptions{TitleMatch: true, Title: title}
+	wrong := SearchResult{URL: "https://www.onlinedown.net/article/10049855.htm", Title: title}
+	if got := EvaluateIndexSERP(t.Context(), target, []SearchResult{wrong}, opts); got.Indexed {
+		t.Fatalf("same title at a different article URL matched: %+v", got)
+	}
+	exact := SearchResult{URL: "http://www.onlinedown.net/article/10049854.htm", Title: title}
+	if got := EvaluateIndexSERP(t.Context(), target, []SearchResult{wrong, exact}, opts); !got.Indexed || got.MatchedResultURL != exact.URL {
+		t.Fatalf("expected the observed Baidu destination: %+v", got)
+	}
+}
+
 func TestPerEngineCooldownTiers(t *testing.T) {
 	cfg := EngineCooldownConfig{
 		StepsMinutes:      []int{10, 30, 120},

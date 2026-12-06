@@ -44,7 +44,7 @@ func (baid *Baidu) CheckIndexed(ctx context.Context, targetURL string, runtime c
 			// errors (captcha/block/timeout) stay errors and are never retried
 			// here by spending a second Baidu request on the URL phrase.
 			q := core.IndexCheckQuery(title, runtime)
-			q.IndexTitleProbeUsed = true
+			core.RecordIndexProbeTitle(ctx, title)
 			return baid.Search(ctx, q)
 		}
 		baid.logger.Debug("No page title for %s; falling back to the URL-phrase index check", targetURL)

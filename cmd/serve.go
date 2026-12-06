@@ -719,8 +719,10 @@ func buildServerOptions(corsCfg core.CORSConfig, proxyCfg core.ProxyConfig) core
 			opts.IndexJobPace = make(map[string]core.JobPaceRange, len(config.IndexJobs.Pace))
 			for name, p := range config.IndexJobs.Pace {
 				opts.IndexJobPace[strings.ToLower(strings.TrimSpace(name))] = core.JobPaceRange{
-					Min: time.Duration(p.MinSeconds) * time.Second,
-					Max: time.Duration(p.MaxSeconds) * time.Second,
+					Min:      time.Duration(p.MinSeconds) * time.Second,
+					Max:      time.Duration(p.MaxSeconds) * time.Second,
+					Chunk:    p.Chunk,
+					ChunkMin: p.ChunkMin,
 				}
 			}
 		}

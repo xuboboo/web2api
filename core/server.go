@@ -187,6 +187,9 @@ type ServerOptions struct {
 type JobPaceRange struct {
 	Min time.Duration
 	Max time.Duration
+	// ChunkMin and Chunk bound the number of URLs per round when selected.
+	ChunkMin int
+	Chunk    int
 }
 
 // DefaultServerOptions returns production-oriented defaults for cache, CORS,
@@ -1118,7 +1121,7 @@ func (s *Server) IndexCheckHandler(c *fiber.Ctx) error {
 	// 批量提交: keeping the ≤20 sync contract means existing callers need no
 	// change; a bigger batch becomes a job instead of a 400, so one submission
 	// can cover a whole export and the server owns the pacing.
-	forceAsync := c.Method() == fiber.MethodPost && c.Query("async") == "1" && !IsPlaygroundIndexCheckPath(c.Path())
+	forceAsync := c.Method() == fiber.MethodPost && c.Query("async") == "1"
 	if forceAsync && s.jobs == nil {
 		return &APIError{HTTPStatus: 501, ErrorCode: "not_implemented", Reason: "NOT_IMPLEMENTED", Message: "index jobs are not enabled"}
 	}

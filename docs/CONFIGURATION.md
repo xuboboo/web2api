@@ -255,7 +255,7 @@ sogou: { rate_requests: 1, rate_burst: 1, cookie_rotate_every: 1, homepage_warm_
 so360: { rate_requests: 5, rate_burst: 1, profile: chrome-win-uhd620 }
 # 批量任务节奏(按引擎覆盖, 随机区间秒): 360 实测 1-3min 间隔零风控,
 # 30s-2min 触发 qcaptcha 7/10; 默认固定 12s/条偏快, 故显式放慢。
-index_jobs: { pace: { baidu: { min_seconds: 120, max_seconds: 300 }, so360: { min_seconds: 60, max_seconds: 180 } } }
+index_jobs: { pace: { baidu: { chunk_min: 1, chunk: 2, min_seconds: 60, max_seconds: 150 }, so360: { min_seconds: 60, max_seconds: 180 } } }
 stability: { engine_cooldown: { per_engine: { baidu: { steps_minutes: [2, 10, 30] } } }, index_check: { max_retries: 1 } }
 circuit_breaker: { failures: 8, recovery_seconds: 20, successes: 1 }
 platform: { enabled: true, data_dir: ./data, admin_username: admin, admin_password: admin123, jwt_expire_hours: 24 }
@@ -271,4 +271,6 @@ platform: { enabled: true, data_dir: ./data, admin_username: admin, admin_passwo
 
 ### index_jobs.pace.so360 / index_jobs.pace.baidu / index_jobs.pace.bing / index_jobs.pace.sogou
 
-360 批量节奏：每批 1 条 URL、批间随机 60-180 秒（已验证 18 批零风控）。百度批量节奏：随机 120-300 秒，与控制台在线调试百度 2-5 分钟策略一致。必应批量节奏：随机 30-66 秒（10 秒/条底层限速 + 随机余量）。搜狗批量节奏：随机 120-300 秒（2-5 分钟，1 条/次 + 1 分钟/条底层限速 + 每次 Cookie 轮换/首页预热），与在线调试一致；仍需住宅/低风控 IP，数据中心 IP 即便放慢也会触发。
+选择百度的在线调试和批量任务使用同一个后台队列，每批随机处理 1 或 2 条 URL。百度单选时批间随机等待 60–150 秒，多选引擎时取各引擎随机间隔的最大值。
+
+360 批间随机等待 60–180 秒，必应等待 30–66 秒，搜狗等待 120–300 秒。引擎底层限速仍适用于批内请求。

@@ -252,7 +252,8 @@ func (s *Server) jobViewData(job *IndexJob) indexJobView {
 		LastError:   job.LastError,
 	}
 	if !job.Status.Terminal() {
-		view.ETASeconds = int64(job.ETA(interval).Seconds())
+		minChunk, maxChunk := s.jobs.jobChunkRange(s.jobs.selectedEngines(job.Engines))
+		view.ETASeconds = int64(job.eta(interval, minChunk, maxChunk).Seconds())
 	}
 	return view
 }

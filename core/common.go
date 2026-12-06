@@ -314,10 +314,7 @@ type Query struct {
 	// GuardPrivateNetworks rejects raw HTTP targets that resolve to private,
 	// loopback, link-local, multicast, or otherwise non-public addresses.
 	GuardPrivateNetworks bool
-	// IndexTitleProbeUsed marks a query whose SERP phrase came from a successfully
-	// fetched page title. Evaluators use it instead of a static engine capability
-	// so a failed probe can fall through to wrapped-link resolution.
-	IndexTitleProbeUsed bool
+	indexProbeTitle      string
 }
 
 // String renders Query for logs with the proxy URL credentials masked. The

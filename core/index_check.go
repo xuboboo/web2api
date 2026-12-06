@@ -197,10 +197,8 @@ type IndexResolveOptions struct {
 	// Fetch overrides the opaque-redirect fetcher; nil uses production.
 	// Test-only hook so unit tests never touch the network.
 	Fetch IndexCheckFetcher
-	// TitleMatch marks an engine whose SERP phrase was the target page title
-	// rather than the URL. The evaluator then matches result titles and treats
-	// the title probe as authoritative: no title hit means not indexed, and the
-	// expensive per-candidate redirect resolution is skipped.
+	// TitleMatch marks a SERP fetched using the target page title. Similar
+	// titles prioritize redirect resolution but still require URL evidence.
 	TitleMatch bool
 	// Title overrides the cached page title (tests, and engines that already
 	// hold the probe phrase). Empty means "fetch from cache".
@@ -241,17 +239,15 @@ func EvaluateIndexSERP(ctx context.Context, targetURL string, results []SearchRe
 		return verdict
 	}
 
-	// Title probe: the SERP was queried with the page title, so a matching
-	// result title is the verdict. It is authoritative for these engines — the
-	// URL phrase path is what under-detects, and resolving 10 opaque wrappers on
-	// every negative is what burns the exit IP.
+	// Try title candidates first. A truncated title or alias can still point
+	// to the target page, while a duplicate headline needs URL verification.
 	if opts.TitleMatch {
 		if candidate, found := matchIndexResultTitle(ctx, targetURL, results, opts); found {
 			verdict.Indexed = true
 			verdict.Match = IndexMatchExact
 			verdict.MatchedResultURL = candidate
+			return verdict
 		}
-		return verdict
 	}
 
 	// Pass 2: resolve opaque wrapped links (network) until first match.
@@ -319,14 +315,15 @@ func matchIndexResultTitle(ctx context.Context, targetURL string, results []Sear
 			}
 			if dest, err := resolveOpaqueIndexRedirect(ctx, candidate, opts.Query, fetch); err == nil {
 				candidate = dest
+			} else {
+				continue
 			}
 		}
 		if hasTarget {
-			if key, ok := indexURLKeyFrom(candidate); ok && !isOpaqueWrappedIndexURL(candidate) {
-				if indexSiteKey(key.host) != indexSiteKey(target.host) {
-					// Same headline published elsewhere: not our page.
-					continue
-				}
+			key, ok := indexURLKeyFrom(candidate)
+			if !ok || isOpaqueWrappedIndexURL(candidate) || indexSiteKey(key.host) != indexSiteKey(target.host) ||
+				key.path != target.path || (target.hasQuery && key.query != target.query) {
+				continue
 			}
 		}
 		return candidate, true
@@ -661,6 +658,16 @@ type indexLookupEngine struct {
 
 	mu      sync.Mutex
 	runtime Query
+	attempt uint64
+}
+
+type indexProbeRecorderKey struct{}
+
+// RecordIndexProbeTitle reports the title phrase actually used by an engine.
+func RecordIndexProbeTitle(ctx context.Context, title string) {
+	if record, ok := ctx.Value(indexProbeRecorderKey{}).(func(string)); ok {
+		record(title)
+	}
 }
 
 func (l *indexLookupEngine) Name() string        { return l.engine.Name() }
@@ -675,8 +682,17 @@ func (l *indexLookupEngine) Search(ctx context.Context, q Query) ([]SearchResult
 		return nil, fmt.Errorf("%w: %s does not support index checks", ErrNotImplemented, l.engine.Name())
 	}
 	l.mu.Lock()
+	l.attempt++
+	attempt := l.attempt
 	l.runtime = q
 	l.mu.Unlock()
+	ctx = context.WithValue(ctx, indexProbeRecorderKey{}, func(title string) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if l.attempt == attempt {
+			l.runtime.indexProbeTitle = title
+		}
+	})
 	return checker.CheckIndexed(ctx, l.targetURL, q)
 }
 
@@ -817,7 +833,8 @@ func runIndexCheckUnit(ctx context.Context, rs *ResilientSearcher, engine Search
 		} else {
 			success := EvaluateIndexSERP(ctx, url, serp, IndexResolveOptions{
 				Query:      runtimeQ,
-				TitleMatch: titleMatch && runtimeQ.IndexTitleProbeUsed,
+				TitleMatch: titleMatch && runtimeQ.indexProbeTitle != "",
+				Title:      runtimeQ.indexProbeTitle,
 			})
 			outcome = IndexCheckEngineOutcome{success: &success}
 		}

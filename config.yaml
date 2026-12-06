@@ -86,10 +86,12 @@ index_jobs:
       min_seconds: 120
       max_seconds: 300
     # 控制台「创建批量任务」默认引擎组已包含 so360（百度 + 360）；
-    # 在线调试的百度节奏由前端按 1-2 条/次、2-5 分钟间隔执行。
+    # 选中百度时，每轮随机处理 1 或 2 条。
     baidu:
-      min_seconds: 120
-      max_seconds: 300
+      chunk_min: 1
+      chunk: 2
+      min_seconds: 60
+      max_seconds: 150
     bing:
       # 必应批量节奏：随机 30-66 秒，与 6 次/分钟（10 秒/条）底层限速叠加留余量
       min_seconds: 30

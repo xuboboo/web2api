@@ -794,7 +794,7 @@
     var overlay = document.createElement('div');
     overlay.className = 'modal-overlay';
     var modal = el('div', {
-      class: 'modal' + (opts.wide ? ' modal-wide' : ''), role: 'dialog',
+      class: 'modal' + (opts.wide ? ' modal-wide' : '') + (opts.className ? ' ' + opts.className : ''), role: 'dialog',
       'aria-modal': 'true', 'aria-label': opts.title || '对话框', tabindex: '-1'
     });
 
@@ -1046,7 +1046,12 @@
     var writable = currentRole() !== 'viewer';
     var statuses = { billing_pending: '等待计费确认', queued: '排队中', running: '运行中', waiting: '等待中', done: '已完成', cancelled: '已取消', failed: '失败' };
     var card = el('section', { class: 'card' });
-    var detail = el('section', { class: 'card', hidden: 'hidden' });
+    var list = el('div');
+    var viewButtons = new Map();
+    var lastJobs = '';
+    var detailModal = null;
+    var detail = null;
+    var detailJob = null;
     var selected = '';
     var offset = 0;
     var pageSize = 50;
@@ -1161,8 +1166,10 @@
       setBtnLoading(submit, true, '提交中…');
       api('POST', '/api/index/check/jobs', payload, { headers: { 'Idempotency-Key': pending.key } }).then(function (data) {
         if (!alive()) return;
-        pending = null; selected = data.job_id; offset = 0;
-        toast('任务已提交', 'success'); loadJobs(); loadDetail();
+        pending = null;
+        toast('任务已提交', 'success');
+        loadJobs();
+        openJob(data.job_id);
       }).catch(function (err) {
         if (!alive()) return;
         var extra = (err && err.data && (err.data.error === 'idempotency_conflict' || err.data.error === 'replayed')) ? '；相同参数再次提交将复用幂等键' : '';
@@ -1174,13 +1181,23 @@
           if (alive()) updatePreview();
         });
     }
-    var refresh = el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: '刷新', onclick: function () {
-      loadJobs();
-      if (selected) loadDetail();
-    } });
-    root.appendChild(el('div', { class: 'card-head' }, el('h2', { class: 'card-title', text: '任务列表' }), refresh));
+    var refreshStatus = el('span', { class: 'job-refresh-status', role: 'status' });
+    var refreshLabel = el('span', { text: '刷新列表' });
+    var refresh = el('button', {
+      class: 'btn btn-secondary job-refresh', type: 'button', onclick: function () {
+        setBtnLoading(refresh, true);
+        refreshLabel.textContent = '刷新中…';
+        loadJobs().finally(function () {
+          refreshLabel.textContent = '刷新列表';
+          setBtnLoading(refresh, false);
+        });
+      }
+    }, el('span', { class: 'job-refresh-icon', 'aria-hidden': 'true', html: ICONS.refresh }), refreshLabel);
+    card.appendChild(el('div', { class: 'card-head job-list-head' },
+      el('h2', { class: 'card-title', text: '任务列表' }),
+      el('div', { class: 'job-list-tools' }, refreshStatus, refresh)));
+    card.appendChild(list);
     root.appendChild(card);
-    root.appendChild(detail);
 
     var scheduleCard = el('section', { class: 'card' });
     root.appendChild(scheduleCard);
@@ -1248,21 +1265,30 @@
     function alive() { return card.isConnected && isLoggedIn() && location.hash === '#/jobs'; }
     function loadJobs() {
       var seq = ++requestSeq;
-      api('GET', '/api/index/check/jobs?limit=500').then(function (data) {
+      return api('GET', '/api/index/check/jobs?limit=500').then(function (data) {
         if (!alive() || seq !== requestSeq) return;
-        card.innerHTML = '';
         var jobs = data && Array.isArray(data.jobs) ? data.jobs : [];
+        refreshStatus.textContent = '更新于 ' + fmtDateTime(Date.now()).slice(-8);
+        refreshStatus.removeAttribute('title');
+        refreshStatus.classList.remove('form-err');
+        var snapshot = JSON.stringify(jobs);
+        if (snapshot === lastJobs) return;
+        lastJobs = snapshot;
+        var oldTable = list.querySelector('.table-scroll');
+        var scrollPosition = oldTable ? [oldTable.scrollLeft, oldTable.scrollTop] : [0, 0];
+        list.replaceChildren();
+        viewButtons.clear();
         if (!jobs.length) {
-          card.appendChild(emptyNode('暂无任务', '任务提交后可在这里查看进度和结果。'));
+          list.appendChild(emptyNode('暂无任务', '任务提交后可在这里查看进度和结果。'));
           return;
         }
         var body = el('tbody');
         jobs.forEach(function (job) {
-          var button = el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: '查看', onclick: function () {
-            selected = String(job.job_id || '');
-            offset = 0;
-            loadDetail();
-          } });
+          var button = el('button', {
+            class: 'btn btn-secondary btn-sm', type: 'button', text: '查看详情', 'aria-haspopup': 'dialog',
+            onclick: function () { openJob(job.job_id, button); }
+          });
+          viewButtons.set(job.job_id, button);
           body.appendChild(el('tr', null,
             el('td', { class: 'td-mono', text: job.job_id || '—' }),
             el('td', { text: statuses[job.status] || job.status || '—' }),
@@ -1271,13 +1297,17 @@
             el('td', { text: fmtDateTime(job.created_at) }),
             el('td', null, button)));
         });
-        card.appendChild(el('div', { class: 'table-scroll' }, el('table', { class: 'table' },
-          el('thead', null, el('tr', null, ['任务', '状态', '进度', '失败', '创建时间', '操作'].map(function (label) { return el('th', { text: label }); }))), body)));
-        card.appendChild(el('p', { class: 'form-hint', text: '仅显示最近 500 个任务；更早任务请通过 API 按 job_id 查询。' }));
+        var table = el('div', { class: 'table-scroll' }, el('table', { class: 'table' },
+          el('thead', null, el('tr', null, ['任务', '状态', '进度', '失败', '创建时间', '操作'].map(function (label) { return el('th', { text: label }); }))), body));
+        list.appendChild(table);
+        table.scrollTo(scrollPosition[0], scrollPosition[1]);
+        list.appendChild(el('p', { class: 'form-hint', text: '仅显示最近 500 个任务；更早任务请通过 API 按 job_id 查询。' }));
       }).catch(function (err) {
         if (!alive() || seq !== requestSeq) return;
-        card.innerHTML = '';
-        card.appendChild(errorNode(err, loadJobs));
+        refreshStatus.textContent = '刷新失败';
+        refreshStatus.title = err.message;
+        refreshStatus.classList.add('form-err');
+        if (!lastJobs) list.replaceChildren(errorNode(err, loadJobs));
       });
     }
 
@@ -1298,22 +1328,70 @@
       }).catch(function (err) { toast(err.message, 'error'); });
     }
 
-    function loadDetail() {
+    function openJob(id, opener) {
+      if (!id) return;
+      if (detailModal) detailModal.close();
+      selected = id;
+      offset = 0;
+      detail = el('div', { class: 'modal-body job-detail-body' },
+        el('p', { class: 'job-detail-id td-mono', text: id }), loadingNode('正在读取任务详情…'));
+      detailModal = openModal({
+        title: '任务详情', className: 'job-detail-modal', body: detail,
+        onClose: function () {
+          window.removeEventListener('hashchange', closeOnRoute);
+          detailModal = null;
+          detailJob = null;
+          selected = '';
+          detailSeq++;
+          if (opener && !opener.isConnected && alive()) (viewButtons.get(id) || refresh).focus({ preventScroll: true });
+        }
+      });
+      var closeOnRoute = detailModal.close;
+      window.addEventListener('hashchange', closeOnRoute);
+      loadDetail();
+    }
+
+    function updateJobElapsed() {
+      if (!detailJob || !detailModal) return;
+      var elapsed = detail.querySelector('.job-detail-elapsed');
+      if (!elapsed) return;
+      var created = parseWhen(detailJob.created_at);
+      var finished = parseWhen(detailJob.finished_at) || parseWhen(detailJob.updated_at);
+      var end = isActiveJob(detailJob.status) ? Date.now() : (finished && finished.getTime());
+      if (created && end) {
+        var label = (isActiveJob(detailJob.status) ? '已耗时 ' : '总耗时 ') +
+          fmtRemaining(Math.max(0, end - created.getTime()));
+        if (elapsed.textContent !== label) elapsed.textContent = label;
+      }
+    }
+
+    function isActiveJob(status) {
+      return ['billing_pending', 'queued', 'running', 'waiting'].indexOf(status) !== -1;
+    }
+
+    function loadDetail(background) {
       var id = selected;
       if (!id) return;
-      detail.hidden = false;
       var seq = ++detailSeq;
       var pageOffset = offset;
       var path = '/api/index/check/jobs/' + encodeURIComponent(id);
-      detail.innerHTML = '';
-      detail.appendChild(loadingNode());
-      Promise.all([api('GET', path), api('GET', path + '/results?offset=' + pageOffset + '&limit=' + pageSize)]).then(function (data) {
+      detail.setAttribute('aria-busy', 'true');
+      return Promise.all([api('GET', path), api('GET', path + '/results?offset=' + pageOffset + '&limit=' + pageSize)]).then(function (data) {
         if (!alive() || selected !== id || seq !== detailSeq) return;
         var job = data[0] || {};
         var rows = data[1] && Array.isArray(data[1].results) ? data[1].results : [];
-        detail.innerHTML = '';
+        var snapshot = JSON.stringify([job, pageOffset, rows]);
+        var previousError = detail.querySelector('.job-detail-error');
+        if (previousError) previousError.remove();
+        if (snapshot === detail.dataset.snapshot) return;
+        detail.dataset.snapshot = snapshot;
+        var focused = detail.contains(document.activeElement) && document.activeElement.textContent;
+        var oldResults = detail.querySelector('.table-scroll');
+        var scrollTop = background && oldResults ? oldResults.scrollTop : 0;
+        detailJob = job;
+        detail.replaceChildren(el('p', { class: 'job-detail-id td-mono', text: id }));
         var actions = [el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: '下载 CSV', onclick: function () { downloadCSV(id); } })];
-        if (writable && Number(job.failed || 0) > 0 && ['queued','running','waiting','billing_pending'].indexOf(job.status) === -1) {
+        if (writable && Number(job.failed || 0) > 0 && !isActiveJob(job.status)) {
           actions.push(el('button', {
             class: 'btn btn-ghost btn-sm', type: 'button', text: '重跑失败项',
             onclick: function () { retryFailedJob(id, path); }
@@ -1322,18 +1400,35 @@
         if (['queued', 'running', 'waiting'].indexOf(job.status) !== -1) {
           actions.push(el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: '取消任务', onclick: function () {
             confirmDialog({ title: '取消任务', message: '已完成的结果会保留。确定取消剩余任务吗？', confirmText: '取消任务' }).then(function (yes) {
-              if (!yes) return;
+              if (!yes || !alive()) return;
               api('DELETE', path).then(function () { toast('任务已取消', 'success'); loadJobs(); loadDetail(); }).catch(function (err) { toast(err.message, 'error'); });
             });
           } }));
         }
-        detail.appendChild(el('div', { class: 'card-head' }, el('h2', { class: 'card-title', text: '任务详情' }), el('div', { class: 'row-actions' }, actions)));
-        detail.appendChild(el('div', { class: 'card-body' },
-          el('p', { text: id + ' · ' + (statuses[job.status] || job.status || '—') + ' · ' + (job.completed || 0) + ' / ' + (job.total || 0) }),
-          job.last_error ? el('p', { text: '原因：' + job.last_error }) : null,
-          job.wait_seconds ? el('p', { text: '预计等待 ' + job.wait_seconds + ' 秒' }) : null));
+        var completed = Number(job.completed) || 0;
+        var total = Number(job.total) || 0;
+        var remaining = '';
+        if (job.status === 'running') {
+          remaining = Number(job.eta_seconds) > 0 ? '预计剩余约 ' + fmtRemaining(job.eta_seconds * 1000) : '预计剩余时间暂不可用';
+        } else if (job.status === 'waiting') {
+          remaining = Number(job.wait_seconds) > 0 ? '引擎冷却，预计等待约 ' + fmtRemaining(job.wait_seconds * 1000) : '等待引擎恢复';
+        } else if (isActiveJob(job.status)) {
+          remaining = '开始运行后显示预计剩余时间';
+        }
+        detail.appendChild(el('div', { class: 'job-detail-summary' },
+          el('div', { class: 'job-detail-progress' },
+            el('strong', { text: statuses[job.status] || job.status || '—' }),
+            el('span', { text: '已处理 ' + completed + ' / ' + total + ' 条' }),
+            job.failed ? el('span', { text: '失败 ' + job.failed + ' 条' }) : null),
+          el('progress', { value: completed, max: Math.max(1, total), 'aria-label': '处理进度' }),
+          el('div', { class: 'job-detail-progress job-detail-times' },
+            el('span', { class: 'job-detail-elapsed' }), remaining ? el('span', { text: remaining }) : null),
+          job.last_error ? el('p', { class: 'form-hint', text: '原因：' + job.last_error }) : null));
+        updateJobElapsed();
+        detail.appendChild(el('div', { class: 'row-actions job-detail-actions' }, actions));
         if (!rows.length && pageOffset === 0) {
           detail.appendChild(emptyNode('暂无结果', '任务执行后可在这里查看。'));
+          restoreDetailFocus(focused);
           return;
         }
         var tbody = el('tbody');
@@ -1345,18 +1440,34 @@
           }).join(' · ');
           tbody.appendChild(el('tr', null, el('td', { text: row.url || '—' }), el('td', { text: outcomes || '—' })));
         });
-        if (rows.length) detail.appendChild(el('div', { class: 'table-scroll' }, el('table', { class: 'table' },
-          el('thead', null, el('tr', null, el('th', { text: 'URL' }), el('th', { text: '引擎结果' }))), tbody)));
-        var previous = el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: '上一页', onclick: function () { offset = Math.max(0, offset - pageSize); loadDetail(); } });
-        var next = el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: '下一页', onclick: function () { offset += rows.length; loadDetail(); } });
-        previous.disabled = offset === 0;
+        if (rows.length) {
+          var resultsTable = el('div', { class: 'table-scroll' }, el('table', { class: 'table' },
+            el('thead', null, el('tr', null, el('th', { text: 'URL' }), el('th', { text: '引擎结果' }))), tbody));
+          detail.appendChild(resultsTable);
+          resultsTable.scrollTop = scrollTop;
+        }
+        var previous = el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: '上一页', onclick: function () { offset = Math.max(0, pageOffset - pageSize); loadDetail(); } });
+        var next = el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: '下一页', onclick: function () { offset = pageOffset + pageSize; loadDetail(); } });
+        previous.disabled = pageOffset === 0;
         next.disabled = rows.length < pageSize || pageOffset + rows.length >= Number(job.completed || 0);
-        detail.appendChild(el('div', { class: 'card-body row-actions' }, previous, el('span', { text: rows.length ? '第 ' + (pageOffset + 1) + '–' + (pageOffset + rows.length) + ' 条' : '此页暂无结果' }), next));
+        detail.appendChild(el('div', { class: 'row-actions job-detail-pagination' }, previous, el('span', { text: rows.length ? '第 ' + (pageOffset + 1) + '–' + (pageOffset + rows.length) + ' 条' : '此页暂无结果' }), next));
+        restoreDetailFocus(focused);
       }).catch(function (err) {
         if (!alive() || selected !== id || seq !== detailSeq) return;
-        detail.innerHTML = '';
-        detail.appendChild(errorNode(err, loadDetail));
+        var previousError = detail.querySelector('.job-detail-error');
+        if (previousError) previousError.remove();
+        if (!detailJob) detail.replaceChildren(el('p', { class: 'job-detail-id td-mono', text: id }));
+        detail.appendChild(el('div', { class: 'job-detail-error' }, errorNode(err, function () { loadDetail(); })));
+      }).finally(function () {
+        if (seq === detailSeq) detail.removeAttribute('aria-busy');
       });
+    }
+    function restoreDetailFocus(text) {
+      if (!text) return;
+      var button = Array.from(detail.querySelectorAll('button:not(:disabled)')).find(function (item) {
+        return item.textContent === text;
+      });
+      (button || detailModal.overlay.querySelector('.modal-close')).focus({ preventScroll: true });
     }
     function retryFailedJob(id, path) {
       var attempt = retryRequests.get(id);
@@ -1383,9 +1494,14 @@
     loadJobs();
     updatePreview();
     setPageInterval(function () {
-      if (!alive()) return;
-      if (!document.hidden) { loadJobs(); if (selected) loadDetail(); }
+      if (!alive() || document.hidden) return;
+      if (!refresh.disabled) loadJobs();
+      if (detailJob && isActiveJob(detailJob.status) && !detail.hasAttribute('aria-busy') &&
+          modalStack[modalStack.length - 1] === detailModal.close) {
+        loadDetail(true);
+      }
     }, 15000);
+    setPageInterval(updateJobElapsed, 1000);
   }
 
   /* ================= 通用节点 ================= */
@@ -3346,7 +3462,7 @@
         el('div', { class: 'field' },
           el('label', { class: 'field-label', text: '检测引擎' }),
           checksBox,
-          el('div', { class: 'form-hint', text: '在线调试不计费。≤20 条时四个引擎并行推进、总耗时取最慢链：百度 1–2 条/次 + 2–5 分钟；360 / 必应 / 搜狗 1 条/次，分别 1–3 分钟 / 30–66 秒 / 2–5 分钟。每次请求只带一个引擎；>20 条自动转后台任务。' })),
+          el('div', { class: 'form-hint', text: '在线调试不计费。选中百度或超过 20 条 URL 时使用后台任务。百度每批随机处理 1 或 2 条，百度的批间随机等待 1–2.5 分钟。多选引擎时，批间取所选引擎的最长等待。' })),
         formErr,
         submitBtn,
         el('div', { style: 'height:8px;' }),
@@ -3389,7 +3505,7 @@
 
     function setFootStatus(status) {
       var cls = 'term-status';
-      if (status === 200) cls += ' ok';
+      if (status === 200 || status === 202) cls += ' ok';
       else if (typeof status === 'number' || status === 'stopped' || status === 'job_failed' || status === 'job_cancelled') cls += ' err';
       footStatus.className = cls;
       footStatus.innerHTML = '';
@@ -3490,13 +3606,12 @@
      * 即停,保留已出的结果并标注失败批次。 */
     var PG_CHUNK_SIZE = 6;
 
-    /* 大批量(>20)走与公共 API 相同的异步任务:一次提交,轮询任务进度,
-     * 终态后读取结果并按同一渲染管线展示,不再在客户端按 6 条分块。 */
+    /* 百度及大批量统一由后台调度，运行中逐批拉取结果。 */
     function runAsyncCheck(urls, engines, startedAt) {
       var token = ++pgRunToken;
       var jobID = '';
       var currentRows = [];
-      var lastCompleted = -1;
+      var lastCompleted = 0;
       function active() { return token === pgRunToken && location.hash === '#/playground'; }
       function paint(rows, extra) {
         if (!active()) return;
@@ -3509,7 +3624,7 @@
         if (meta.job_status === 'failed' || meta.job_status === 'cancelled') {
           pgState.lastStatus = meta.job_status === 'cancelled' ? 'job_cancelled' : 'job_failed';
         } else {
-          pgState.lastStatus = 200;
+          pgState.lastStatus = meta.job_status && meta.job_status !== 'done' ? 202 : 200;
         }
         setFootStatus(pgState.lastStatus);
         pgState.lastData = { id: jobID, results: rows || [], meta: meta };
@@ -3525,8 +3640,11 @@
           var terminal = st.status === 'done' || st.status === 'failed' || st.status === 'cancelled';
           var total = st.total || urls.length;
           var units = total * (Array.isArray(st.engines) && st.engines.length ? st.engines.length : engines.length);
-          var extra = { units: units, job_status: st.status };
-          if (!terminal) extra.progress = { completed: completed, total: total };
+          var extra = {
+            units: units, job_status: st.status, job_error: st.last_error,
+            wait_seconds: st.wait_seconds, eta_seconds: st.eta_seconds,
+            progress: { completed: completed, total: total }
+          };
           // 只在完成数变化或任务结束时拉结果：页面逐步出结果，又不会把管理接口打 429
           if (completed === lastCompleted && !terminal) {
             paint(currentRows, extra);
@@ -3546,7 +3664,7 @@
       }
       pgState.lastReq = { urls: urls.slice(), engines: engines.slice() };
       // 保留提交响应，停止后仍可用返回的任务 ID 取消服务端任务。
-      return api('POST', '/api/playground/check', { urls: urls, engines: engines }).then(function (data) {
+      return api('POST', '/api/playground/check?async=1', { urls: urls, engines: engines }).then(function (data) {
         jobID = (data && data.job_id) || '';
         if (!active()) {
           // 提交响应到达前已终止：服务端可能已建任务，补发取消
@@ -3583,9 +3701,7 @@
       }
     }
 
-    /* 百度节奏路径：每次请求 1–2 条 URL，请求体只带 baidu 一个引擎，
-     * 两次调用间随机等待 2–5 分钟；360 也按 1 条/次、1–3 分钟节奏串行。
-     * 运行令牌避免切页/重新提交时旧循环继续发请求。 */
+    /* 小批量的其他引擎各自限速，运行令牌防止旧循环继续发请求。 */
     var pgRunToken = 0;
     function cancelPlaygroundRun() {
       if (!pgState.running) return;
@@ -3618,25 +3734,22 @@
       }
       pgState._controllers.push(c);
     }
-    function runPacedBaidu(urls, engines, startedAt) {
+    function runPacedCheck(urls, engines, startedAt) {
       var token = ++pgRunToken;
-      var baiduOn = engines.indexOf('baidu') >= 0;
       var so360On = engines.indexOf('so360') >= 0;
       var bingOn = engines.indexOf('bing') >= 0;
       var otherEngines = engines.filter(function (e) {
-        return e !== 'baidu' && e !== 'so360' && e !== 'bing' && e !== 'sogou';
+        return e !== 'so360' && e !== 'bing' && e !== 'sogou';
       });
       var acc = { id: '', cooldowns: null, results: [], done: 0, total: 0 };
       function isActive() { return pgState.running && token === pgRunToken && pgState.lastReq !== null && location.hash === '#/playground'; }
       function chunkSizeFor(eng) {
-        if (eng === 'baidu') return (Math.random() < 0.5 ? 1 : 2);
         if (eng === 'so360') return 1;
         if (eng === 'bing') return 1;
         if (eng === 'sogou') return 1;
         return 6;
       }
       function waitMsFor(eng) {
-        if (eng === 'baidu') return 120000 + Math.floor(Math.random() * 180001);
         if (eng === 'so360') return 60000 + Math.floor(Math.random() * 120001);
         if (eng === 'bing') return 30000 + Math.floor(Math.random() * 37001);
         if (eng === 'sogou') return 120000 + Math.floor(Math.random() * 180001);
@@ -3669,7 +3782,6 @@
         renderResult();
       }
       var engineQueue = [];
-      if (baiduOn) engineQueue.push('baidu');
       if (so360On) engineQueue.push('so360');
       if (bingOn) engineQueue.push('bing');
       if (engines.indexOf('sogou') >= 0) engineQueue.push('sogou');
@@ -3753,10 +3865,9 @@
     function runBatchCheck(urls, engines, startedAt) {
       pgState._jobID = null;
       pgState.running = true; syncStopBtn();
-      /* >20 条统一转后台任务，与表单文案一致；≤20 条含节奏引擎时走客户端节奏路径 */
-      if (urls.length > 20) return runAsyncCheck(urls, engines, startedAt);
-      if (engines.indexOf('baidu') >= 0 || engines.indexOf('so360') >= 0 || engines.indexOf('bing') >= 0 || engines.indexOf('sogou') >= 0) {
-        return runPacedBaidu(urls, engines, startedAt);
+      if (urls.length > 20 || engines.indexOf('baidu') >= 0) return runAsyncCheck(urls, engines, startedAt);
+      if (engines.indexOf('so360') >= 0 || engines.indexOf('bing') >= 0 || engines.indexOf('sogou') >= 0) {
+        return runPacedCheck(urls, engines, startedAt);
       }
       var token = ++pgRunToken;
       function active() { return token === pgRunToken && location.hash === '#/playground'; }
@@ -3851,6 +3962,12 @@
 
       var results = Array.isArray(data.results) ? data.results : [];
       var metaBits = [];
+      var jobStatus = data.meta && data.meta.job_status;
+      var jobStatusLabel = {
+        billing_pending: '等待计费确认', queued: '排队中', running: '运行中',
+        waiting: '等待引擎冷却', done: '已完成', failed: '任务失败', cancelled: '已取消'
+      }[jobStatus];
+      if (jobStatusLabel) metaBits.push(jobStatusLabel);
       if (data.meta) {
         if (data.meta.request_id) metaBits.push('request_id ' + data.meta.request_id);
         if (data.meta.took_ms !== undefined) metaBits.push('耗时 ' + fmtDuration(data.meta.took_ms));
@@ -3866,6 +3983,12 @@
       }
       if (data.meta && data.meta.waiting_ms) {
         metaBits.push('下次请求等待 ' + Math.ceil(data.meta.waiting_ms / 1000) + ' 秒');
+      }
+      if (jobStatus === 'waiting' && data.meta.wait_seconds > 0) {
+        metaBits.push('本轮等待约 ' + fmtRemaining(data.meta.wait_seconds * 1000));
+      }
+      if (jobStatus === 'running' && data.meta.eta_seconds > 0) {
+        metaBits.push('预计剩余约 ' + fmtRemaining(data.meta.eta_seconds * 1000));
       }
       liveRegion.textContent = metaBits.join('，');
       var metaRow = el('div', { class: 'pg-meta', style: 'margin-bottom:14px;' });
@@ -3887,6 +4010,9 @@
         }));
       });
       if (metaBits.length || cdList.length) termBody.appendChild(metaRow);
+      if (jobStatus === 'failed' && data.meta.job_error) {
+        termBody.appendChild(el('p', { class: 'form-err', text: data.meta.job_error }));
+      }
 
       if (pgState.view === 'json') {
         termBody.innerHTML = '';
@@ -3898,7 +4024,18 @@
         return;
       }
       if (!results.length) {
-        termBody.appendChild(emptyNode('无结果', '服务端返回了空结果列表。'));
+        var emptyCopy = {
+          billing_pending: ['等待计费确认', '确认后会进入后台队列。'],
+          queued: ['等待执行', '后台轮到此任务后，检测结果会逐批显示。'],
+          running: ['正在检测', '第一批结果返回后会显示在这里。'],
+          waiting: ['等待引擎恢复', '后台会继续处理，结果会自动更新。'],
+          failed: ['任务失败', '任务结束前未生成可显示的结果。'],
+          cancelled: ['任务已取消', '取消前未生成可显示的结果。']
+        }[jobStatus];
+        if (!emptyCopy && data.meta && data.meta.progress && pgState.running) {
+          emptyCopy = ['正在检测', '第一批结果返回后会显示在这里。'];
+        }
+        termBody.appendChild(emptyNode.apply(null, emptyCopy || ['暂无结果', '本次检测没有可显示的结果。']));
         return;
       }
 

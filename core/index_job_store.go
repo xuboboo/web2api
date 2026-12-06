@@ -99,6 +99,10 @@ func (j *IndexJob) Progress() float64 {
 
 // ETA estimates the remaining wall-clock time from the observed pace.
 func (j *IndexJob) ETA(interval time.Duration) time.Duration {
+	return j.eta(interval, 1, 1)
+}
+
+func (j *IndexJob) eta(interval time.Duration, minChunk, maxChunk int) time.Duration {
 	if j == nil || interval <= 0 {
 		return 0
 	}
@@ -106,7 +110,8 @@ func (j *IndexJob) ETA(interval time.Duration) time.Duration {
 	if remaining <= 0 {
 		return 0
 	}
-	return time.Duration(remaining) * interval
+	chunkSum := max(1, minChunk) + max(1, maxChunk)
+	return time.Duration(1+(2*remaining-1)/chunkSum) * interval
 }
 
 // IndexJobStore persists jobs under one directory:
