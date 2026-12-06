@@ -123,14 +123,15 @@ sudo systemctl status web2api --no-pager
 # 完整部署：构建 → 备份 → 替换二进制/web → 按文件哈希刷新静态资源版本 → 启动 → 验收
 ./deploy/local-deploy.ps1 -UpdateConfig
 
-# 只做验收（不重启、不改动）：核对线上导航、JS 页面函数、health、登录角色、日志配置
-./deploy/local-deploy.ps1 -VerifyOnly
+# 验收现有本机实例。指定实际部署目录，脚本会登录一次检查管理 API。
+./deploy/local-deploy.ps1 -DeployDir C:\web2api-local -VerifyOnly
 ~~~
 
 脚本行为与保护：
 
 - 复制前端时使用 `web/*` 通配复制到部署目录 `web` 根，并显式清理误建的 `web/web` 子目录；
-- 部署前检查仓库 `app.js` 必须包含 `pageUsers` / `pageLogs` / `pageBlacklist`，部署后再次核对磁盘与 HTTP 响应；
+- 部署前要求受版本控制的文件无改动，并检查二进制内嵌的 Git 提交。验收时核对监听进程路径、二进制提交，以及 HTTP 实际返回的首页、JS 和 CSS；
+- 用 `-Port` 指定独立验收实例的端口。使用 `W2A_GO` 指定 Go 可执行文件，未设置时从 PATH 查找；
 - 用 `app.js` / `style.css` 的 SHA-256 前 8 位替换控制台 `index.html` 的 `?v=`，不需要手工维护版本号；
 - 启动脚本兼容 Windows PowerShell 5.1（SecureString 读取不用 `ConvertFrom-SecureString -AsPlainText`）；
 - 验收失败会抛错并保留带时间戳的旧二进制与 `web` 备份，便于回滚。
