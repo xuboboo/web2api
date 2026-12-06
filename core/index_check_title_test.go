@@ -2,6 +2,9 @@ package core
 
 import (
 	"context"
+	"io"
+	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -73,16 +76,16 @@ func TestEvaluateIndexSERPByTitleAcceptsMobileHostOfSameSite(t *testing.T) {
 	}
 }
 
-func TestIndexSiteKey(t *testing.T) {
+func TestIndexHostAlias(t *testing.T) {
 	cases := []struct{ host, want string }{
 		{"www.onlinedown.net", "onlinedown.net"},
 		{"m.onlinedown.net", "onlinedown.net"},
-		{"news.sina.com.cn", "sina.com.cn"},
+		{"news.sina.com.cn", "news.sina.com.cn"},
 		{"example.org", "example.org"},
 	}
 	for _, tc := range cases {
-		if got := indexSiteKey(tc.host); got != tc.want {
-			t.Errorf("indexSiteKey(%q) = %q, want %q", tc.host, got, tc.want)
+		if got := indexHostAlias(tc.host); got != tc.want {
+			t.Errorf("indexHostAlias(%q) = %q, want %q", tc.host, got, tc.want)
 		}
 	}
 }
@@ -123,6 +126,31 @@ func TestBaiduTitleMatchDoesNotConfuseAdjacentArticles(t *testing.T) {
 	exact := SearchResult{URL: "http://www.onlinedown.net/article/10049854.htm", Title: title}
 	if got := EvaluateIndexSERP(t.Context(), target, []SearchResult{wrong, exact}, opts); !got.Indexed || got.MatchedResultURL != exact.URL {
 		t.Fatalf("expected the observed Baidu destination: %+v", got)
+	}
+}
+
+func TestBaiduTitleMatchReusesRedirectAndRejectsSiblingHost(t *testing.T) {
+	const target = "https://www.example.test/article/1.htm"
+	const title = "一篇测试文章的完整标题"
+	const wrapped = "https://www.baidu.com/link?url=wrapped"
+	calls := 0
+	verdict := EvaluateIndexSERP(t.Context(), target, []SearchResult{
+		{URL: wrapped, Title: title},
+		{URL: wrapped, Title: title},
+	}, IndexResolveOptions{
+		TitleMatch: true,
+		Title:      title,
+		Fetch: func(context.Context, string, Query) (*http.Response, error) {
+			calls++
+			return &http.Response{
+				StatusCode: http.StatusFound,
+				Header:     http.Header{"Location": {"https://news.example.test/article/1.htm"}},
+				Body:       io.NopCloser(strings.NewReader("")),
+			}, nil
+		},
+	})
+	if verdict.Indexed || calls != 1 {
+		t.Fatalf("sibling subdomain must not match and wrapper must be fetched once: verdict=%+v calls=%d", verdict, calls)
 	}
 }
 

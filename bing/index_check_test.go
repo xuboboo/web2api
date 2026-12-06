@@ -20,6 +20,33 @@ func mustFailFetch(t *testing.T) core.IndexCheckFetcher {
 	}
 }
 
+func TestIndexVariantsRequireCompleteEvidenceForMiss(t *testing.T) {
+	const target = "https://www.example.test/article/42"
+	for _, finalHit := range []bool{false, true} {
+		calls := 0
+		results, err := checkIndexVariants(t.Context(), target, core.Query{}, func(context.Context, core.Query) ([]core.SearchResult, error) {
+			calls++
+			if calls == 2 {
+				return nil, core.ErrCaptcha
+			}
+			if calls == 3 && finalHit {
+				return []core.SearchResult{{URL: target}}, nil
+			}
+			return []core.SearchResult{{URL: "https://www.example.test/other"}}, nil
+		})
+		if calls != 3 {
+			t.Fatalf("searched %d query forms, want 3", calls)
+		}
+		if finalHit {
+			if _, hit := core.IndexSERPContains(target, results); err != nil || !hit {
+				t.Fatalf("later exact evidence should win: results=%v error=%v", results, err)
+			}
+		} else if !errors.Is(err, core.ErrCaptcha) {
+			t.Fatalf("incomplete negative lookup = %v, want captcha", err)
+		}
+	}
+}
+
 // TestBingIndexQueryStripsScheme locks in bing's SERP query form: the scheme
 // is dropped because cn.bing.com mis-parses "https://" as a keyword (10-site
 // probe: full URL hit 4/10 vs scheme-less 7/10). No "url:" operator either.

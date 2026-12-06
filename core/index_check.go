@@ -239,10 +239,25 @@ func EvaluateIndexSERP(ctx context.Context, targetURL string, results []SearchRe
 		return verdict
 	}
 
-	// Try title candidates first. A truncated title or alias can still point
-	// to the target page, while a duplicate headline needs URL verification.
+	fetch := opts.Fetch
+	if fetch == nil {
+		fetch = indexRedirectFetch
+	}
+	resolvedCache := map[string]string{}
+	resolve := func(candidate string) string {
+		resolved, ok := resolvedCache[candidate]
+		if !ok {
+			if dest, err := resolveOpaqueIndexRedirect(ctx, candidate, opts.Query, fetch); err == nil {
+				resolved = dest
+			}
+			resolvedCache[candidate] = resolved
+		}
+		return resolved
+	}
+
+	// Try title candidates first. A duplicate headline still needs URL evidence.
 	if opts.TitleMatch {
-		if candidate, found := matchIndexResultTitle(ctx, targetURL, results, opts); found {
+		if candidate, found := matchIndexResultTitle(ctx, targetURL, target, results, opts, resolve); found {
 			verdict.Indexed = true
 			verdict.Match = IndexMatchExact
 			verdict.MatchedResultURL = candidate
@@ -250,12 +265,7 @@ func EvaluateIndexSERP(ctx context.Context, targetURL string, results []SearchRe
 		}
 	}
 
-	// Pass 2: resolve opaque wrapped links (network) until first match.
-	fetch := opts.Fetch
-	if fetch == nil {
-		fetch = indexRedirectFetch
-	}
-	resolvedCache := map[string]string{}
+	// Resolve remaining opaque links, reusing work from the title pass.
 	for _, r := range results {
 		if r.Ad || r.URL == "" {
 			continue
@@ -264,13 +274,7 @@ func EvaluateIndexSERP(ctx context.Context, targetURL string, results []SearchRe
 		if !isOpaqueWrappedIndexURL(candidate) {
 			continue
 		}
-		resolved, ok := resolvedCache[candidate]
-		if !ok {
-			if dest, err := resolveOpaqueIndexRedirect(ctx, candidate, opts.Query, fetch); err == nil {
-				resolved = dest
-			}
-			resolvedCache[candidate] = resolved
-		}
+		resolved := resolve(candidate)
 		if resolved == "" {
 			continue
 		}
@@ -289,7 +293,7 @@ func EvaluateIndexSERP(ctx context.Context, targetURL string, results []SearchRe
 // rows that already cleared the threshold) so matched_result_url is the real
 // destination; when the destination belongs to a different host the row is a
 // reprint, not our page, and is skipped.
-func matchIndexResultTitle(ctx context.Context, targetURL string, results []SearchResult, opts IndexResolveOptions) (string, bool) {
+func matchIndexResultTitle(ctx context.Context, targetURL string, target indexURLKey, results []SearchResult, opts IndexResolveOptions, resolve func(string) string) (string, bool) {
 	title := strings.TrimSpace(opts.Title)
 	if title == "" {
 		fetched, ok := FetchPageTitle(ctx, targetURL, opts.Query)
@@ -298,8 +302,6 @@ func matchIndexResultTitle(ctx context.Context, targetURL string, results []Sear
 		}
 		title = fetched
 	}
-	target, hasTarget := indexURLKeyFrom(targetURL)
-
 	for _, r := range results {
 		if r.Ad || r.URL == "" {
 			continue
@@ -309,22 +311,12 @@ func matchIndexResultTitle(ctx context.Context, targetURL string, results []Sear
 		}
 		candidate := unwrapIndexCandidateOffline(r.URL)
 		if isOpaqueWrappedIndexURL(candidate) {
-			fetch := opts.Fetch
-			if fetch == nil {
-				fetch = indexRedirectFetch
-			}
-			if dest, err := resolveOpaqueIndexRedirect(ctx, candidate, opts.Query, fetch); err == nil {
-				candidate = dest
-			} else {
-				continue
-			}
+			candidate = resolve(candidate)
 		}
-		if hasTarget {
-			key, ok := indexURLKeyFrom(candidate)
-			if !ok || isOpaqueWrappedIndexURL(candidate) || indexSiteKey(key.host) != indexSiteKey(target.host) ||
-				key.path != target.path || (target.hasQuery && key.query != target.query) {
-				continue
-			}
+		key, ok := indexURLKeyFrom(candidate)
+		if !ok || isOpaqueWrappedIndexURL(candidate) || indexHostAlias(key.host) != indexHostAlias(target.host) ||
+			key.path != target.path || (target.hasQuery && key.query != target.query) {
+			continue
 		}
 		return candidate, true
 	}
@@ -432,32 +424,15 @@ func diceBigrams(a, b string) float64 {
 	return 2 * float64(inter) / float64(total)
 }
 
-// indexSiteKey reduces a host to its registrable site so desktop and mobile
-// hosts of the same publisher compare equal: Baidu ranks "m.onlinedown.net"
-// for an article whose canonical URL is "www.onlinedown.net", and treating
-// those as different sites produced false "not indexed" verdicts.
-func indexSiteKey(host string) string {
-	host = strings.ToLower(strings.TrimSpace(host))
-	host = strings.TrimSuffix(host, ".")
+// indexHostAlias keeps the publisher's hostname and removes a single common
+// desktop/mobile prefix, without combining unrelated sibling subdomains.
+func indexHostAlias(host string) string {
 	for _, prefix := range []string{"www.", "m.", "wap.", "mobile."} {
-		host = strings.TrimPrefix(host, prefix)
-	}
-	parts := strings.Split(host, ".")
-	if len(parts) >= 3 && twoLevelPublicSuffix[parts[len(parts)-2]+"."+parts[len(parts)-1]] {
-		return strings.Join(parts[len(parts)-3:], ".")
-	}
-	if len(parts) >= 2 {
-		return strings.Join(parts[len(parts)-2:], ".")
+		if rest, ok := strings.CutPrefix(host, prefix); ok {
+			return rest
+		}
 	}
 	return host
-}
-
-// twoLevelPublicSuffix lists the multi-label public suffixes seen in Baidu's
-// result set; anything else falls back to "last two labels".
-var twoLevelPublicSuffix = map[string]bool{
-	"com.cn": true, "net.cn": true, "org.cn": true, "gov.cn": true,
-	"edu.cn": true, "com.hk": true, "com.tw": true, "co.uk": true,
-	"co.jp": true, "com.au": true,
 }
 
 // IndexSERPContains reports whether targetURL appears in results under the

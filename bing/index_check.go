@@ -24,7 +24,7 @@ var _ core.IndexChecker = (*Bing)(nil)
 //     命中百科,而去 scheme 的 www.xxx 深链接(如 onlinedown.net/article/...)
 //     会被当成 "www 是什么" 命中百科。两种形式各有盲区。
 //   - 故按优先级依次尝试带引号的完整 URL、完整 URL、去 scheme 的 host+path;
-//     任一 SERP 含目标 URL 的精确候选即早停返回,全部未命中才返回最后一次结果。
+//     任一 SERP 含目标 URL 的精确候选即早停返回，查询全部完成后才报告未命中。
 //     匹配始终由 core 用原始 targetURL 归一化,查询词只影响 Bing 检索。
 func (bing *Bing) CheckIndexed(ctx context.Context, targetURL string, runtime core.Query) ([]core.SearchResult, error) {
 	targetURL = strings.TrimSpace(targetURL)
@@ -32,10 +32,15 @@ func (bing *Bing) CheckIndexed(ctx context.Context, targetURL string, runtime co
 		return nil, fmt.Errorf("%w: index check target URL is empty", core.ErrEngineInternal)
 	}
 
+	return checkIndexVariants(ctx, targetURL, runtime, bing.Search)
+}
+
+func checkIndexVariants(ctx context.Context, targetURL string, runtime core.Query, search func(context.Context, core.Query) ([]core.SearchResult, error)) ([]core.SearchResult, error) {
 	queries := bingIndexQueries(targetURL)
 	var union []core.SearchResult
+	var incomplete error
 	for i, queryText := range queries {
-		results, err := bing.Search(ctx, core.IndexCheckQuery(queryText, runtime))
+		results, err := search(ctx, core.IndexCheckQuery(queryText, runtime))
 		if err != nil {
 			// Technical failures (captcha/timeout) are returned immediately so the
 			// resilience layer can classify them; a non-final empty SERP is not an
@@ -43,6 +48,7 @@ func (bing *Bing) CheckIndexed(ctx context.Context, targetURL string, runtime co
 			if i == 0 || core.IsContextDone(err) {
 				return nil, err
 			}
+			incomplete = err
 			logrus.WithField("engine", "bing").WithError(err).Debug("index check query variant failed")
 			continue
 		}
@@ -51,6 +57,9 @@ func (bing *Bing) CheckIndexed(ctx context.Context, targetURL string, runtime co
 			return results, nil
 		}
 		union = append(union, results...)
+	}
+	if incomplete != nil {
+		return nil, incomplete
 	}
 	// No form produced a direct hit. Return the union so core's pass 2 (opaque
 	// redirect resolution) and total_results still see every candidate observed.

@@ -3667,8 +3667,8 @@
       return api('POST', '/api/playground/check?async=1', { urls: urls, engines: engines }).then(function (data) {
         jobID = (data && data.job_id) || '';
         if (!active()) {
-          // 提交响应到达前已终止：服务端可能已建任务，补发取消
-          if (jobID) api('DELETE', '/api/index/check/jobs/' + encodeURIComponent(jobID)).catch(function () {});
+          // 显式停止才取消后台任务。离开页面后任务仍可在列表查看。
+          if (jobID && token !== pgRunToken) api('DELETE', '/api/index/check/jobs/' + encodeURIComponent(jobID)).catch(function () {});
           throw new Error('cancelled');
         }
         if (jobID) {
