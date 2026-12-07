@@ -112,10 +112,32 @@ func (bing *Bing) typeInTab(page *rod.Page, text string) error {
 	if err := box.Input(text); err != nil {
 		return err
 	}
-	return bing.waitInTab(page, func(p *rod.Page) error {
-		_, err := box.Context(p.GetContext()).Eval(`() => this.form.requestSubmit()`)
+	previous, err := page.Info()
+	if err != nil {
 		return err
-	})
+	}
+	ctx, cancel := context.WithTimeout(page.GetContext(), bing.Timeout)
+	defer cancel()
+	if _, err := box.Context(ctx).Eval(`() => this.form.requestSubmit()`); err != nil {
+		return err
+	}
+	// Bing can update the results within the existing document, so a
+	// DOMContentLoaded event is not required. Verify that this query reached
+	// the search page before the parser starts waiting for result rows.
+	for {
+		info, err := page.Context(ctx).Info()
+		if err == nil && info.URL != previous.URL {
+			if search, parseErr := url.Parse(info.URL); parseErr == nil && search.Path == "/search" && search.Query().Get("q") == text {
+				return nil
+			}
+			if bing.checkCaptcha(page.Context(ctx)) {
+				return core.ErrCaptcha
+			}
+		}
+		if err := core.SleepContext(ctx, 120*time.Millisecond); err != nil {
+			return err
+		}
+	}
 }
 
 // waitInTab runs act and waits for the navigation it starts.

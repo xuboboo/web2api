@@ -68,6 +68,19 @@ func TestBingSearchForm(t *testing.T) {
 		t.Fatalf("same-tab paging: %v", err)
 	}
 
+	if _, err := page.Eval(`() => {
+		document.body.innerHTML = '<form><textarea id="sb_form_q" name="q"></textarea></form>';
+		document.querySelector('form').onsubmit = function (event) {
+			event.preventDefault();
+			history.pushState(null, '', '/search?q=' + encodeURIComponent(this.q.value));
+		};
+	}`); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.typeInTab(page, "same document query"); err != nil {
+		t.Fatalf("same-document submission: %v", err)
+	}
+
 	if _, err := page.Eval(`() => document.body.innerHTML = '<form onsubmit="event.preventDefault()"><textarea id="sb_form_q" name="q"></textarea></form>'`); err != nil {
 		t.Fatal(err)
 	}
