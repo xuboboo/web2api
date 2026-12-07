@@ -2,6 +2,7 @@ package bing
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -42,10 +43,9 @@ func checkIndexVariants(ctx context.Context, targetURL string, runtime core.Quer
 	for i, queryText := range queries {
 		results, err := search(ctx, core.IndexCheckQuery(queryText, runtime))
 		if err != nil {
-			// Technical failures (captcha/timeout) are returned immediately so the
-			// resilience layer can classify them; a non-final empty SERP is not an
-			// error - try the next query form.
-			if i == 0 || core.IsContextDone(err) {
+			// An organic-results timeout can affect just one query form. Let
+			// another form prove a hit while the request still has time.
+			if ctx.Err() != nil || core.IsContextDone(err) || (i == 0 && !errors.Is(err, core.ErrSearchTimeout)) {
 				return nil, err
 			}
 			incomplete = err

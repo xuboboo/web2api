@@ -527,7 +527,7 @@ func csvJobRow(row IndexCheckURLResult, engines []string, style ...CSVStyle) str
 			continue
 		}
 		if selected == CSVChinese {
-			indexed := "未收录"
+			indexed := "本次未命中"
 			if success.Indexed {
 				indexed = "已收录"
 			}

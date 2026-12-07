@@ -47,6 +47,21 @@ func TestIndexVariantsRequireCompleteEvidenceForMiss(t *testing.T) {
 	}
 }
 
+func TestIndexVariantsTryFallbackAfterPrimaryResultsTimeout(t *testing.T) {
+	const target = "https://www.example.test/article/42"
+	attempts := 0
+	results, err := checkIndexVariants(t.Context(), target, core.Query{}, func(context.Context, core.Query) ([]core.SearchResult, error) {
+		attempts++
+		if attempts == 1 {
+			return nil, core.ErrSearchTimeout
+		}
+		return []core.SearchResult{{URL: target}}, nil
+	})
+	if _, hit := core.IndexSERPContains(target, results); err != nil || !hit || attempts != 2 {
+		t.Fatalf("fallback after primary timeout: hit=%t attempts=%d err=%v", hit, attempts, err)
+	}
+}
+
 // TestBingIndexQueryStripsScheme locks in bing's SERP query form: the scheme
 // is dropped because cn.bing.com mis-parses "https://" as a keyword (10-site
 // probe: full URL hit 4/10 vs scheme-less 7/10). No "url:" operator either.

@@ -1435,7 +1435,8 @@
         rows.forEach(function (row) {
           var outcomes = Object.keys(row.engines || {}).map(function (name) {
             var result = row.engines[name] || {};
-            var value = result.error ? ('失败：' + (result.error.code || '未知错误')) : (result.indexed ? '已收录' : '未命中');
+            var value = result.error ? ('失败：' + (result.error.code || '未知错误')) :
+              ({ true: '已收录', false: '本次未命中' }[result.indexed] || '无判定');
             return (ENGINE_LABEL[name] || name) + '：' + value;
           }).join(' · ');
           tbody.appendChild(el('tr', null, el('td', { text: row.url || '—' }), el('td', { text: outcomes || '—' })));
@@ -4092,10 +4093,10 @@
             totalTd = el('td', { class: 'td-num muted', text: '—' });
             tookTd = el('td', { class: 'td-num muted', text: '—' });
           } else {
-            var indexed = !!o.indexed;
+            var indexed = o.indexed === true;
             statusTd = el('td', null, el('span', {
               class: indexed ? 'pill pill-green' : 'pill pill-gray',
-              text: indexed ? '已收录' : '未收录'
+              text: indexed ? '已收录' : (o.indexed === false ? '本次未命中' : '无判定')
             }));
             matchTd = el('td', { class: 'td-nowrap', text: o.match === 'exact' ? '精确' : (o.match === 'none' ? '未命中' : String(o.match || '—')) });
             hitTd = el('td', { class: 'td-mono', title: o.matched_result_url || '', text: o.matched_result_url ? truncate(o.matched_result_url, 34) : '—' });
