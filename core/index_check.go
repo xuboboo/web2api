@@ -638,6 +638,37 @@ type indexLookupEngine struct {
 
 type indexProbeRecorderKey struct{}
 
+type indexVariantCacheKey struct{}
+
+type indexVariantCache struct {
+	mu      sync.Mutex
+	results map[[2]string][]SearchResult
+}
+
+// SearchIndexVariant reuses a successful variant within one URL lookup.
+// Failed variants remain eligible for retry, and a different proxy searches
+// afresh so results can be resolved using the proxy that returned them.
+func SearchIndexVariant(ctx context.Context, q Query, search func(context.Context, Query) ([]SearchResult, error)) ([]SearchResult, error) {
+	cache, ok := ctx.Value(indexVariantCacheKey{}).(*indexVariantCache)
+	if !ok {
+		return search(ctx, q)
+	}
+	key := [2]string{q.ProxyURL, q.Text}
+	cache.mu.Lock()
+	rows, found := cache.results[key]
+	cache.mu.Unlock()
+	if found {
+		return rows, nil
+	}
+	rows, err := search(ctx, q)
+	if err == nil && ctx.Err() == nil {
+		cache.mu.Lock()
+		cache.results[key] = rows
+		cache.mu.Unlock()
+	}
+	return rows, err
+}
+
 // RecordIndexProbeTitle reports the title phrase actually used by an engine.
 func RecordIndexProbeTitle(ctx context.Context, title string) {
 	if record, ok := ctx.Value(indexProbeRecorderKey{}).(func(string)); ok {
@@ -685,6 +716,9 @@ func (l *indexLookupEngine) runtimeQuery() Query {
 // same proxy the SERP used.
 func (rs *ResilientSearcher) CheckIndexWithProtection(ctx context.Context, engine SearchEngine, targetURL string) ([]SearchResult, Query, error) {
 	lookup := &indexLookupEngine{engine: engine, targetURL: targetURL}
+	if engine.Name() == "bing" {
+		ctx = context.WithValue(EnsureContext(ctx), indexVariantCacheKey{}, &indexVariantCache{results: make(map[[2]string][]SearchResult)})
+	}
 	// Index units get their own (single-retry) budget: a blocked lookup should
 	// fail fast, not quadruple the request count against the same exit IP.
 	results, _, err := rs.searchWithProtectionCfg(ctx, lookup, Query{}, rs.indexRetryCfg)

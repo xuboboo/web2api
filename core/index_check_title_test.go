@@ -2,11 +2,43 @@ package core
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
 )
+
+func TestSearchIndexVariantRetriesOnlyIncompleteQueries(t *testing.T) {
+	ctx := context.WithValue(t.Context(), indexVariantCacheKey{}, &indexVariantCache{results: make(map[[2]string][]SearchResult)})
+	calls := map[string]int{}
+	search := func(_ context.Context, q Query) ([]SearchResult, error) {
+		calls[q.Text]++
+		if q.Text == "backup" && calls[q.Text] == 1 {
+			return nil, ErrSearchTimeout
+		}
+		return []SearchResult{{URL: "https://example.test/article"}}, nil
+	}
+	primary, backup := Query{Text: "primary", ProxyURL: "proxy-a"}, Query{Text: "backup", ProxyURL: "proxy-a"}
+	if _, err := SearchIndexVariant(ctx, primary, search); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SearchIndexVariant(ctx, backup, search); !errors.Is(err, ErrSearchTimeout) {
+		t.Fatalf("backup error = %v, want timeout", err)
+	}
+	for _, q := range []Query{primary, backup} {
+		if rows, err := SearchIndexVariant(ctx, q, search); err != nil || len(rows) != 1 {
+			t.Fatalf("retry of %q: rows=%v err=%v", q.Text, rows, err)
+		}
+	}
+	if calls["primary"] != 1 || calls["backup"] != 2 {
+		t.Fatalf("unexpected calls: %v", calls)
+	}
+	primary.ProxyURL = "proxy-b"
+	if _, err := SearchIndexVariant(ctx, primary, search); err != nil || calls["primary"] != 2 {
+		t.Fatalf("a different proxy must run its own search: calls=%v err=%v", calls, err)
+	}
+}
 
 func TestTitleMatchScore(t *testing.T) {
 	cases := []struct {

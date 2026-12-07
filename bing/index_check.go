@@ -41,7 +41,7 @@ func checkIndexVariants(ctx context.Context, targetURL string, runtime core.Quer
 	var union []core.SearchResult
 	var incomplete error
 	for i, queryText := range queries {
-		results, err := search(ctx, core.IndexCheckQuery(queryText, runtime))
+		results, err := core.SearchIndexVariant(ctx, core.IndexCheckQuery(queryText, runtime), search)
 		if err != nil {
 			// An organic-results timeout can affect just one query form. Let
 			// another form prove a hit while the request still has time.
