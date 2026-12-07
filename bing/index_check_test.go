@@ -62,6 +62,49 @@ func TestIndexVariantsTryFallbackAfterPrimaryResultsTimeout(t *testing.T) {
 	}
 }
 
+func TestVerifyIndexByTitleRequiresExactDestination(t *testing.T) {
+	const target = "https://www.example.test/article/42"
+	const title = "A useful article title"
+	other := core.SearchResult{URL: "https://www.example.test/article/43", Title: title}
+	for _, tc := range []struct {
+		name      string
+		firstRows []core.SearchResult
+		firstErr  error
+		probeRows []core.SearchResult
+		wantHit   bool
+		wantProbe bool
+		wantErr   error
+	}{
+		{"first pass hit", []core.SearchResult{{URL: target}}, nil, nil, true, false, nil},
+		{"title finds exact URL", []core.SearchResult{other}, nil, []core.SearchResult{{URL: target, Title: title}}, true, true, nil},
+		{"title recovers timeout", nil, core.ErrSearchTimeout, []core.SearchResult{{URL: target}}, true, true, nil},
+		{"identical headline at different URL", nil, core.ErrSearchTimeout, []core.SearchResult{other}, false, true, core.ErrSearchTimeout},
+		{"captcha stays an error", nil, core.ErrCaptcha, nil, false, false, core.ErrCaptcha},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			probed := false
+			results, err := verifyIndexByTitle(t.Context(), target, core.Query{}, tc.firstRows, tc.firstErr,
+				func(_ context.Context, gotURL string, _ core.Query) (string, bool) {
+					if gotURL != target {
+						t.Fatalf("title URL = %s, want %s", gotURL, target)
+					}
+					return title, true
+				},
+				func(_ context.Context, q core.Query) ([]core.SearchResult, error) {
+					probed = true
+					if q.Text != title || q.Site != "www.example.test" {
+						t.Fatalf("query = %+v", q)
+					}
+					return tc.probeRows, nil
+				})
+			_, hit := core.IndexSERPContains(target, results)
+			if hit != tc.wantHit || probed != tc.wantProbe || !errors.Is(err, tc.wantErr) {
+				t.Fatalf("hit=%t probe=%t err=%v", hit, probed, err)
+			}
+		})
+	}
+}
+
 // TestBingIndexQueryStripsScheme locks in bing's SERP query form: the scheme
 // is dropped because cn.bing.com mis-parses "https://" as a keyword (10-site
 // probe: full URL hit 4/10 vs scheme-less 7/10). No "url:" operator either.

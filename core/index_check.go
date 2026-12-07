@@ -642,7 +642,7 @@ type indexVariantCacheKey struct{}
 
 type indexVariantCache struct {
 	mu      sync.Mutex
-	results map[[2]string][]SearchResult
+	results map[[3]string][]SearchResult
 }
 
 // SearchIndexVariant reuses a successful variant within one URL lookup.
@@ -653,7 +653,7 @@ func SearchIndexVariant(ctx context.Context, q Query, search func(context.Contex
 	if !ok {
 		return search(ctx, q)
 	}
-	key := [2]string{q.ProxyURL, q.Text}
+	key := [3]string{q.ProxyURL, q.Text, q.Site}
 	cache.mu.Lock()
 	rows, found := cache.results[key]
 	cache.mu.Unlock()
@@ -717,7 +717,7 @@ func (l *indexLookupEngine) runtimeQuery() Query {
 func (rs *ResilientSearcher) CheckIndexWithProtection(ctx context.Context, engine SearchEngine, targetURL string) ([]SearchResult, Query, error) {
 	lookup := &indexLookupEngine{engine: engine, targetURL: targetURL}
 	if engine.Name() == "bing" {
-		ctx = context.WithValue(EnsureContext(ctx), indexVariantCacheKey{}, &indexVariantCache{results: make(map[[2]string][]SearchResult)})
+		ctx = context.WithValue(EnsureContext(ctx), indexVariantCacheKey{}, &indexVariantCache{results: make(map[[3]string][]SearchResult)})
 	}
 	// Index units get their own (single-retry) budget: a blocked lookup should
 	// fail fast, not quadruple the request count against the same exit IP.

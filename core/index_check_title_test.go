@@ -10,7 +10,7 @@ import (
 )
 
 func TestSearchIndexVariantRetriesOnlyIncompleteQueries(t *testing.T) {
-	ctx := context.WithValue(t.Context(), indexVariantCacheKey{}, &indexVariantCache{results: make(map[[2]string][]SearchResult)})
+	ctx := context.WithValue(t.Context(), indexVariantCacheKey{}, &indexVariantCache{results: make(map[[3]string][]SearchResult)})
 	calls := map[string]int{}
 	search := func(_ context.Context, q Query) ([]SearchResult, error) {
 		calls[q.Text]++

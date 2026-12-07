@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
+	"time"
 
 	"github.com/sirupsen/logrus"
 	"github.com/xuboboo/web2api/core"
@@ -33,7 +35,41 @@ func (bing *Bing) CheckIndexed(ctx context.Context, targetURL string, runtime co
 		return nil, fmt.Errorf("%w: index check target URL is empty", core.ErrEngineInternal)
 	}
 
-	return checkIndexVariants(ctx, targetURL, runtime, bing.Search)
+	results, err := checkIndexVariants(ctx, targetURL, runtime, bing.Search)
+	return verifyIndexByTitle(ctx, targetURL, runtime, results, err, core.FetchPageTitle, bing.Search)
+}
+
+// verifyIndexByTitle gives a URL miss one independent search phrase with a
+// bounded budget. Only a matching destination can overturn the URL verdict.
+func verifyIndexByTitle(ctx context.Context, targetURL string, runtime core.Query, results []core.SearchResult, lookupErr error,
+	fetchTitle func(context.Context, string, core.Query) (string, bool),
+	search func(context.Context, core.Query) ([]core.SearchResult, error),
+) ([]core.SearchResult, error) {
+	if ctx.Err() != nil || (lookupErr != nil && !errors.Is(lookupErr, core.ErrSearchTimeout)) {
+		return results, lookupErr
+	}
+	if _, found := core.IndexSERPContains(targetURL, results); found {
+		return results, lookupErr
+	}
+	target, err := url.Parse(targetURL)
+	if err != nil || target.Hostname() == "" {
+		return results, lookupErr
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	title, ok := fetchTitle(probeCtx, targetURL, runtime)
+	if !ok || probeCtx.Err() != nil {
+		return results, lookupErr
+	}
+	query := core.IndexCheckQuery(title, runtime)
+	query.Site = target.Hostname()
+	candidates, err := core.SearchIndexVariant(probeCtx, query, search)
+	if err == nil {
+		if _, found := core.IndexSERPContains(targetURL, candidates); found {
+			return candidates, nil
+		}
+	}
+	return results, lookupErr
 }
 
 func checkIndexVariants(ctx context.Context, targetURL string, runtime core.Query, search func(context.Context, core.Query) ([]core.SearchResult, error)) ([]core.SearchResult, error) {
