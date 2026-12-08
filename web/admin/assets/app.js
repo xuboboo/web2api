@@ -3991,13 +3991,26 @@
     /* 结果渲染:表格 / JSON 双视图 */
     function renderResult() {
       var data = pgState.lastData || {};
+      var results = Array.isArray(data.results) ? data.results : [];
+      var jobStatus = data.meta && data.meta.job_status;
+      var pendingCopy = pgState.view === 'table' && !results.length && ({
+        billing_pending: ['等待计费确认', '确认后会进入后台队列。'],
+        queued: ['等待执行', '后台轮到此任务后，检测结果会逐批显示。'],
+        running: ['正在检测', '第一批结果返回后会显示在这里。'],
+        waiting: ['等待引擎恢复', '后台会继续处理，结果会自动更新。']
+      }[jobStatus] || (!jobStatus && data.meta && data.meta.progress && pgState.running &&
+        ['正在检测', '第一批结果返回后会显示在这里。']));
+      var pendingPanel = pendingCopy && termBody.querySelector('.pg-pending');
       termBody.classList.remove('is-busy');
-      termBody.innerHTML = '';
+      if (pendingPanel) {
+        // Keep the animation connected while polling updates the metadata.
+        while (termBody.firstChild !== pendingPanel) termBody.firstChild.remove();
+      } else {
+        termBody.replaceChildren();
+      }
       termBody.style.padding = '';
 
-      var results = Array.isArray(data.results) ? data.results : [];
       var metaBits = [];
-      var jobStatus = data.meta && data.meta.job_status;
       var jobStatusLabel = {
         billing_pending: '等待计费确认', queued: '排队中', running: '运行中',
         waiting: '等待引擎冷却', done: '已完成', failed: '任务失败', cancelled: '已取消'
@@ -4044,7 +4057,7 @@
           text: (ENGINE_LABEL[cd.engine] || cd.engine) + ' 冷却中 · 至 ' + fmtDateTime(cd.until)
         }));
       });
-      if (metaBits.length || cdList.length) termBody.appendChild(metaRow);
+      if (metaBits.length || cdList.length) termBody.insertBefore(metaRow, pendingPanel || null);
       if (jobStatus === 'failed' && data.meta.job_error) {
         termBody.appendChild(el('p', { class: 'form-err', text: data.meta.job_error }));
       }
@@ -4059,17 +4072,22 @@
         return;
       }
       if (!results.length) {
+        if (pendingCopy) {
+          if (!pendingPanel) {
+            var skeleton = skeletonBlock([{ w: 'w40' }, { w: 'w80' }, { w: 'w60' }]);
+            skeleton.setAttribute('aria-hidden', 'true');
+            pendingPanel = el('div', { class: 'empty pg-pending' }, skeleton,
+              el('div', { class: 'empty-title' }), el('div', { class: 'empty-desc' }));
+            termBody.appendChild(pendingPanel);
+          }
+          pendingPanel.querySelector('.empty-title').textContent = pendingCopy[0];
+          pendingPanel.querySelector('.empty-desc').textContent = pendingCopy[1];
+          return;
+        }
         var emptyCopy = {
-          billing_pending: ['等待计费确认', '确认后会进入后台队列。'],
-          queued: ['等待执行', '后台轮到此任务后，检测结果会逐批显示。'],
-          running: ['正在检测', '第一批结果返回后会显示在这里。'],
-          waiting: ['等待引擎恢复', '后台会继续处理，结果会自动更新。'],
           failed: ['任务失败', '任务结束前未生成可显示的结果。'],
           cancelled: ['任务已取消', '取消前未生成可显示的结果。']
         }[jobStatus];
-        if (!emptyCopy && data.meta && data.meta.progress && pgState.running) {
-          emptyCopy = ['正在检测', '第一批结果返回后会显示在这里。'];
-        }
         termBody.appendChild(emptyNode.apply(null, emptyCopy || ['暂无结果', '本次检测没有可显示的结果。']));
         return;
       }

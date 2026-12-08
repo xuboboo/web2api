@@ -1876,6 +1876,14 @@ html:not(.dark) .auth-warn, html:not(.dark) .key-note { color: #9a5408; }
 .empty-title { font-size: 14px; font-weight: 600; color: var(--muted-fg); }
 .empty-desc { font-size: 12.5px; color: var(--muted-fg); margin-top: 4px; opacity: .85; }
 .empty .btn { margin-top: 14px; }
+.pg-pending .skeleton {
+  width: min(100%, 240px);
+  gap: 8px;
+  margin: 0 auto 16px;
+  padding: 0;
+  align-items: center;
+}
+.pg-pending .sk-line { height: 8px; }
 
 .loading {
   padding: 48px 20px;
