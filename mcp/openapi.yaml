@@ -475,10 +475,10 @@ paths:
                 results:
                   - url: https://example.com/post-1
                     engines:
-                      baidu: { indexed: true, match: exact, matched_result_url: "https://example.com/post-1", total_results: 9, took_ms: 2393 }
+                      baidu: { indexed: true, evidence_status: matched, match: exact, matched_result_url: "https://example.com/post-1", total_results: 9, took_ms: 2393 }
                   - url: https://example.com/post-2
                     engines:
-                      baidu: { indexed: false, match: none, matched_result_url: "", total_results: 8, took_ms: 12020 }
+                      baidu: { indexed: false, evidence_status: no_match, match: none, matched_result_url: "", total_results: 8, took_ms: 12020 }
                 meta: { request_id: "01a21186-3b1d-7979-92fb-436bef7e5b4f", took_ms: 14413, units: 2 }
         "202":
           description: 批量已入队(>20 条);用 job_id 轮询进度与结果
@@ -705,7 +705,7 @@ paths:
                 results:
                   - url: https://example.com/post-1
                     engines:
-                      baidu: { indexed: true, match: exact, matched_result_url: https://example.com/post-1, total_results: 9, took_ms: 2393 }
+                      baidu: { indexed: true, evidence_status: matched, match: exact, matched_result_url: https://example.com/post-1, total_results: 9, took_ms: 2393 }
             text/csv:
               schema: { type: string }
               example: |
@@ -1080,6 +1080,7 @@ components:
         indexed: { type: integer }
         not_indexed: { type: integer }
         failed: { type: integer }
+        error_urls: { type: integer, description: 至少一个引擎返回查询错误的 URL 数 }
         retrying: { type: integer, description: 等待重试的行数 }
         wait_seconds: { type: integer, description: 正在等待的冷却剩余秒数(status=waiting 时) }
         eta_seconds: { type: integer, description: 剩余时间的粗略估计(按引擎令牌间隔) }
@@ -1220,13 +1221,17 @@ components:
               url: { type: string, example: https://example.com/a }
               engines:
                 type: object
-                description: 每引擎判定结果:成功 {indexed,match?,matched_result_url?,…};失败 {error:{code,message}}
+                description: 每引擎公开搜索证据，查询失败时返回 error 对象
                 additionalProperties:
                   oneOf:
                     - type: object
-                      required: [indexed]
+                      required: [indexed, evidence_status]
                       properties:
                         indexed: { type: boolean, example: true }
+                        evidence_status:
+                          type: string
+                          enum: [matched, no_match]
+                          description: matched 表示找到目标地址。no_match 表示本次未匹配，索引状态未知。
                         match: { type: string }
                         matched_result_url: { type: string }
                         total_results: { type: integer }

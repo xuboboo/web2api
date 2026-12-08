@@ -77,6 +77,7 @@ type IndexJob struct {
 	Indexed            int      `json:"indexed"`
 	NotIndexed         int      `json:"not_indexed"`
 	Failed             int      `json:"failed"`
+	ErrorURLs          int      `json:"error_urls,omitempty"`
 	Retrying           int      `json:"retrying"`
 	// WaitSeconds is the remaining cooldown the runner is waiting out.
 	WaitSeconds int    `json:"wait_seconds,omitempty"`

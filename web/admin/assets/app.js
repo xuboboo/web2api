@@ -1391,7 +1391,10 @@
         detailJob = job;
         detail.replaceChildren(el('p', { class: 'job-detail-id td-mono', text: id }));
         var actions = [el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: '下载 CSV', onclick: function () { downloadCSV(id); } })];
-        if (writable && Number(job.failed || 0) > 0 && !isActiveJob(job.status)) {
+        var pageHasErrors = rows.some(function (row) {
+          return Object.values(row.engines || {}).some(function (result) { return result && result.error; });
+        });
+        if (writable && (job.error_urls > 0 || job.failed > 0 || pageHasErrors) && !isActiveJob(job.status)) {
           actions.push(el('button', {
             class: 'btn btn-ghost btn-sm', type: 'button', text: '重跑失败项',
             onclick: function () { retryFailedJob(id, path); }
@@ -1478,7 +1481,7 @@
         retryRequests.set(id, attempt);
       }
       attempt.busy = true;
-      confirmDialog({ title: '重跑失败项', message: '将为原任务中至少一个引擎返回错误的 URL 创建新任务，并按新任务用量计费。', confirmText: '重跑' })
+      confirmDialog({ title: '重跑失败项', message: '只重新提交出现查询错误的 URL，使用原任务选中的引擎，并按新任务用量计费。', confirmText: '重跑' })
         .then(function (yes) {
           if (!yes || !alive()) return;
           return api('POST', path + '/retry', {}, { headers: { 'Idempotency-Key': attempt.key } })
@@ -1487,6 +1490,7 @@
               if (!alive()) return;
               toast('失败项已创建新任务 ' + (job.job_id || ''), 'success');
               loadJobs();
+              if (selected === id) openJob(job.job_id);
             });
         })
         .catch(function (error) { if (alive()) toast(error.message, 'error'); })
@@ -3446,7 +3450,12 @@
       class: 'btn btn-ghost btn-block', type: 'button', text: '终止检测',
       onclick: function () { cancelPlaygroundRun(); }
     });
-    function syncStopBtn() { stopBtn.disabled = !pgState.running; }
+    function syncStopBtn() {
+      stopBtn.disabled = !pgState.running;
+      if (termBody) termBody.querySelectorAll('.pg-retry-result').forEach(function (button) {
+        button.disabled = pgState.running || retryingResult;
+      });
+    }
     syncStopBtn();
     var curlBtn = el('button', {
       class: 'btn btn-outline btn-block', type: 'button',
@@ -3954,6 +3963,31 @@
       });
     }
 
+    var retryingResult = false;
+    function retryPlaygroundResult(data, row, engine, button) {
+      if (retryingResult || pgState.running || !row.url) return;
+      retryingResult = true;
+      syncStopBtn();
+      var token = pgRunToken;
+      setBtnLoading(button, true, '重试中…');
+      function active() {
+        return pgRunToken === token && pgState.lastData === data && location.hash === '#/playground';
+      }
+      api('POST', '/api/playground/check', { urls: [row.url], engines: [engine] }).then(function (response) {
+        if (!active()) return;
+        var result = response && response.results && response.results[0];
+        var outcome = result && result.engines && result.engines[engine];
+        if (!outcome) throw new Error('重试未返回判定');
+        row.engines[engine] = outcome;
+      }).catch(function (err) {
+        if (active()) toast(err.message, 'error');
+      }).finally(function () {
+        retryingResult = false;
+        if (active()) renderResult();
+        syncStopBtn();
+      });
+    }
+
     /* 结果渲染:表格 / JSON 双视图 */
     function renderResult() {
       var data = pgState.lastData || {};
@@ -4057,7 +4091,7 @@
           return ia - ib;
         });
         names.forEach(function (name, idx) {
-          unitRows.push({ url: r.url || '', name: name, o: enginesMap[name] || {}, first: idx === 0 });
+          unitRows.push({ row: r, url: r.url || '', name: name, o: enginesMap[name] || {}, first: idx === 0 });
         });
       });
       var pageSize = pgState.pageSize > 0 ? pgState.pageSize : 10;
@@ -4087,6 +4121,14 @@
               statusTd = el('td', null, el('div', { class: 'cell-err' },
                 el('div', null, el('span', { class: 'ecode', text: code || 'error' })),
                 msg ? el('div', { class: 'emsg', text: truncate(msg, 60) }) : null));
+            }
+            if (item.url) {
+              var retryButton = el('button', {
+                class: 'btn btn-secondary btn-sm pg-retry-result', type: 'button', text: '重试此项',
+                onclick: function () { retryPlaygroundResult(data, item.row, name, retryButton); }
+              });
+              retryButton.disabled = pgState.running || retryingResult;
+              statusTd.appendChild(retryButton);
             }
             matchTd = el('td', { class: 'muted', text: '—' });
             hitTd = el('td', { class: 'muted', text: '—' });

@@ -105,6 +105,45 @@ func TestVerifyIndexByTitleRequiresExactDestination(t *testing.T) {
 	}
 }
 
+func TestVerifyIndexByTitleFindsShortHeadlineAfterFullHeadlineMiss(t *testing.T) {
+	const target = "https://www.onlinedown.net/article/10049927.htm"
+	const short = "NVDRIVER启动Windows版"
+	const full = short + "，GTX750到RTX50的4项限制"
+	const quoted = `site:onlinedown.net "` + short + `"`
+	const siteAndID = `site:www.onlinedown.net "10049927" NVDRIVER`
+	var searched []string
+	fetch := func(context.Context, string, core.Query) (string, bool) { return full, true }
+	search := func(_ context.Context, q core.Query) ([]core.SearchResult, error) {
+		searched = append(searched, q.Text)
+		if q.Text == quoted {
+			return []core.SearchResult{{URL: target}}, nil
+		}
+		return []core.SearchResult{{URL: "https://www.onlinedown.net/article/10049926.htm"}}, nil
+	}
+	rows, err := verifyIndexByTitle(t.Context(), target, core.Query{}, nil, nil, fetch, search)
+	if _, hit := core.IndexSERPContains(target, rows); err != nil || !hit || strings.Join(searched, "|") != siteAndID+"|"+full+"|"+quoted {
+		t.Fatalf("short-headline lookup: hit=%t searched=%v err=%v", hit, searched, err)
+	}
+}
+
+func TestVerifyIndexByTitleContinuesAfterProbeTimeout(t *testing.T) {
+	const target = "https://www.onlinedown.net/article/10049927.htm"
+	const title = "NVDRIVER启动Windows版，GTX750到RTX50的4项限制"
+	var count int
+	rows, err := verifyIndexByTitle(t.Context(), target, core.Query{}, nil, nil,
+		func(context.Context, string, core.Query) (string, bool) { return title, true },
+		func(_ context.Context, q core.Query) ([]core.SearchResult, error) {
+			count++
+			if count == 1 {
+				return nil, core.ErrSearchTimeout
+			}
+			return []core.SearchResult{{URL: target}}, nil
+		})
+	if _, hit := core.IndexSERPContains(target, rows); err != nil || !hit || count != 2 {
+		t.Fatalf("probe after timeout: hit=%t calls=%d err=%v", hit, count, err)
+	}
+}
+
 // TestBingIndexQueryStripsScheme locks in bing's SERP query form: the scheme
 // is dropped because cn.bing.com mis-parses "https://" as a keyword (10-site
 // probe: full URL hit 4/10 vs scheme-less 7/10). No "url:" operator either.

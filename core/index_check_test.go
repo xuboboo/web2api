@@ -16,6 +16,34 @@ import (
 	"golang.org/x/time/rate"
 )
 
+func TestIndexOutcomeAddsEvidenceToStoredResults(t *testing.T) {
+	for _, tc := range []struct{ raw, evidence string }{
+		{`{"indexed":false,"match":"none","total_results":19}`, "no_match"},
+		{`{"indexed":true,"match":"exact","matched_result_url":"https://example.test/article"}`, "matched"},
+		{`{"error":{"code":"search_timeout","message":"timeout"}}`, ""},
+	} {
+		var outcome IndexCheckEngineOutcome
+		if err := json.Unmarshal([]byte(tc.raw), &outcome); err != nil {
+			t.Fatal(err)
+		}
+		wire, err := json.Marshal(outcome)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fields map[string]any
+		if err := json.Unmarshal(wire, &fields); err != nil {
+			t.Fatal(err)
+		}
+		if tc.evidence == "" {
+			if fields["evidence_status"] != nil || fields["error"] == nil {
+				t.Fatalf("expected error-only response, got %s", wire)
+			}
+		} else if fields["evidence_status"] != tc.evidence || fields["indexed"] != (tc.evidence == "matched") {
+			t.Fatalf("expected %s with legacy indexed field, got %s", tc.evidence, wire)
+		}
+	}
+}
+
 // --- normalization -------------------------------------------------------
 
 func TestIndexURLKeyFromNormalization(t *testing.T) {
@@ -41,6 +69,9 @@ func TestIndexURLKeyFromNormalization(t *testing.T) {
 		{raw: "   ", ok: false},
 		{raw: "not a url", ok: false},
 		{raw: "http:///nohost", ok: false},
+		{raw: "ftp://example.com/a", ok: false},
+		{raw: "https://user@example.com/a", ok: false},
+		{raw: "https://example.com/a?valid=1&discarded=%ZZ", ok: false},
 	}
 	for _, tc := range cases {
 		key, ok := indexURLKeyFrom(tc.raw)
@@ -77,6 +108,8 @@ func TestIndexURLsMatchContractRules(t *testing.T) {
 		{"target without query ignores candidate query", "https://example.com/a", "https://example.com/a?b=2&a=1", true},
 		{"target query sorted equality", "https://example.com/a?b=2&a=1", "https://example.com/a?a=1&b=2", true},
 		{"target query mismatch", "https://example.com/a?b=2", "https://example.com/a?b=3", false},
+		{"encoded delimiters do not create new parameters", "https://example.com/a?a=b%26c%3Dd", "https://example.com/a?a=b&c=d", false},
+		{"encoded parameter names do not become values", "https://example.com/a?a%3Db=c", "https://example.com/a?a=b%3Dc", false},
 		{"target query vs candidate without query", "https://example.com/a?b=2", "https://example.com/a", false},
 		{"different host", "https://example.com/a", "https://other.com/a", false},
 		{"different path", "https://example.com/a", "https://example.com/b", false},

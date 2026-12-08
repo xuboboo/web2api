@@ -92,8 +92,22 @@ type IndexCheckSuccess struct {
 	TookMs           int64  `json:"took_ms"`
 }
 
+// MarshalJSON makes the scope of a negative public-search verdict explicit.
+// Derive it at serialization so saved results from older versions carry it too.
+func (s IndexCheckSuccess) MarshalJSON() ([]byte, error) {
+	type wireVerdict IndexCheckSuccess
+	evidence := "no_match"
+	if s.Indexed {
+		evidence = "matched"
+	}
+	return json.Marshal(struct {
+		wireVerdict
+		EvidenceStatus string `json:"evidence_status"`
+	}{wireVerdict: wireVerdict(s), EvidenceStatus: evidence})
+}
+
 // IndexCheckEngineOutcome marshals to either the success shape
-// {"indexed","match","matched_result_url","total_results","took_ms"} or
+// {"indexed","evidence_status","match","matched_result_url","total_results","took_ms"} or
 // {"error":{"code","message"}} — never a mix.
 type IndexCheckEngineOutcome struct {
 	// success is set when the engine produced a verdict.
@@ -491,7 +505,7 @@ func indexURLKeyFrom(raw string) (indexURLKey, bool) {
 		raw = "http://" + raw
 	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" {
+	if err != nil || u.Host == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return indexURLKey{}, false
 	}
 	host := strings.ToLower(u.Hostname())
@@ -520,23 +534,30 @@ func indexURLKeyFrom(raw string) (indexURLKey, bool) {
 
 	key := indexURLKey{host: host, path: path}
 	if u.RawQuery != "" {
+		values, err := url.ParseQuery(u.RawQuery)
+		if err != nil {
+			return indexURLKey{}, false
+		}
 		key.hasQuery = true
-		key.query = canonicalIndexQuery(u.Query())
+		key.query = canonicalIndexQuery(values)
 	}
 	return key, true
 }
 
-// canonicalIndexQuery renders decoded query parameters as sorted "k=v" pairs,
-// matching the contract's "有 query 时参数排序后须相等" rule.
+var indexQueryDelimiterEscaper = strings.NewReplacer("%", "%25", "&", "%26", "=", "%3D")
+
+// canonicalIndexQuery sorts decoded query parameters while preserving pair
+// boundaries when a name or value itself contains an encoded delimiter.
 func canonicalIndexQuery(values url.Values) string {
 	pairs := make([]string, 0, len(values))
 	for name, vs := range values {
+		name = indexQueryDelimiterEscaper.Replace(name)
 		if len(vs) == 0 {
 			pairs = append(pairs, name+"=")
 			continue
 		}
 		for _, v := range vs {
-			pairs = append(pairs, name+"="+v)
+			pairs = append(pairs, name+"="+indexQueryDelimiterEscaper.Replace(v))
 		}
 	}
 	sort.Strings(pairs)

@@ -461,6 +461,7 @@ func (m *IndexJobManager) hydrateRestoredJob(st *jobState) error {
 	}
 	st.job.URLs = meta.URLs
 	st.job.Completed, st.job.Indexed, st.job.NotIndexed, st.job.Failed = 0, 0, 0, 0
+	st.job.ErrorURLs = 0
 	for _, row := range rows {
 		if !done[row.URL] {
 			done[row.URL] = true
@@ -1226,6 +1227,12 @@ func (m *IndexJobManager) rowIndexed(row IndexCheckURLResult) bool {
 
 func (m *IndexJobManager) countResult(st *jobState, row IndexCheckURLResult) {
 	st.job.Completed++
+	for _, outcome := range row.Engines {
+		if _, err := outcome.Verdict(); err != nil {
+			st.job.ErrorURLs++
+			break
+		}
+	}
 	if m.rowFailed(row) {
 		st.job.Failed++
 	} else if m.rowIndexed(row) {

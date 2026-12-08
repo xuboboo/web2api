@@ -46,6 +46,7 @@ type indexJobView struct {
 	Indexed     int        `json:"indexed"`
 	NotIndexed  int        `json:"not_indexed"`
 	Failed      int        `json:"failed"`
+	ErrorURLs   int        `json:"error_urls,omitempty"`
 	Retrying    int        `json:"retrying"`
 	WaitSeconds int        `json:"wait_seconds,omitempty"`
 	ETASeconds  int64      `json:"eta_seconds,omitempty"`
@@ -242,6 +243,7 @@ func (s *Server) jobViewData(job *IndexJob) indexJobView {
 		Indexed:     job.Indexed,
 		NotIndexed:  job.NotIndexed,
 		Failed:      job.Failed,
+		ErrorURLs:   job.ErrorURLs,
 		Retrying:    job.Retrying,
 		WaitSeconds: job.WaitSeconds,
 		IntervalMS:  interval.Milliseconds(),

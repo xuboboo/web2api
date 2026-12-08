@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"path"
+	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/sirupsen/logrus"
 	"github.com/xuboboo/web2api/core"
@@ -39,8 +42,8 @@ func (bing *Bing) CheckIndexed(ctx context.Context, targetURL string, runtime co
 	return verifyIndexByTitle(ctx, targetURL, runtime, results, err, core.FetchPageTitle, bing.Search)
 }
 
-// verifyIndexByTitle gives a URL miss one independent search phrase with a
-// bounded budget. Only a matching destination can overturn the URL verdict.
+// verifyIndexByTitle runs targeted headline probes within one deadline.
+// Prefer the article identifier when it can be paired with a title keyword.
 func verifyIndexByTitle(ctx context.Context, targetURL string, runtime core.Query, results []core.SearchResult, lookupErr error,
 	fetchTitle func(context.Context, string, core.Query) (string, bool),
 	search func(context.Context, core.Query) ([]core.SearchResult, error),
@@ -61,15 +64,46 @@ func verifyIndexByTitle(ctx context.Context, targetURL string, runtime core.Quer
 	if !ok || probeCtx.Err() != nil {
 		return results, lookupErr
 	}
-	query := core.IndexCheckQuery(title, runtime)
-	query.Site = target.Hostname()
-	candidates, err := core.SearchIndexVariant(probeCtx, query, search)
-	if err == nil {
+	for _, query := range bingIndexTitleQueries(target, title, runtime) {
+		if probeCtx.Err() != nil {
+			break
+		}
+		candidates, err := core.SearchIndexVariant(probeCtx, query, search)
+		if err != nil {
+			if probeCtx.Err() == nil && errors.Is(err, core.ErrSearchTimeout) {
+				continue
+			}
+			break
+		}
 		if _, found := core.IndexSERPContains(targetURL, candidates); found {
 			return candidates, nil
 		}
 	}
 	return results, lookupErr
+}
+
+var bingArticleID = regexp.MustCompile(`^([0-9]{6,})\.[[:alpha:]]+$`)
+var bingHeadlineKeyword = regexp.MustCompile(`[A-Za-z][A-Za-z0-9]{3,}`)
+
+func bingIndexTitleQueries(target *url.URL, title string, runtime core.Query) []core.Query {
+	host := target.Hostname()
+	full := core.IndexCheckQuery(title, runtime)
+	full.Site = host
+	var queries []core.Query
+	id := bingArticleID.FindStringSubmatch(path.Base(target.Path))
+	keyword := bingHeadlineKeyword.FindString(title)
+	if len(id) > 1 && keyword != "" {
+		queries = append(queries, core.IndexCheckQuery(`site:`+host+` "`+id[1]+`" `+keyword, runtime))
+	}
+	queries = append(queries, full)
+	if split := strings.IndexAny(title, "，,：:！!"); split >= 0 {
+		lead := strings.TrimSpace(strings.ReplaceAll(title[:split], `"`, " "))
+		if utf8.RuneCountInString(lead) >= 8 {
+			domain := strings.TrimPrefix(host, "www.")
+			queries = append(queries, core.IndexCheckQuery(`site:`+domain+` "`+lead+`"`, runtime))
+		}
+	}
+	return queries
 }
 
 func checkIndexVariants(ctx context.Context, targetURL string, runtime core.Query, search func(context.Context, core.Query) ([]core.SearchResult, error)) ([]core.SearchResult, error) {

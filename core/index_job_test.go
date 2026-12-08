@@ -528,6 +528,21 @@ func TestIndexJobRetryClassification(t *testing.T) {
 	}
 }
 
+func TestIndexJobCountsMixedEngineErrorsSeparately(t *testing.T) {
+	m := &IndexJobManager{}
+	st := &jobState{}
+	m.countResult(st, IndexCheckURLResult{Engines: map[string]IndexCheckEngineOutcome{
+		"baidu": {success: &IndexCheckSuccess{Indexed: true, Match: IndexMatchExact}},
+		"bing":  {err: &IndexCheckEngineError{Code: "search_timeout"}},
+	}})
+	m.countResult(st, IndexCheckURLResult{Engines: map[string]IndexCheckEngineOutcome{
+		"bing": {success: &IndexCheckSuccess{Match: IndexMatchNone}},
+	}})
+	if st.job.ErrorURLs != 1 || st.job.Failed != 0 || st.job.Indexed != 1 || st.job.NotIndexed != 1 || st.job.Completed != 2 {
+		t.Fatalf("unexpected mixed job counters: %+v", st.job)
+	}
+}
+
 func TestIndexJobCSV(t *testing.T) {
 	rows := []IndexCheckURLResult{
 		{URL: "https://example.test/1", Engines: map[string]IndexCheckEngineOutcome{

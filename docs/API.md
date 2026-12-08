@@ -182,6 +182,7 @@ HTTP 503，响应带 `Retry-After` 头（与 `retry_after_seconds` 同值）。�
       "engines": {
         "baidu": {
           "indexed": true,
+          "evidence_status": "matched",
           "match": "exact",
           "matched_result_url": "https://example.com/post-1",
           "total_results": 9,
@@ -206,7 +207,7 @@ HTTP 503，响应带 `Retry-After` 头（与 `retry_after_seconds` 同值）。�
 
 字段说明：
 
-- 成功单元：`indexed`（是否收录）、`match`（仅 `exact` / `none` 两种取值）、`matched_result_url`（命中的候选地址，`match=none` 时字段存在但为空串 `""`，解析方按空串判断即可）、`total_results`（SERP 内 organic 条数）、`took_ms`（该单元耗时）。
+- 成功单元：`evidence_status` 为 `matched`（公开搜索结果中找到目标地址）或 `no_match`（本次查询候选中未匹配，索引状态未知）。`indexed` 保留为兼容字段，`false` 表示本次未命中。`match` 为 `exact` 或 `none`，`matched_result_url` 提供命中地址，未命中时为空串。`total_results` 为公开搜索结果中的自然结果数，`took_ms` 为该单元耗时。
 - 百度默认用页面标题检索，并在返回的候选结果里按标题相似度和可注册域名匹配。标题抓取失败时回退到 URL 短语检索。命中地址可能使用同站的移动子域。百度改写标题、命中结果排名靠后时，本次可能返回 `false`。`indexed` 表示本次检索的匹配结果，官方收录状态以搜索引擎站长平台为准。
 - 失败单元：`error.code` / `error.message`，错误码与搜索端点同表（见 §7.2），例如 `blocked`、`captcha_detected`、`circuit_open`、`not_implemented`。
 - `meta.units = len(urls) × len(engines)`，即本次请求的 unit 总数（计费口径为**实扣**：带 `error` 的单元不扣费）。
@@ -326,6 +327,7 @@ curl "{BASE}/v1/index/check?url=https%3A%2F%2Fexample.com%2F&engines=360" \
 | `not_indexed` | 至少一个引擎完成查询，且没有命中的行数 |
 | `failed` | 所有引擎都失败的行数 |
 | `retrying` | 等待重试的行数 |
+| `error_urls` | 至少一个引擎查询失败的 URL 数，包含其他引擎已返回结果的 URL。为零或历史任务未记录此统计时可省略。 |
 | `progress` / `wait_seconds` / `eta_seconds` | 服务端报告的进度、当前等待秒数、预计剩余秒数。等待时间和 ETA 字段可能省略，是否结束以 `status` 为准 |
 
 即使任务状态是 `done`，也应检查每行的引擎结果。存在部分引擎失败时，`failed` 行数可以为 0。
