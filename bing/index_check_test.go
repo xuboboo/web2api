@@ -144,6 +144,32 @@ func TestVerifyIndexByTitleContinuesAfterProbeTimeout(t *testing.T) {
 	}
 }
 
+func TestVerifyIndexByTitlePreservesIncompleteLookupErrors(t *testing.T) {
+	const target = "https://www.onlinedown.net/article/10049927.htm"
+	const title = "NVDRIVER启动Windows版，GTX750到RTX50的4项限制"
+	other := core.SearchResult{URL: "https://www.onlinedown.net/article/10049926.htm"}
+	for _, probeErr := range []error{core.ErrCaptcha, core.ErrSearchTimeout} {
+		t.Run(probeErr.Error(), func(t *testing.T) {
+			calls := 0
+			_, err := verifyIndexByTitle(t.Context(), target, core.Query{}, []core.SearchResult{other}, nil,
+				func(context.Context, string, core.Query) (string, bool) { return title, true },
+				func(_ context.Context, _ core.Query) ([]core.SearchResult, error) {
+					calls++
+					if calls == 1 {
+						return nil, probeErr
+					}
+					return []core.SearchResult{other}, nil
+				})
+			if !errors.Is(err, probeErr) {
+				t.Fatalf("incomplete lookup = %v, want %v", err, probeErr)
+			}
+			if probeErr == core.ErrCaptcha && calls != 1 {
+				t.Fatalf("searched %d times after captcha, want 1", calls)
+			}
+		})
+	}
+}
+
 // TestBingIndexQueryStripsScheme locks in bing's SERP query form: the scheme
 // is dropped because cn.bing.com mis-parses "https://" as a keyword (10-site
 // probe: full URL hit 4/10 vs scheme-less 7/10). No "url:" operator either.

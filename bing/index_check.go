@@ -65,15 +65,18 @@ func verifyIndexByTitle(ctx context.Context, targetURL string, runtime core.Quer
 		return results, lookupErr
 	}
 	for _, query := range bingIndexTitleQueries(target, title, runtime) {
-		if probeCtx.Err() != nil {
-			break
+		if err := probeCtx.Err(); err != nil {
+			return results, err
 		}
 		candidates, err := core.SearchIndexVariant(probeCtx, query, search)
 		if err != nil {
+			// An incomplete title search can still be recovered by a later
+			// exact hit. Without one it cannot confirm a miss.
+			lookupErr = err
 			if probeCtx.Err() == nil && errors.Is(err, core.ErrSearchTimeout) {
 				continue
 			}
-			break
+			return results, lookupErr
 		}
 		if _, found := core.IndexSERPContains(targetURL, candidates); found {
 			return candidates, nil
