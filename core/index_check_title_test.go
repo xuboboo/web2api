@@ -161,6 +161,52 @@ func TestBaiduTitleMatchDoesNotConfuseAdjacentArticles(t *testing.T) {
 	}
 }
 
+func TestBaiduVerifiesMIPRedirectWithoutTitleEvidence(t *testing.T) {
+	const target = "https://www.onlinedown.net/soft/20272226.htm"
+	const mip = "https://mip.onlinedown.net/soft/20272226.htm"
+	for _, tc := range []struct {
+		name, candidate, location, target string
+		wantLookup, indexed               bool
+		ad, disabled                      bool
+	}{
+		{name: "redirects to input", candidate: mip, location: target, target: target, wantLookup: true, indexed: true},
+		{name: "redirects to nearby page", candidate: mip, location: strings.Replace(target, "20272226", "20272227", 1), target: target, wantLookup: true},
+		{name: "drops requested query", candidate: mip + "?id=2", location: target, target: target + "?id=2", wantLookup: true},
+		{name: "redirect restores requested query", candidate: mip, location: target + "?id=2", target: target + "?id=2", wantLookup: true, indexed: true},
+		{name: "redirects to another domain", candidate: mip, location: "https://example.com/soft/20272226.htm", target: target, wantLookup: true},
+		{name: "no redirect", candidate: mip, target: target, wantLookup: true},
+		{name: "same title at neighboring MIP URL", candidate: strings.Replace(mip, "20272226", "20272227", 1), target: target},
+		{name: "unrelated MIP domain", candidate: "https://mip.example.com/soft/20272226.htm", target: target},
+		{name: "sponsored result", candidate: mip, location: target, target: target, ad: true},
+		{name: "other engines", candidate: mip, location: target, target: target, disabled: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			opts := IndexResolveOptions{
+				verifyMIPRedirect: !tc.disabled,
+				Query:             Query{ProxyURL: "http://proxy.example.com:8080"},
+				Fetch: func(_ context.Context, candidate string, q Query) (*http.Response, error) {
+					calls++
+					if candidate != tc.candidate || !q.GuardPrivateNetworks || q.ProxyURL != "" {
+						t.Fatalf("unexpected candidate or unguarded publisher lookup: candidate=%q guard=%v", candidate, q.GuardPrivateNetworks)
+					}
+					resp := &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: http.NoBody}
+					if tc.location != "" {
+						resp.StatusCode = http.StatusMovedPermanently
+						resp.Header.Set("Location", tc.location)
+					}
+					return resp, nil
+				},
+			}
+			got := EvaluateIndexSERP(t.Context(), tc.target, []SearchResult{{URL: tc.candidate, Ad: tc.ad}}, opts)
+			if got.Indexed != tc.indexed || (got.Indexed && got.MatchedResultURL != tc.candidate) ||
+				(calls == 1) != tc.wantLookup || calls > 1 {
+				t.Fatalf("verdict=%+v requests=%d, want indexed=%v lookup=%v", got, calls, tc.indexed, tc.wantLookup)
+			}
+		})
+	}
+}
+
 func TestBaiduTitleMatchReusesRedirectAndRejectsSiblingHost(t *testing.T) {
 	const target = "https://www.example.test/article/1.htm"
 	const title = "一篇测试文章的完整标题"

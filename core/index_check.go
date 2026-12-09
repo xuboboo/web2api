@@ -193,14 +193,14 @@ type IndexCheckResponse struct {
 	Meta      IndexCheckMeta        `json:"meta"`
 }
 
-// IndexCheckFetcher performs one opaque-redirect lookup. It mirrors the
+// IndexCheckFetcher performs one result-redirect lookup. It mirrors the
 // rawClickRequest signature so the production fetcher can be swapped in tests.
-type IndexCheckFetcher func(ctx context.Context, wrappedURL string, q Query) (*http.Response, error)
+type IndexCheckFetcher func(ctx context.Context, resultURL string, q Query) (*http.Response, error)
 
-// indexRedirectFetch is the production opaque-redirect fetcher; tests swap it.
+// indexRedirectFetch is the production result-redirect fetcher; tests swap it.
 var indexRedirectFetch IndexCheckFetcher = rawClickRequest
 
-// indexResolveTimeout bounds one wrapped-link redirect lookup.
+// indexResolveTimeout bounds one result-redirect lookup.
 const indexResolveTimeout = 3 * time.Second
 
 // IndexResolveOptions tunes candidate resolution inside EvaluateIndexSERP.
@@ -208,7 +208,7 @@ type IndexResolveOptions struct {
 	// Query carries proxy/TLS settings for the redirect lookup (the same
 	// settings the SERP fetch used).
 	Query Query
-	// Fetch overrides the opaque-redirect fetcher; nil uses production.
+	// Fetch overrides the result-redirect fetcher; nil uses production.
 	// Test-only hook so unit tests never touch the network.
 	Fetch IndexCheckFetcher
 	// TitleMatch marks a SERP fetched using the target page title. Similar
@@ -217,6 +217,8 @@ type IndexResolveOptions struct {
 	// Title overrides the cached page title (tests, and engines that already
 	// hold the probe phrase). Empty means "fetch from cache".
 	Title string
+	// verifyMIPRedirect enables verification of Baidu's MIP result URLs.
+	verifyMIPRedirect bool
 }
 
 // TitleProbeEngine is implemented by engines whose index check searches the
@@ -258,20 +260,23 @@ func EvaluateIndexSERP(ctx context.Context, targetURL string, results []SearchRe
 		fetch = indexRedirectFetch
 	}
 	resolvedCache := map[string]string{}
-	resolve := func(candidate string) string {
+	resolve := func(lookupCtx context.Context, candidate string, q Query) string {
 		resolved, ok := resolvedCache[candidate]
 		if !ok {
-			if dest, err := resolveOpaqueIndexRedirect(ctx, candidate, opts.Query, fetch); err == nil {
+			if dest, err := resolveIndexRedirect(lookupCtx, candidate, q, fetch); err == nil {
 				resolved = dest
 			}
 			resolvedCache[candidate] = resolved
 		}
 		return resolved
 	}
+	resolveOpaque := func(candidate string) string {
+		return resolve(ctx, candidate, opts.Query)
+	}
 
 	// Try title candidates first. A duplicate headline still needs URL evidence.
 	if opts.TitleMatch {
-		if candidate, found := matchIndexResultTitle(ctx, targetURL, target, results, opts, resolve); found {
+		if candidate, found := matchIndexResultTitle(ctx, targetURL, target, results, opts, resolveOpaque); found {
 			verdict.Indexed = true
 			verdict.Match = IndexMatchExact
 			verdict.MatchedResultURL = candidate
@@ -280,22 +285,44 @@ func EvaluateIndexSERP(ctx context.Context, targetURL string, results []SearchRe
 	}
 
 	// Resolve remaining opaque links, reusing work from the title pass.
+	// A verified MIP redirect supplies URL evidence even if the title has changed.
+	var mipCtx context.Context
 	for _, r := range results {
 		if r.Ad || r.URL == "" {
 			continue
 		}
 		candidate := unwrapIndexCandidateOffline(r.URL)
-		if !isOpaqueWrappedIndexURL(candidate) {
+		if isOpaqueWrappedIndexURL(candidate) {
+			candidate = resolveOpaque(candidate)
+			if key, ok := indexURLKeyFrom(candidate); ok && indexURLsMatch(target, key) {
+				verdict.Indexed = true
+				verdict.Match = IndexMatchExact
+				verdict.MatchedResultURL = candidate
+				return verdict
+			}
+		}
+		if !opts.verifyMIPRedirect {
 			continue
 		}
-		resolved := resolve(candidate)
-		if resolved == "" {
+		key, ok := indexURLKeyFrom(candidate)
+		domain, mip := strings.CutPrefix(key.host, "mip.")
+		if !ok || !mip || domain != indexHostAlias(target.host) || key.path != target.path {
 			continue
 		}
-		if key, ok := indexURLKeyFrom(resolved); ok && indexURLsMatch(target, key) {
+		if mipCtx == nil {
+			var cancel context.CancelFunc
+			mipCtx, cancel = context.WithTimeout(ctx, indexResolveTimeout)
+			defer cancel()
+		}
+		if mipCtx.Err() != nil {
+			continue
+		}
+		// Resolve publisher URLs directly with the public-address dial guard.
+		resolved := resolve(mipCtx, candidate, guardedTitleProbeQuery(opts.Query))
+		if dest, ok := indexURLKeyFrom(resolved); ok && indexURLsMatch(target, dest) {
 			verdict.Indexed = true
 			verdict.Match = IndexMatchExact
-			verdict.MatchedResultURL = resolved
+			verdict.MatchedResultURL = candidate
 			return verdict
 		}
 	}
@@ -614,16 +641,12 @@ func isOpaqueWrappedIndexURL(raw string) bool {
 	return path == "/link" || strings.HasPrefix(path, "/link?")
 }
 
-// resolveOpaqueIndexRedirect follows one opaque engine redirect and returns the
-// destination. It reuses the raw-click request machinery (fingerprint TLS
-// profile, proxy support, no redirect following) and reads the Location
-// header. Sogou's 200+JS interstitial is resolved in-engine during Search, so
-// a response without Location is treated as a failure and the caller keeps the
-// wrapper.
-func resolveOpaqueIndexRedirect(ctx context.Context, wrapped string, q Query, fetch IndexCheckFetcher) (string, error) {
+// resolveIndexRedirect reads the Location header from one result URL without
+// visiting the destination. Sogou's 200+JS interstitial is resolved during Search.
+func resolveIndexRedirect(ctx context.Context, candidate string, q Query, fetch IndexCheckFetcher) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, indexResolveTimeout)
 	defer cancel()
-	resp, err := fetch(ctx, wrapped, q)
+	resp, err := fetch(ctx, candidate, q)
 	if err != nil {
 		return "", err
 	}
@@ -635,7 +658,7 @@ func resolveOpaqueIndexRedirect(ctx context.Context, wrapped string, q Query, fe
 	if !ok {
 		return "", fmt.Errorf("wrapped link resolve: HTTP %d without redirect", resp.StatusCode)
 	}
-	dest, err := resolveRedirectURL(wrapped, location)
+	dest, err := resolveRedirectURL(candidate, location)
 	if err != nil {
 		return "", err
 	}
@@ -862,9 +885,10 @@ func runIndexCheckUnit(ctx context.Context, rs *ResilientSearcher, engine Search
 			outcome = indexCheckErrorOutcome(ctx, err)
 		} else {
 			success := EvaluateIndexSERP(ctx, url, serp, IndexResolveOptions{
-				Query:      runtimeQ,
-				TitleMatch: titleMatch && runtimeQ.indexProbeTitle != "",
-				Title:      runtimeQ.indexProbeTitle,
+				Query:             runtimeQ,
+				TitleMatch:        titleMatch && runtimeQ.indexProbeTitle != "",
+				Title:             runtimeQ.indexProbeTitle,
+				verifyMIPRedirect: engine.Name() == "baidu",
 			})
 			outcome = IndexCheckEngineOutcome{success: &success}
 		}
