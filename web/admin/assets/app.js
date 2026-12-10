@@ -3381,10 +3381,13 @@
 
     /* 左:参数表单(仅真实控件:urls + engines,请求体 { urls, engines }) */
     var urlsTa = el('textarea', {
+      id: 'pg-urls',
       class: 'input pg-textarea',
-      'aria-label': 'URL 列表',
-      placeholder: '每行一个 URL,最多 5000 条;超过 20 条自动转后台任务\nhttps://example.com/blog/post-1\nhttps://example.com/blog/post-2'
+      'aria-describedby': 'pg-url-hint pg-url-error',
+      spellcheck: 'false',
+      placeholder: 'https://example.com/blog/post-1\nhttps://example.com/blog/post-2'
     });
+    var urlError = el('div', { id: 'pg-url-error', class: 'form-err', 'aria-live': 'polite' });
     var urlCount = el('span', { class: 'pg-count-num', text: '0 / 5000' });
     var countHint = el('span', { text: '0 条 URL × 4 个引擎 = 0 组检测' });
     var countRow = el('div', { class: 'pg-count' }, countHint, urlCount);
@@ -3397,13 +3400,25 @@
       return n;
     }
     function updateCount() {
-      var lines = urlsTa.value.split('\n').filter(function (l) { return l.trim() !== ''; });
+      var input = parseUrls();
       var ec = checkedEngineCount();
-      urlCount.textContent = lines.length + ' / 5000';
-      var over = lines.length > 5000;
-      urlCount.className = 'pg-count-num' + (over ? ' over' : '');
-      urlCount.parentElement.classList.toggle('over', over);
-      countHint.textContent = lines.length + ' 条 URL × ' + ec + ' 个引擎 = ' + (lines.length * ec) + ' 组检测';
+      var over = input.count > 5000;
+      var invalid = input.invalid;
+      urlCount.textContent = input.count + ' / 5000';
+      countRow.classList.toggle('over', over);
+      countHint.textContent = (invalid.length ? '有效 ' : '') + input.urls.length +
+        ' 条 URL × ' + ec + ' 个引擎 = ' + (input.urls.length * ec) + ' 组检测';
+      var errors = [];
+      if (invalid.length) {
+        var lines = '第 ' + invalid.slice(0, 5).join('、') + ' 行';
+        if (invalid.length > 5) lines += '等 ' + invalid.length + ' 行';
+        errors.push(lines + '的 URL 格式有误，请检查后再提交。');
+      }
+      if (over) errors.push('单次最多输入 5000 条 URL。');
+      var message = errors.join(' ');
+      if (urlError.textContent !== message) urlError.textContent = message;
+      urlsTa.setAttribute('aria-invalid', String(Boolean(message)));
+      return input;
     }
     urlsTa.addEventListener('input', function () {
       updateCount();
@@ -3466,9 +3481,11 @@
       el('div', { class: 'card-head' }, el('h2', { class: 'card-title', text: '收录判定' })),
       el('div', { class: 'card-body' },
         el('div', { class: 'field' },
-          el('label', { class: 'field-label', text: 'URL 列表(每行一个,1–5000 条;>20 条转后台任务)' }),
+          el('label', { for: 'pg-urls', class: 'field-label', text: 'URL 列表' }),
+          el('div', { id: 'pg-url-hint', class: 'form-hint', text: '每行输入一个以 http:// 或 https:// 开头的完整网址，最多 5000 条。' }),
           urlsTa,
-          countRow),
+          countRow,
+          urlError),
         el('div', { class: 'field' },
           el('label', { class: 'field-label', text: '检测引擎' }),
           checksBox,
@@ -3555,10 +3572,31 @@
       copyText(buildCurl());
     });
 
+    function isPlaygroundUrl(value) {
+      // The browser URL parser repairs missing slashes, backslashes and some
+      // whitespace. Validate the original input because that is what we send.
+      var authority = /^https?:\/\/([^/?#]+)/i.exec(value);
+      if (!authority || !authority[1].split(':')[0].replace(/\.$/, '').includes('.') ||
+          authority[1].includes('@') || /[\s\\]/.test(value) || /%(?![\da-f]{2})/i.test(value)) return false;
+      try {
+        var url = new URL(value);
+        var labels = url.hostname.replace(/\.$/, '').split('.');
+        // Go's url.ParseQuery rejects unescaped semicolons.
+        return labels.length > 1 && labels.every(Boolean) && !url.search.includes(';');
+      } catch (_) {
+        return false;
+      }
+    }
+
     function parseUrls() {
-      return urlsTa.value.split('\n')
-        .map(function (l) { return l.trim(); })
-        .filter(function (l) { return l !== ''; });
+      var urls = [], invalid = [];
+      urlsTa.value.split('\n').forEach(function (line, i) {
+        var value = line.trim();
+        if (!value) return;
+        if (isPlaygroundUrl(value)) urls.push(value);
+        else invalid.push(i + 1);
+      });
+      return { urls: urls, invalid: invalid, count: urls.length + invalid.length };
     }
 
     function selectedEngines() {
@@ -3571,7 +3609,12 @@
 
     submitBtn.addEventListener('click', function () {
       hideFormErr();
-      var urls = parseUrls();
+      var input = updateCount();
+      if (input.invalid.length || input.count > 5000) {
+        urlsTa.focus();
+        return;
+      }
+      var urls = input.urls;
       var engines = selectedEngines();
       if (!urls.length) {
         showFormErr('请至少输入 1 条 URL(每行一个)。');
@@ -3580,18 +3623,6 @@
       }
       if (!engines.length) {
         showFormErr('请至少勾选 1 个检测引擎。');
-        return;
-      }
-      if (urls.length > 5000) {
-        showFormErr('单次最多 5000 条 URL,当前输入了 ' + urls.length + ' 条,请删减后重试。');
-        return;
-      }
-      var badUrl = urls.find(function (u) {
-        try { var p = new URL(u); return p.protocol !== 'http:' && p.protocol !== 'https:'; }
-        catch (e) { return true; }
-      });
-      if (badUrl) {
-        showFormErr('存在非法 URL,仅接受 http/https 绝对地址:' + badUrl.slice(0, 80));
         return;
       }
       if (pgState.running) cancelPlaygroundRun();
@@ -5913,10 +5944,19 @@ async def run():
       btn.setAttribute('aria-busy', 'true');
       fetchNotices().then(function (items) {
         if (!current(session)) return;
-        var list = el('ul', { class: 'notice-list' }, items.map(function (item) {
-          var title = el('strong', { text: item.title });
-          var status = el('span', { class: 'muted', text: item.acknowledged_at ? '已确认' : '未确认' });
-          var action = item.acknowledged_at ? null : el('button', {
+        var pending = items.filter(function (item) { return !item.acknowledged_at; });
+        var ordered = pending.concat(items.filter(function (item) { return item.acknowledged_at; }));
+        var remaining = pending.length;
+        var summary = el('p', { class: 'notice-summary', role: 'status' });
+        function updateSummary() {
+          summary.textContent = remaining ? remaining + ' 条待确认' : '全部已确认';
+        }
+        updateSummary();
+        var list = el('ul', { class: 'notice-list' }, ordered.map(function (item) {
+          var unread = !item.acknowledged_at;
+          var title = el('h3', { class: 'notice-title', text: item.title });
+          var status = el('span', { class: 'notice-status', text: unread ? '待确认' : '已确认' });
+          var action = !unread ? null : el('button', {
             class: 'btn btn-secondary btn-sm', type: 'button', text: '确认',
             'aria-label': '确认通知：' + item.title,
             onclick: function () {
@@ -5927,13 +5967,17 @@ async def run():
               api('POST', '/api/notices/' + encodeURIComponent(item.id) + '/ack', null, { skipAuthRedirect: true })
                 .then(function () {
                   if (!current(session)) return;
+                  refreshNotices();
+                  if (!action.isConnected) return;
                   status.textContent = '已确认';
+                  card.classList.remove('notice-pending');
+                  remaining--;
+                  updateSummary();
                   if (document.activeElement === action) {
                     status.setAttribute('tabindex', '-1');
-                    status.focus();
+                    status.focus({ preventScroll: true });
                   }
                   action.remove();
-                  refreshNotices();
                 })
                 .catch(function (error) {
                   if (current(session)) toast(error.message, 'error');
@@ -5946,13 +5990,19 @@ async def run():
                 });
             }
           });
-          return el('li', null, title, el('p', { text: item.body }),
+          var message = String(item.body || '').split(/(\bjob_[a-zA-Z0-9_]+\b)/g).map(function (part, i) {
+            return i % 2 ? el('code', { text: part }) : part;
+          });
+          var card = el('li', { class: 'notice-card' + (unread ? ' notice-pending' : '') },
+            el('div', { class: 'notice-card-head' }, title, status), el('p', { class: 'notice-message' }, message),
             el('div', { class: 'notice-meta' },
-              item.created_at ? el('time', { class: 'muted', datetime: item.created_at, text: fmtDateTime(item.created_at) }) : null,
-              el('div', { class: 'row-actions' }, status, action)));
+              item.created_at ? el('time', { datetime: item.created_at, text: fmtDateTime(item.created_at) }) : null, action));
+          return card;
         }));
-        var content = items.length ? list : emptyNode('暂无站内通知');
-        openModal({ title: '站内通知', body: el('div', { class: 'modal-body' }, content), wide: true });
+        var body = items.length ? el('div', { class: 'notice-body' }, summary,
+          el('div', { class: 'notice-scroll', role: 'region', 'aria-label': '通知列表', tabindex: '0' }, list)) :
+          emptyNode('暂无站内通知');
+        openModal({ title: '站内通知', className: 'notice-modal', body: body });
       }).catch(function (error) {
         if (current(session)) toast(error.message, 'error');
       }).finally(function () { btn.removeAttribute('aria-busy'); });
