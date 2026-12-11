@@ -1,5 +1,8 @@
 User-agent: *
-Disallow: /web-tool/console
+Disallow: /web-tool/console/
 Disallow: /web-tool/api/
 Disallow: /web-tool/v1/
 Disallow: /web-tool/mcp
+Allow: /web-tool/console/docs.html
+
+Sitemap: https://radar.ydsdoa.cn/web-tool/sitemap.xml
