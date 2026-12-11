@@ -14,7 +14,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23177E5B'/%3E%3Ccircle cx='27' cy='27' r='13.5' fill='%23FFFFFF'/%3E%3Cpath d='M20.5 27.5 25.5 32.5 34 22.5' fill='none' stroke='%23177E5B' stroke-width='5.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M37 37 47 47' stroke='%23FFFFFF' stroke-width='8' stroke-linecap='round'/%3E%3C/svg%3E">
 <script src="../assets/theme-boot.js?v=20261125"></script>
 <link rel="stylesheet" href="../assets/style.css?v=20261211seo">
-<link rel="stylesheet" href="../assets/changelog.css?v=20261211b">
+<link rel="stylesheet" href="../assets/changelog.css?v=20261211d">
 <noscript><style>.reveal,.reveal-hero{opacity:1 !important;transform:none !important}</style></noscript>
 </head>
 <body>
@@ -22,30 +22,32 @@
 <a class="brand" href="../" aria-label="Web2API 首页"><svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="var(--brand)"/><circle cx="27" cy="27" r="13.5" fill="#fff"/><path d="M20.5 27.5 25.5 32.5 34 22.5" fill="none" stroke="#177E5B" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M37 37 47 47" stroke="#fff" stroke-width="8" stroke-linecap="round"/></svg><span>Web2API</span></a>
 <nav class="nav-links" aria-label="页面导航"><a href="../">首页</a><a href="../status/">服务状态</a><a href="../console/docs.html">API 文档</a><a href="./" aria-current="page">更新日志</a><a href="https://github.com/xuboboo/web2api" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
 </div></header>
-<main id="main" class="wrap">
+<main id="main" class="wrap changelog-wrap">
 <section class="hero"><h1>更新日志</h1><p>记录 Web2API 的功能更新、体验优化、问题修复与使用公告。时间均为北京时间（UTC+8）。</p>
 </section>
-<section class="day"><div class="day-head"><h2>2026 年 12 月 11 日</h2><span class="weekday">周五</span></div><ul class="entries">
+<div class="changelog-layout"><div class="changelog-main">
+<section class="day" id="d2026-12-11"><div class="day-head"><h2>2026 年 12 月 11 日</h2><span class="weekday">周五</span></div><ul class="entries">
 <li class="entry"><time class="time">16:33</time><span class="tag notice">公告</span><div class="entry-body"><h3>补充了调用节奏说明</h3><p>明确区分「客户端自己控节奏」与「服务端全局限流」的职责：你的请求间隔保护自己的链路，引擎令牌桶保护整台机器的出口 IP，两者互补，不能互相替代。</p></div></li>
 <li class="entry"><time class="time">16:22</time><span class="tag new">新增</span><div class="entry-body"><h3>官网 SEO 基础设施上线</h3><p>首页和服务状态页新增 canonical、OG / Twitter 卡片与 JSON-LD 结构化数据；发布 sitemap.xml 并在 robots.txt 中允许公开 API 文档被抓取、继续屏蔽控制台与接口。</p></div></li>
 </ul></section>
-<section class="day"><div class="day-head"><h2>2026 年 12 月 10 日</h2><span class="weekday">周四</span></div><ul class="entries">
+<section class="day" id="d2026-12-10"><div class="day-head"><h2>2026 年 12 月 10 日</h2><span class="weekday">周四</span></div><ul class="entries">
 <li class="entry"><time class="time">15:18</time><span class="tag improve">优化</span><div class="entry-body"><h3>控制台通知与在线调试输入校验</h3><p>通知面板支持逐条确认，状态即时更新；在线调试在提交前校验 URL 格式，无效链接会直接提示，不再发起无意义请求。</p></div></li>
 <li class="entry"><time class="time">15:18</time><span class="tag fix">修复</span><div class="entry-body"><h3>百度 MIP 跳转与必应错误保留</h3><p>百度结果先核验 MIP 跳转再判定未收录，减少误报；必应标题探测失败时保留原始错误，不再被后续流程吞掉。</p></div></li>
 </ul></section>
-<section class="day"><div class="day-head"><h2>2026 年 12 月 8 日</h2><span class="weekday">周二</span></div><ul class="entries">
+<section class="day" id="d2026-12-08"><div class="day-head"><h2>2026 年 12 月 8 日</h2><span class="weekday">周二</span></div><ul class="entries">
 <li class="entry"><time class="time">15:38</time><span class="tag improve">优化</span><div class="entry-body"><h3>在线调试加载动画恢复</h3><p>后台任务等待期间保留骨架屏与状态文案，结果分批返回后平滑替换为表格，不再出现空白等待。</p></div></li>
 <li class="entry"><time class="time">14:45</time><span class="tag new">新增</span><div class="entry-body"><h3>收录结果增加证据状态</h3><p>单元结果新增 evidence_status（matched / no_match），并失败引擎单元可重试；必应查询在超时后具备恢复能力。</p></div></li>
 </ul></section>
-<section class="day"><div class="day-head"><h2>2026 年 12 月 1 日</h2><span class="weekday">周一</span></div><ul class="entries">
+<section class="day" id="d2026-12-01"><div class="day-head"><h2>2026 年 12 月 1 日</h2><span class="weekday">周一</span></div><ul class="entries">
 <li class="entry"><time class="time">09:35</time><span class="tag new">新增</span><div class="entry-body"><h3>MCP 小白入门文档</h3><p>正式上线「从零开始」MCP 指南：握手、工具列表、调用、关闭会话、Python 示例、Claude / Dify / n8n / LangChain 配置与常见错误表。</p></div></li>
 </ul></section>
-<section class="day"><div class="day-head"><h2>2026 年 11 月 30 日</h2><span class="weekday">周一</span></div><ul class="entries">
+<section class="day" id="d2026-11-30"><div class="day-head"><h2>2026 年 11 月 30 日</h2><span class="weekday">周一</span></div><ul class="entries">
 <li class="entry"><time class="time">23:41</time><span class="tag new">新增</span><div class="entry-body"><h3>防冷却调用规范</h3><p>发布经过实网验证的客户端调用策略：小批量、单引擎串行、随机间隔、提交前查引擎状态、503 / 验证码正确退避，并附可复制的 Python 骨架。</p></div></li>
 </ul></section>
-<section class="day"><div class="day-head"><h2>2026 年 11 月 29 日</h2><span class="weekday">周六</span></div><ul class="entries">
+<section class="day" id="d2026-11-29"><div class="day-head"><h2>2026 年 11 月 29 日</h2><span class="weekday">周六</span></div><ul class="entries">
 <li class="entry"><time class="time">22:22</time><span class="tag fix">修复</span><div class="entry-body"><h3>随机数失败即关闭与 URL 规范化加固</h3><p>API Key、会话 ID 等敏感随机值在 crypto/rand 失败时直接失败关闭，不再静默生成全零值；URL 规范化仅在解析成功时替换结果。</p></div></li>
 </ul></section>
+</div><aside class="changelog-aside"><div class="aside-card"><h2>本页导航</h2><nav><a href="#d2026-12-11">12-11 月</a><a href="#d2026-12-10">12-10 月</a><a href="#d2026-12-08">12-08 月</a><a href="#d2026-12-01">12-01 月</a><a href="#d2026-11-30">11-30 月</a><a href="#d2026-11-29">11-29 月</a></nav></div><div class="aside-card"><h2>分类说明</h2><ul class="legend"><li><i class="dot new"></i>新增功能</li><li><i class="dot improve"></i>体验优化 / 更新</li><li><i class="dot fix"></i>问题修复</li><li><i class="dot notice"></i>使用公告</li></ul></div></aside></div>
 </main>
 <footer class="foot"><div class="wrap">Web2API · 网站收录查询开放平台
 <nav aria-label="页脚导航"><a href="../">官网首页</a><a href="../status/">服务状态</a><a href="../console/docs.html">API 文档</a><a href="./">更新日志</a><a href="https://github.com/xuboboo/web2api" target="_blank" rel="noopener noreferrer">GitHub</a></nav>

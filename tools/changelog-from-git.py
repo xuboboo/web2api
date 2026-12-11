@@ -96,7 +96,9 @@ def collect(repo, since, zh_map):
 def render(groups):
     parts = []
     for date, block in groups.items():
-        parts.append('<section class="day"><div class="day-head"><h2>' + date + '</h2><span class="weekday">' + block["weekday"] + '</span></div><ul class="entries">')
+        y, mo, d = re.findall(r"\d+", date)[:3]
+        anchor = "d%s-%02d-%02d" % (y, int(mo), int(d))
+        parts.append('<section class="day" id="' + anchor + '"><div class="day-head"><h2>' + date + '</h2><span class="weekday">' + block["weekday"] + '</span></div><ul class="entries">')
         for time, cls, label, title, desc in block["items"]:
             parts.append('<li class="entry"><time class="time">' + time + '</time><span class="tag ' + cls + '">' + label + '</span><div class="entry-body"><h3>' + title + '</h3><p>' + desc + '</p></div></li>')
         parts.append("</ul></section>")
