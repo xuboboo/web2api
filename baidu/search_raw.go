@@ -6,17 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/PuerkitoBio/goquery"
 	"github.com/xuboboo/web2api/core"
 )
-
-func classifyBaiduRawHTML(body []byte) error {
-	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	return classifyBaiduDocument(doc)
-}
 
 // SearchRaw fetches a Baidu SERP over plain HTTP and parses it. It backs the
 // browser engine's fallback path and the CLI's raw mode.
@@ -42,19 +33,14 @@ func SearchRaw(ctx context.Context, query core.Query) (results []core.SearchResu
 	if err != nil {
 		return nil, err
 	}
-	htmlStatus := classifyBaiduRawHTML(body)
-	if htmlStatus != nil && !errors.Is(htmlStatus, core.ErrEmptyResult) {
-		return nil, htmlStatus
+	parsedResults, err := parseHTML(bytes.NewReader(body))
+	if errors.Is(err, core.ErrEmptyResult) {
+		return []core.SearchResult{}, nil
 	}
-
-	parsedResults, err := ParseHTML(bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	if len(parsedResults) == 0 {
-		if errors.Is(htmlStatus, core.ErrEmptyResult) {
-			return []core.SearchResult{}, nil
-		}
 		return nil, fmt.Errorf("%w: baidu raw search returned no parseable results", core.ErrParser)
 	}
 	if query.Start > 0 {

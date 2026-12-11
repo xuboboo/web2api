@@ -134,6 +134,8 @@ func (eng *So360) Search(ctx context.Context, query core.Query) ([]core.SearchRe
 		if raw, rawErr := SearchRaw(ctx, rawQuery); rawErr == nil && len(raw) > 0 {
 			core.Metrics().IncEngineDegraded("so360", "captcha_gate")
 			return raw, nil
+		} else if errors.Is(rawErr, core.ErrRateLimited) {
+			return nil, rawErr
 		}
 	}
 
@@ -148,6 +150,8 @@ func (eng *So360) Search(ctx context.Context, query core.Query) ([]core.SearchRe
 			core.Metrics().IncEngineDegraded("so360", core.DegradedReason(err))
 			eng.logger.WithRequest(ctx).Info("360 browser path failed (%v); served %d results over HTTP", err, len(raw))
 			return raw, nil
+		} else if errors.Is(rawErr, core.ErrRateLimited) {
+			return nil, rawErr
 		}
 		eng.logger.WithRequest(ctx).Debug("360 raw fallback failed")
 	}

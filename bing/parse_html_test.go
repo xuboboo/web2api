@@ -82,6 +82,20 @@ func TestParseBingHTMLNoResults(t *testing.T) {
 	}
 }
 
+func TestParseBingHTMLBrokenOrganicRowWithValidAd(t *testing.T) {
+	t.Parallel()
+	const ad = `<li class="b_ad"><h2><a href="https://ads.example/">Sponsored</a></h2></li>`
+	const brokenRow = `<li class="b_algo"><h2><a href="#">Broken organic result</a></h2></li>`
+	rows, err := ParseHTML(strings.NewReader(`<ol id="b_results">` + brokenRow + ad + `</ol>`))
+	if !errors.Is(err, core.ErrParser) || len(rows) != 0 {
+		t.Fatalf("broken organic results: got %v, %v", rows, err)
+	}
+	rows, err = ParseHTML(strings.NewReader(`<ol id="b_results">` + ad + `</ol>`))
+	if err != nil || len(rows) != 1 || !rows[0].Ad {
+		t.Fatalf("ads-only SERP: got %v, %v", rows, err)
+	}
+}
+
 // Real Bing pages embed the no-results phrase in inline JS, /ck/a tokens differ
 // per page view for the same destination, and video rows link Bing's player.
 func TestParseBingHTMLScriptMarkerAndWrappedLinks(t *testing.T) {

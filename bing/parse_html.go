@@ -24,7 +24,7 @@ func ParseHTML(r io.Reader) ([]core.SearchResult, error) {
 	if pageStatus != nil {
 		return nil, pageStatus
 	}
-	return parseBingDocument(doc), nil
+	return parseBingDocument(doc)
 }
 
 func classifyBingDocument(doc *goquery.Document) error {
@@ -35,9 +35,10 @@ func classifyBingDocument(doc *goquery.Document) error {
 	})
 }
 
-func parseBingDocument(doc *goquery.Document) []core.SearchResult {
+func parseBingDocument(doc *goquery.Document) ([]core.SearchResult, error) {
 	var results []core.SearchResult
 	rank := core.NewRankState(0)
+	sawOrganic := false
 
 	doc.Find(Selectors.ResultItems).Each(func(_ int, item *goquery.Selection) {
 		isAd := item.Is(Selectors.Ads)
@@ -45,6 +46,7 @@ func parseBingDocument(doc *goquery.Document) []core.SearchResult {
 		if !isAd && !isOrganic {
 			return
 		}
+		sawOrganic = sawOrganic || (isOrganic && !isAd)
 
 		titleSelector := Selectors.Title
 		if isAd {
@@ -65,7 +67,10 @@ func parseBingDocument(doc *goquery.Document) []core.SearchResult {
 		}
 	})
 
-	return core.AttachFeaturesToFirstResult(core.DeduplicateResults(results), extractBingFeatures(doc))
+	if sawOrganic && core.CountOrganicResults(results) == 0 {
+		return nil, core.ErrParser
+	}
+	return core.AttachFeaturesToFirstResult(core.DeduplicateResults(results), extractBingFeatures(doc)), nil
 }
 
 // assembleBingRow validates an already-extracted Bing row and assigns ranks.
@@ -73,7 +78,7 @@ func parseBingDocument(doc *goquery.Document) []core.SearchResult {
 // only in how they pull title/href/desc out of the DOM.
 func assembleBingRow(href, title, desc, cite string, isAd bool, rank *core.RankState) (core.SearchResult, bool) {
 	url := strings.TrimSpace(href)
-	if url == "" || url == "#" || strings.HasPrefix(url, "javascript:") {
+	if !usableBingHref(url) {
 		return core.SearchResult{}, false
 	}
 	// /ck/a tokens change per page view, so the same result on two pages
@@ -95,6 +100,11 @@ func assembleBingRow(href, title, desc, cite string, isAd bool, rank *core.RankS
 		Ad:           isAd,
 		DisplayURL:   cite,
 	}, true
+}
+
+func usableBingHref(href string) bool {
+	href = strings.TrimSpace(href)
+	return href != "" && !strings.HasPrefix(href, "#") && !strings.HasPrefix(strings.ToLower(href), "javascript:")
 }
 
 // bingDocumentTitle reproduces the rod path's title fallback for goquery: the

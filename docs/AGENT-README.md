@@ -30,7 +30,7 @@
 | API key（Agent 常规身份） | `X-API-Key: sk-w2a-…` | 计费（配额内按次扣费） |
 | 管理员 JWT（MCP） | `Authorization: Bearer <token>`，必须含有效 `sid` 且持久化角色为 `admin` | 不计费；operator/viewer JWT 返回 403 `insufficient_role`；REST `/v1/*` 不接受 JWT |
 
-计费口径：`web_search` 每次调用计 1 次；`check_indexed` = `URL 数 × 引擎数` 次；`get_quota` / `list_engines` 免费。**按成功单元计费**：HTTP 200 完成后逐引擎核对响应信封，仅成功单元按次扣费；失败单元（`error` 字段，含 raw 模式 `not_implemented`）不计费；响应信封无法解析时按请求单元全额计费（兜底）；4xx / 429 / 503 不扣费。详见 [API.md §9](API.md)。
+`web_search` 每次调用计 1 次，`get_quota` / `list_engines` 免费。同步 `check_indexed` 完成后按成功引擎单元扣费，带 `error` 字段的单元不扣费。响应信封无法解析时按请求单元计费作为兜底。异步任务在返回 `202` 时按归一化去重后的 URL 数 × 引擎数计费。详见 [API.md §9](API.md)。
 
 ---
 
@@ -160,7 +160,7 @@ curl {BASE}/v1/quota -H "X-API-Key: sk-w2a-…"
 
 - **批量上限**：收录判定 ≤20 URL 同步返回；>20 条自动转服务端任务队列（202 + `job_id`，默认上限 5000，进度/结果/CSV 走 `/v1/index/check/jobs/{id}`）。`index_jobs.enabled=false` 可关闭队列，此时 >20 条返回 400 `TOO_MANY_URLS`。
 - **漏报语义**：四引擎均以 URL 为查询词检索前 10 条，已收录但排名靠后会漏报；`match="none"` 严格含义是"前 10 条里没有"，不等于"未收录"。建议多引擎交叉验证：任一引擎 `indexed=true` 即可确认已收录。（bing 早期 `url:` 操作符已因实测失效而停用。）
-- **raw 模式**：部署方若以 `server.raw_requests: true` 运行，收录判定每个单元返回 `not_implemented`（HTTP 仍 200、**不计费**）——遇到整批 `not_implemented` 请让部署方切回浏览器模式，而不是重试。
+- **raw 模式**支持百度、搜狗和 360 的收录查询。Bing 不可用。百度以 URL 作为检索词，可能漏掉浏览器模式通过标题查到的页面。
 - **协议版本**：MCP `protocolVersion` 为 `2025-06-18`（当前主流客户端的 legacy 握手）；对 2026-07-28 现代版客户端：服务器按 legacy 语义应答，现代请求头（`MCP-Protocol-Version`、`Mcp-Method` 等）会被忽略，不影响 tools/call。
 - **计费**：按成功单元计费——200 信封内引擎级失败单元不计费，响应信封无法解析时按请求单元全额计费（兜底）；4xx / 429 / 503 不扣费。配额是自托管场景的自我约束工具，免费额度/QPS 分级等商用策略未实现。
 

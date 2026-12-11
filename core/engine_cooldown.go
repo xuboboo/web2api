@@ -268,9 +268,15 @@ func (st *engineCooldownState) normalizeLocked(now time.Time, resetAfter time.Du
 
 // recordBlockLocked registers one interception: counter +1, cooldown for the
 // matching tier. Callers must hold the manager lock.
-func (st *engineCooldownState) recordBlockLocked(now time.Time, tier time.Duration) {
+func (st *engineCooldownState) recordBlockLocked(now time.Time, tier, retryDelay time.Duration) {
 	st.consecutiveBlocks++
-	st.until = now.Add(tier)
+	duration := tier
+	if retryDelay > duration {
+		duration = retryDelay
+	}
+	if until := now.Add(duration); until.After(st.until) {
+		st.until = until
+	}
 	st.reason = CooldownReasonNatural
 	st.stepDuration = tier
 	st.lastBlockAt = now
@@ -285,7 +291,7 @@ func (m *engineCooldownManager) RecordBlock(engine string, cause error) {
 	defer m.mu.Unlock()
 	now := m.now()
 	st.normalizeLocked(now, m.resetAfter(engine))
-	st.recordBlockLocked(now, m.tier(engine, st.consecutiveBlocks+1))
+	st.recordBlockLocked(now, m.tier(engine, st.consecutiveBlocks+1), upstreamRetryDelay(now, cause))
 	if cause != nil {
 		st.lastErrorAt = now
 	}
@@ -465,14 +471,16 @@ func (p *engineProbe) finish(err error) {
 	switch {
 	case err == nil:
 		// Probe succeeded: engine recovered.
-		st.until = time.Time{}
-		st.reason = ""
+		if !now.Before(st.until) {
+			st.until = time.Time{}
+			st.reason = ""
+		}
 	case IsProxyChallengeError(err):
 		// The resilient pipeline already recorded the block (RecordBlock runs
 		// inside searchWithProtection). Guarantee a tier is cooling in case the
 		// block was recorded by a path that bypassed it.
 		if st.until.IsZero() || !now.Before(st.until) {
-			st.recordBlockLocked(now, mgr.tier(p.engine, st.consecutiveBlocks+1))
+			st.recordBlockLocked(now, mgr.tier(p.engine, st.consecutiveBlocks+1), upstreamRetryDelay(now, err))
 		}
 	default:
 		// Probe incomplete (timeout / network error): postpone by the current
@@ -481,7 +489,9 @@ func (p *engineProbe) finish(err error) {
 		if duration <= 0 {
 			duration = mgr.tier(p.engine, 1)
 		}
-		st.until = now.Add(duration)
+		if until := now.Add(duration); until.After(st.until) {
+			st.until = until
+		}
 		if st.reason == "" {
 			st.reason = CooldownReasonNatural
 		}

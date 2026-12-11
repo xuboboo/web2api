@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 
@@ -102,6 +103,24 @@ func TestSearchWithProtection_RotatesProxyOnCaptcha(t *testing.T) {
 	}
 	if got := engine.attempts(); got != 2 {
 		t.Fatalf("expected engine called twice, got %d", got)
+	}
+}
+
+func TestSearchWithProtectionStopsOnRateLimitWithRetryAfter(t *testing.T) {
+	engine := &engineMock{name: "baidu", initialized: true}
+	engine.searchFn = func(context.Context, Query) ([]SearchResult, error) {
+		return nil, &upstreamRateLimitError{retryAfter: "2700"}
+	}
+	rs := tagPoolSearcher(t, engine, []ProxyEntryConfig{
+		{URL: "http://proxy1:8080", Tags: []string{"rot"}},
+		{URL: "http://proxy2:8080", Tags: []string{"rot"}},
+	})
+	_, _, meta, err := rs.SearchPrimary(t.Context(), engine, Query{Text: "limited"})
+	if !errors.Is(err, ErrRateLimited) || meta.Attempts != 1 || engine.searchCalls != 1 {
+		t.Fatalf("upstream 429 should stop the request: %v, attempts=%d calls=%d", err, meta.Attempts, engine.searchCalls)
+	}
+	if wait := rs.upstreamCooldownRetryAfter(engine.Name(), err); wait != 2700 {
+		t.Fatalf("cooldown wait=%d, want 2700", wait)
 	}
 }
 

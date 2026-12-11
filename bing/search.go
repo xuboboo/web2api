@@ -191,6 +191,11 @@ func (bing *Bing) parseResultElement(el *rod.Element, isAd bool, rank *core.Rank
 		bing.logger.Debug("Missing title")
 		return core.SearchResult{}, false
 	}
+	attribute, err := titleElem.Attribute("href")
+	if err != nil || attribute == nil || !usableBingHref(*attribute) {
+		bing.logger.Debug("Missing or invalid URL")
+		return core.SearchResult{}, false
+	}
 	href, err := titleElem.Property("href")
 	if err != nil {
 		bing.logger.Debug("Missing URL")
@@ -220,6 +225,10 @@ func (bing *Bing) parseResultElement(el *rod.Element, isAd bool, rank *core.Rank
 // Search executes a Bing web search and returns normalized search results.
 // It may return core.ErrCaptcha or core.ErrSearchTimeout.
 func (bing *Bing) Search(ctx context.Context, query core.Query) (results []core.SearchResult, err error) {
+	return bing.search(ctx, query, false)
+}
+
+func (bing *Bing) search(ctx context.Context, query core.Query, requireComplete bool) ([]core.SearchResult, error) {
 	bing.maybeRotateSession(ctx)
 	ctx = core.PrepareEngineContext(ctx, query, bing.Name())
 	scoped := *bing
@@ -269,6 +278,7 @@ func (bing *Bing) Search(ctx context.Context, query core.Query) (results []core.
 
 	searchResults := []core.SearchResult{}
 	var features []core.SerpFeature
+	var incomplete error
 	rank := core.NewRankStateAt(query.Start, query.Start+1)
 	pageQuery := query
 	for pagesFetched := 0; core.ShouldFetchResultPage(core.CountOrganicResults(searchResults), query.Limit, pagesFetched); pagesFetched++ {
@@ -286,6 +296,10 @@ func (bing *Bing) Search(ctx context.Context, query core.Query) (results []core.
 			// Keep earlier pages if a later one gets blocked.
 			if len(searchResults) == 0 {
 				return nil, err
+			}
+			if requireComplete {
+				incomplete = err
+				break
 			}
 			bing.logger.Warn("Pagination stopped at %s (%s); returning %d results", url, err, len(searchResults))
 			break
@@ -307,7 +321,7 @@ func (bing *Bing) Search(ctx context.Context, query core.Query) (results []core.
 		return searchResults, nil
 	}
 	deduped := core.LimitOrganicResults(searchResults, query.Limit)
-	return core.AttachFeaturesToFirstResult(deduped, features), nil
+	return core.AttachFeaturesToFirstResult(deduped, features), incomplete
 }
 
 // parsePage optionally loads url in the session tab, then waits for result rows
@@ -338,15 +352,29 @@ func (bing *Bing) parsePage(ctx context.Context, page *rod.Page, url string, loa
 	bing.logger.Info("Found %d result containers", len(resultElements))
 
 	results := []core.SearchResult{}
+	sawOrganic := false
 	for _, result := range resultElements {
 		isAd := bingElementMatches(result, Selectors.Ads)
 		isOrganic := bingElementMatches(result, Selectors.Results)
 		if !isAd && !isOrganic {
 			continue
 		}
+		sawOrganic = sawOrganic || (isOrganic && !isAd)
 		if srchRes, ok := bing.parseResultElement(result, isAd, rank); ok {
 			results = append(results, srchRes)
 		}
+	}
+	if sawOrganic && core.CountOrganicResults(results) == 0 {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if bing.checkCaptcha(page) {
+			return nil, core.ErrCaptcha
+		}
+		if bing.checkNoResults(page) {
+			return []core.SearchResult{}, nil
+		}
+		return nil, core.ErrParser
 	}
 	return results, nil
 }

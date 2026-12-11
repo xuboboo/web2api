@@ -2,7 +2,6 @@ package baidu
 
 import (
 	"errors"
-	"io"
 	"testing"
 
 	"github.com/xuboboo/web2api/core"
@@ -63,11 +62,7 @@ func TestBaiduClassifyRawHTML(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			body, err := io.ReadAll(testutil.ResponseFromFixture(t, tt.fixture).Body)
-			if err != nil {
-				t.Fatalf("read fixture body: %v", err)
-			}
-			err = classifyBaiduRawHTML(body)
+			_, err := parseHTML(testutil.ResponseFromFixture(t, tt.fixture).Body)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("expected %v for %s, got %v", tt.want, tt.fixture, err)
 			}

@@ -6,17 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/PuerkitoBio/goquery"
 	"github.com/xuboboo/web2api/core"
 )
-
-func classifySogouRawHTML(body []byte) error {
-	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	return classifySogouDocument(doc)
-}
 
 // SearchRaw fetches a Sogou SERP over plain HTTP and parses it. It backs the
 // browser engine's fallback path: Sogou sometimes challenges the headless
@@ -40,19 +31,14 @@ func SearchRaw(ctx context.Context, query core.Query) ([]core.SearchResult, erro
 		return nil, err
 	}
 
-	htmlStatus := classifySogouRawHTML(body)
-	if htmlStatus != nil && !errors.Is(htmlStatus, core.ErrEmptyResult) {
-		return nil, htmlStatus
+	parsed, err := parseHTML(bytes.NewReader(body))
+	if errors.Is(err, core.ErrEmptyResult) {
+		return []core.SearchResult{}, nil
 	}
-
-	parsed, err := ParseHTML(bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	if len(parsed) == 0 {
-		if errors.Is(htmlStatus, core.ErrEmptyResult) {
-			return []core.SearchResult{}, nil
-		}
 		return nil, fmt.Errorf("%w: sogou raw search returned no parseable results", core.ErrParser)
 	}
 

@@ -970,7 +970,7 @@ func TestAuthAnyMCPChargesEngineOKUnits(t *testing.T) {
 			"results": []map[string]any{
 				{"url": "https://a.example.com/", "engines": map[string]any{
 					"baidu": map[string]any{"indexed": true, "match": "none", "matched_result_url": "", "total_results": 3, "took_ms": 12},
-					"sogou": map[string]any{"error": map[string]any{"code": 503, "message": "engine_cooldown"}},
+					"sogou": map[string]any{"error": map[string]any{"code": "parser_failure", "message": "parser failure"}},
 				}},
 			},
 		}

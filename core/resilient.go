@@ -212,11 +212,14 @@ func (rs *ResilientSearcher) searchWithProtectionCfg(ctx context.Context, engine
 	lastProxyURL := ""
 	runOnce := func() RetryResult {
 		return RetryableSearch(ctx, retryCfg, engine.Name(), func(callCtx context.Context) ([]SearchResult, error) {
+			var limiterWait time.Duration
 			limiter := engine.GetRateLimiter()
 			if limiter != nil {
+				waitingSince := time.Now()
 				if err := limiter.Wait(callCtx); err != nil {
 					return nil, normalizeLimiterWaitErr(callCtx, err)
 				}
+				limiterWait = time.Since(waitingSince)
 			}
 
 			attemptQuery := q
@@ -244,7 +247,15 @@ func (rs *ResilientSearcher) searchWithProtectionCfg(ctx context.Context, engine
 			lastProxyURL = proxyURL
 
 			requestCtx := proxyRequestContext(callCtx, engine.Name(), attemptQuery)
+			engineStarted := time.Now()
 			results, err := invokeEngine(requestCtx, engine, attemptQuery)
+			if logrus.IsLevelEnabled(logrus.DebugLevel) {
+				WithRequest(requestCtx).WithFields(logrus.Fields{
+					"rate_wait_ms":  limiterWait.Milliseconds(),
+					"engine_run_ms": time.Since(engineStarted).Milliseconds(),
+					"ok":            err == nil,
+				}).Debug("Engine attempt completed")
+			}
 
 			if reportToRegistry {
 				rs.reportProxyAttempt(engineCtx, proxyURL, err)
@@ -267,7 +278,7 @@ func (rs *ResilientSearcher) searchWithProtectionCfg(ctx context.Context, engine
 	result := runOnce()
 	attemptMeta.Attempts = 1
 
-	// On a captcha/block/rate-limit (non-retryable inside RetryableSearch), if
+	// On a captcha/block (non-retryable inside RetryableSearch), if
 	// the tag pool has another healthy proxy, deprioritize the burned one and
 	// retry once with the next. Tag-pool only - direct/request-url/global can't
 	// rotate.
@@ -276,6 +287,7 @@ func (rs *ResilientSearcher) searchWithProtectionCfg(ctx context.Context, engine
 		policy.Tag != "" &&
 		rs.proxyRegistry != nil &&
 		IsProxyChallengeError(result.Err) &&
+		!errors.Is(result.Err, ErrRateLimited) &&
 		rs.proxyRegistry.HealthyCountForTag(policy.Tag) >= 2 &&
 		ctx.Err() == nil
 	if canRotateChallengedProxy {
@@ -284,7 +296,7 @@ func (rs *ResilientSearcher) searchWithProtectionCfg(ctx context.Context, engine
 			Debug("Challenged proxy rotated out, retrying once with next proxy")
 		result = runOnce()
 		attemptMeta.Attempts = 2
-	} else if result.Err != nil && IsProxyChallengeError(result.Err) && strings.TrimSpace(lastProxyURL) != "" {
+	} else if result.Err != nil && IsProxyChallengeError(result.Err) && !errors.Is(result.Err, ErrRateLimited) && strings.TrimSpace(lastProxyURL) != "" {
 		WithRequestEngine(ctx, engine.Name()).WithError(result.Err).
 			WithField("proxy", MaskProxyURL(lastProxyURL)).
 			Info("single proxy challenged and cannot rotate; configure proxies.entries with 2+ IPs")
@@ -387,6 +399,21 @@ func (rs *ResilientSearcher) EngineCooldownStatus(engine string) EngineCooldownS
 		return EngineCooldownStatus{}
 	}
 	return rs.cdManager.Status(engine)
+}
+
+// upstreamCooldownRetryAfter reports the same wait on the triggering raw 429
+// that later requests see when they reach the cooldown gate.
+func (rs *ResilientSearcher) upstreamCooldownRetryAfter(engine string, err error) int {
+	var rateLimit *upstreamRateLimitError
+	if rs.cdManager == nil || !errors.As(err, &rateLimit) {
+		return 0
+	}
+	status := rs.cdManager.Status(engine)
+	wait := status.Until.Sub(rs.cdManager.now())
+	if !status.InCooldown || wait <= 0 {
+		return 0
+	}
+	return int((wait + time.Second - 1) / time.Second)
 }
 
 // ResetCooldown force-recovers an engine's cooldown (强制恢复).

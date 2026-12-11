@@ -132,6 +132,8 @@ func (baid *Baidu) Search(ctx context.Context, query core.Query) ([]core.SearchR
 		if raw, rawErr := SearchRaw(ctx, rawQuery); rawErr == nil && len(raw) > 0 {
 			core.Metrics().IncEngineDegraded("baidu", "captcha_gate")
 			return raw, nil
+		} else if errors.Is(rawErr, core.ErrRateLimited) {
+			return nil, rawErr
 		}
 	}
 
@@ -146,6 +148,8 @@ func (baid *Baidu) Search(ctx context.Context, query core.Query) ([]core.SearchR
 			core.Metrics().IncEngineDegraded("baidu", core.DegradedReason(err))
 			baid.logger.WithRequest(ctx).Info("baidu browser path failed (%v); served %d results over HTTP", err, len(raw))
 			return raw, nil
+		} else if errors.Is(rawErr, core.ErrRateLimited) {
+			return nil, rawErr
 		}
 	}
 	return nil, err

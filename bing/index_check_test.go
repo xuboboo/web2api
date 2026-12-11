@@ -27,7 +27,7 @@ func TestIndexVariantsRequireCompleteEvidenceForMiss(t *testing.T) {
 		results, err := checkIndexVariants(t.Context(), target, core.Query{}, func(context.Context, core.Query) ([]core.SearchResult, error) {
 			calls++
 			if calls == 2 {
-				return nil, core.ErrCaptcha
+				return nil, core.ErrParser
 			}
 			if calls == 3 && finalHit {
 				return []core.SearchResult{{URL: target}}, nil
@@ -41,9 +41,42 @@ func TestIndexVariantsRequireCompleteEvidenceForMiss(t *testing.T) {
 			if _, hit := core.IndexSERPContains(target, results); err != nil || !hit {
 				t.Fatalf("later exact evidence should win: results=%v error=%v", results, err)
 			}
-		} else if !errors.Is(err, core.ErrCaptcha) {
-			t.Fatalf("incomplete negative lookup = %v, want captcha", err)
+		} else if !errors.Is(err, core.ErrParser) {
+			t.Fatalf("incomplete negative lookup = %v, want parser failure", err)
 		}
+	}
+}
+
+func TestIndexVariantsStopOnChallenge(t *testing.T) {
+	const target = "https://www.example.test/article/42"
+	calls := 0
+	_, err := checkIndexVariants(t.Context(), target, core.Query{}, func(context.Context, core.Query) ([]core.SearchResult, error) {
+		calls++
+		if calls == 1 {
+			return nil, nil
+		}
+		return []core.SearchResult{{URL: target}}, core.ErrRateLimited
+	})
+	if calls != 2 || !errors.Is(err, core.ErrRateLimited) {
+		t.Fatalf("calls=%d err=%v, want two calls and the rate limit", calls, err)
+	}
+}
+
+func TestIndexVariantsPartialPageRequiresExactMatch(t *testing.T) {
+	const target = "https://www.example.test/article/42"
+	for _, url := range []string{target, "https://www.example.test/article/other"} {
+		t.Run(url, func(t *testing.T) {
+			rows, err := checkIndexVariants(t.Context(), target, core.Query{}, func(context.Context, core.Query) ([]core.SearchResult, error) {
+				return []core.SearchResult{{URL: url}}, core.ErrParser
+			})
+			if url == target {
+				if _, found := core.IndexSERPContains(target, rows); !found || err != nil {
+					t.Fatalf("expected exact hit from partial page, got %v, %v", rows, err)
+				}
+			} else if !errors.Is(err, core.ErrParser) {
+				t.Fatalf("expected parser failure from incomplete miss, got %v", err)
+			}
+		})
 	}
 }
 

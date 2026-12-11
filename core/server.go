@@ -485,7 +485,9 @@ func (s *Server) handleDedicatedEndpoint(c *fiber.Ctx, engine SearchEngine) erro
 
 	if searchErr != nil {
 		WithRequest(requestCtx).WithFields(logrus.Fields{"action": action}).WithError(searchErr).Error("Search failed")
-		return searchAPIError(searchErr, usedEngine, q, proxyMeta)
+		apiErr := searchAPIError(searchErr, usedEngine, q, proxyMeta)
+		apiErr.RetryAfterSeconds = s.resilient.upstreamCooldownRetryAfter(usedEngine, searchErr)
+		return apiErr
 	}
 
 	env := NewEnvelope(q, requestID, startedAt, engineNames)
@@ -1438,7 +1440,9 @@ func (s *Server) SearchViaEngine(ctx context.Context, engineName, text string, l
 	}
 	if searchErr != nil {
 		WithRequest(requestCtx).WithError(searchErr).Error("Search failed")
-		return nil, searchAPIError(searchErr, engine.Name(), q, ProxyExecutionMeta{})
+		apiErr := searchAPIError(searchErr, engine.Name(), q, ProxyExecutionMeta{})
+		apiErr.RetryAfterSeconds = s.resilient.upstreamCooldownRetryAfter(engine.Name(), searchErr)
+		return nil, apiErr
 	}
 
 	out := make([]map[string]any, 0, len(results))

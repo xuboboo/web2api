@@ -79,7 +79,7 @@ func IndexCheckQuery(queryText string, runtime Query) Query {
 type IndexCheckEngineError struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
-	// RetryAfterSeconds is set on engine_cooldown units (契约 A batch path).
+	// RetryAfterSeconds is set on cooling units and raw rate limits with a wait hint.
 	RetryAfterSeconds int `json:"retry_after_seconds,omitempty"`
 }
 
@@ -883,6 +883,7 @@ func runIndexCheckUnit(ctx context.Context, rs *ResilientSearcher, engine Search
 		}
 		if err != nil {
 			outcome = indexCheckErrorOutcome(ctx, err)
+			outcome.err.RetryAfterSeconds = rs.upstreamCooldownRetryAfter(engine.Name(), err)
 		} else {
 			success := EvaluateIndexSERP(ctx, url, serp, IndexResolveOptions{
 				Query:             runtimeQ,

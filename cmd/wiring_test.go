@@ -8,6 +8,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -291,6 +292,45 @@ func TestPlaygroundCheckMatchesIndexCheckShape(t *testing.T) {
 	}
 }
 
+func TestParserFailureKeepsHealthyIndexUnitAndBilling(t *testing.T) {
+	serv, _, sogou := assembleCooldownTest(t)
+	sogou.checkFn = func(context.Context, string) ([]core.SearchResult, error) { return nil, core.ErrParser }
+	app := serv.FiberApp()
+	token := adminLoginToken(t, app)
+	key, _ := createKey(t, app, token, "parser-failure", 0)
+	keyHeaders := map[string]string{"X-API-Key": key}
+	const body = `{"urls":["https://example.test/article/42"],"engines":["baidu","sogou"]}`
+	for _, endpoint := range []struct {
+		path    string
+		headers map[string]string
+	}{
+		{"/v1/index/check", keyHeaders},
+		{"/api/playground/check", map[string]string{"Authorization": "Bearer " + token}},
+	} {
+		status, payload := platformRequest(t, app, http.MethodPost, core.BasePath+endpoint.path, body, endpoint.headers)
+		if status != http.StatusOK {
+			t.Fatalf("%s: status=%d body=%s", endpoint.path, status, payload)
+		}
+		var result core.IndexCheckResponse
+		if err := json.Unmarshal([]byte(payload), &result); err != nil || len(result.Results) != 1 {
+			t.Fatalf("%s: invalid results: %v, %s", endpoint.path, err, payload)
+		}
+		outcomes := result.Results[0].Engines
+		healthy, healthyErr := outcomes["baidu"].Verdict()
+		failed, failedErr := outcomes["sogou"].Verdict()
+		if healthyErr != nil || healthy == nil || !healthy.Indexed || failed != nil || failedErr == nil || failedErr.Code != "parser_failure" {
+			t.Fatalf("%s: expected one hit and one parser failure: %s", endpoint.path, payload)
+		}
+	}
+	status, payload := platformRequest(t, app, http.MethodGet, core.BasePath+"/v1/quota", "", keyHeaders)
+	var quota struct {
+		UsedToday int `json:"used_today"`
+	}
+	if err := json.Unmarshal([]byte(payload), &quota); err != nil || status != http.StatusOK || quota.UsedToday != 1 {
+		t.Fatalf("expect just one synchronous unit charged: status=%d body=%s err=%v", status, payload, err)
+	}
+}
+
 func TestDataPlaneAuthSwitch(t *testing.T) {
 	previous := config
 	t.Cleanup(func() { config = previous })
@@ -505,7 +545,12 @@ func TestIndexJobEndpointsAreScopedAcrossAPIKeysThroughAssembly(t *testing.T) {
 	opts.IndexJobChunk = 1
 	opts.IndexJobMaxRetries = 1
 	baidu := &countingEngineMock{name: "baidu"}
-	sogou := &countingEngineMock{name: "sogou"}
+	sogou := &countingEngineMock{name: "sogou", checkFn: func(_ context.Context, target string) ([]core.SearchResult, error) {
+		if target == "https://example.test/tenant-a/20" {
+			return nil, core.ErrParser
+		}
+		return []core.SearchResult{{Rank: 1, URL: target, Title: "self"}}, nil
+	}}
 	serv := core.NewServerWithOptions("127.0.0.1", 7000, opts, baidu, sogou)
 	closePlatform, err := mountPlatformAndPanel(serv)
 	if err != nil {
@@ -547,7 +592,7 @@ func TestIndexJobEndpointsAreScopedAcrossAPIKeysThroughAssembly(t *testing.T) {
 	for i := range urls {
 		urls[i] = fmt.Sprintf("https://example.test/tenant-a/%d", i)
 	}
-	bodyBytes, err := json.Marshal(map[string]any{"urls": urls, "engines": []string{"baidu"}})
+	bodyBytes, err := json.Marshal(map[string]any{"urls": urls, "engines": []string{"baidu", "sogou"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -557,11 +602,23 @@ func TestIndexJobEndpointsAreScopedAcrossAPIKeysThroughAssembly(t *testing.T) {
 	}
 	var accepted struct {
 		JobID string `json:"job_id"`
+		Total int    `json:"total"`
 	}
-	if err := json.Unmarshal([]byte(body), &accepted); err != nil || accepted.JobID == "" {
-		t.Fatalf("submit returned no job id: body=%s err=%v", body, err)
+	if err := json.Unmarshal([]byte(body), &accepted); err != nil || accepted.JobID == "" || accepted.Total != len(urls) {
+		t.Fatalf("submit returned invalid job receipt: body=%s err=%v", body, err)
 	}
 	jobPath := core.BasePath + "/v1/index/check/jobs/" + accepted.JobID
+	assertQuota := func() {
+		t.Helper()
+		status, body := platformRequest(t, app, http.MethodGet, core.BasePath+"/v1/quota", "", keyAHeaders)
+		var quota struct {
+			UsedToday int `json:"used_today"`
+		}
+		if err := json.Unmarshal([]byte(body), &quota); err != nil || status != http.StatusOK || quota.UsedToday != len(urls)*2 {
+			t.Fatalf("expected one submission charge of %d units: status=%d, body=%s, err=%v", len(urls)*2, status, body, err)
+		}
+	}
+	assertQuota()
 
 	deadline := time.Now().Add(5 * time.Second)
 	for {
@@ -570,12 +627,19 @@ func TestIndexJobEndpointsAreScopedAcrossAPIKeysThroughAssembly(t *testing.T) {
 			t.Fatalf("owning key cannot read job: status=%d body=%s", status, body)
 		}
 		var view struct {
-			Status string `json:"status"`
+			Status    string `json:"status"`
+			Completed int    `json:"completed"`
+			Indexed   int    `json:"indexed"`
+			Failed    int    `json:"failed"`
+			ErrorURLs int    `json:"error_urls"`
 		}
 		if err := json.Unmarshal([]byte(body), &view); err != nil {
 			t.Fatalf("decode own job status: %v", err)
 		}
 		if view.Status == "done" {
+			if view.Completed != len(urls) || view.Indexed != len(urls) || view.Failed != 0 || view.ErrorURLs != 1 {
+				t.Fatalf("expected all URLs indexed with one mixed row: %+v", view)
+			}
 			break
 		}
 		if view.Status == "failed" || time.Now().After(deadline) {
@@ -583,6 +647,26 @@ func TestIndexJobEndpointsAreScopedAcrossAPIKeysThroughAssembly(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	status, body = platformRequest(t, app, http.MethodGet, jobPath+"/results?offset=20&limit=1", "", keyAHeaders)
+	var results core.IndexCheckResponse
+	if err := json.Unmarshal([]byte(body), &results); err != nil || status != http.StatusOK || len(results.Results) != 1 {
+		t.Fatalf("invalid result page: status=%d, body=%s, err=%v", status, body, err)
+	}
+	row := results.Results[0]
+	verdict, baiduErr := row.Engines["baidu"].Verdict()
+	_, sogouErr := row.Engines["sogou"].Verdict()
+	if row.URL != urls[20] || verdict == nil || !verdict.Indexed || baiduErr != nil || sogouErr == nil || sogouErr.Code != "parser_failure" {
+		t.Fatalf("unexpected result after pagination: %s", body)
+	}
+	status, body = platformRequest(t, app, http.MethodGet, jobPath+"/results?format=csv&lang=en", "", keyAHeaders)
+	rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(body, "\ufeff"))).ReadAll()
+	if err != nil || status != http.StatusOK || len(rows) != len(urls)+1 || strings.Count(body, "parser_failure") != 1 {
+		t.Fatalf("CSV did not preserve all rows and parser errors: status=%d, rows=%d, err=%v, body=%s", status, len(rows), err, body)
+	}
+	if _, calls := sogou.hits(); calls != len(urls) {
+		t.Fatalf("parser failures should not be retried: got %d attempts, want %d", calls, len(urls))
+	}
+	assertQuota()
 
 	for _, route := range []struct {
 		method string

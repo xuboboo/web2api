@@ -376,6 +376,8 @@ curl -s -X DELETE "$BASE/api/blacklist/<id>" -H "Authorization: Bearer $TOKEN"
 | 内存持续上涨 | 浏览器进程堆积 | 看 `app.max_processes`、`app.idle_ttl`；必要时重启 |
 | 重启后任务没续跑 | `index_jobs.dir` 不可写或数据卷丢失 | 检查目录权限与挂载 |
 
+纯 HTTP 搜索收到上游 `429` 时，本次同引擎请求直接结束。带有效 `Retry-After` 时，冷却取本地档位、当前有效截止时间和上游要求中最晚的一项。上游提供的等待值最多计入 24 小时。触发限流的响应与后续冷却响应都可据实际截止时间返回等待秒数。等待中的批任务会显示预计剩余秒数，服务仍按短周期重查冷却状态。
+
 ## 7. 重启与紧急回滚
 
 ```bash

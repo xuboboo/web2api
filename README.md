@@ -61,7 +61,7 @@ This is **not** a general-purpose API gateway, nor another SerpAPI clone. The mo
 - **Built-in IP risk control**: desktop browser fingerprints, browser/HTTP dual-channel fallback, CAPTCHA gating, per-engine rate limits, circuit breakers, and an engine cooldown state machine.
 - **No external storage dependencies**: a single bbolt file holds all state — no database, no message queue; the build is a single executable (`./web2api serve`; browser mode needs a local Chrome/Chromium/Edge).
 
-What we deliberately **don't** do: no global engine coverage, no Google vertical matrix, no location/language parameters, no async job archival, no reranker add-on layer. Two honest caveats: billing is **per successful unit** — after an HTTP 200 completes, the response envelope is inspected engine by engine and only successful units are charged; engine-level failed units (the `error` field, including raw-mode `not_implemented`) are not billed, and when the envelope cannot be parsed the full requested units are billed (fallback rule); 4xx / 429 / 503 are not billed. Batch index checks are synchronous up to 20 URLs; above 20 they are queued as a server-side job (202 + `job_id`, progress/results/CSV via `/v1/index/check/jobs/*`; default cap 5000). There is no async job archival.
+What we deliberately **don't** do: no global engine coverage, no Google vertical matrix, no location/language parameters, no async job archival, no reranker add-on layer. Two honest caveats: billing is **per successful unit** — after an HTTP 200 completes, the response envelope is inspected engine by engine and only successful units are charged; engine-level failed units (the `error` field) are not billed, and when the envelope cannot be parsed the full requested units are billed (fallback rule); 4xx / 429 / 503 are not billed. Batch index checks are synchronous up to 20 URLs; above 20 they are queued as a server-side job (202 + `job_id`, progress/results/CSV via `/v1/index/check/jobs/*`; default cap 5000). There is no async job archival.
 
 Capability matrix below (✓ = yes, ✗ = no, partial = yes with clear limits). **As of 2026-11, based on vendors' public docs; not independently re-verified**:
 
@@ -278,7 +278,7 @@ Cooldown and circuit breaking are two independent mechanisms; the cooldown check
 
 ## 9. Raw Mode (Honest Notes)
 
-`server.raw_requests: true` (or `--raw`) switches to pure-HTTP mode: no browser, lower resource use — but the upstream result is **explicitly unstable or possibly unusable** (the startup log warns), and only baidu/sogou/so360 are covered (no bing). More importantly, raw engines **do not support index checks** — under raw mode every unit of `/web-tool/v1/index/check` returns `{"error":{"code":"not_implemented",…}}` (HTTP still 200). Those pseudo-units are **not billed** — under per-successful-unit accounting `not_implemented` is a failed unit, so you don't "pay for not_implemented" — but the results have no value. Raw index-check support is on the roadmap (p1); until then use the default browser mode for index checks.
+`server.raw_requests: true` (or `--raw`) runs search and index checks over HTTP for Baidu, Sogou, and 360. Bing is unavailable in this mode. The Baidu raw index check uses the target URL as the search phrase. It can miss pages surfaced by the default browser path's title lookup. Use browser mode for production index checks. See [the API reference](docs/API.md) for synchronous and asynchronous billing.
 
 ---
 

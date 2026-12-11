@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -246,6 +247,86 @@ func TestIndexJobWaitingEngineDoesNotBlockOtherJobs(t *testing.T) {
 	cooledDone := waitForJob(t, m, cooled.ID, 3*time.Second)
 	if cooledDone.Status != IndexJobDone || cooledDone.Completed != 1 {
 		t.Fatalf("cooled job did not resume: status=%s completed=%d", cooledDone.Status, cooledDone.Completed)
+	}
+}
+
+func TestIndexJobHonorsRawRetryAfterAndCanResumeOrCancel(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		cancel bool
+	}{
+		{name: "resume"},
+		{name: "cancel", cancel: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, limited := ReadRawSearchBody(&http.Response{
+				StatusCode: http.StatusTooManyRequests,
+				Header:     http.Header{"Retry-After": []string{"2700"}},
+			})
+			baidu := &indexEngineMock{name: "baidu", initialized: true}
+			baidu.serpFn = func(_ context.Context, url string, _ Query) ([]SearchResult, error) {
+				if len(baidu.calls()) == 1 {
+					return nil, limited
+				}
+				return []SearchResult{{URL: url}}, nil
+			}
+			bing := &indexEngineMock{name: "bing", initialized: true}
+			engines := []SearchEngine{baidu, bing}
+			rs := NewResilientSearcher(engines, DefaultResilientConfig())
+			clock := &fakeClock{now: time.Now()}
+			rs.cdManager.nowFn = clock.Now
+			manager := NewIndexJobManager(t.TempDir(), engines, rs, IndexJobOptions{Chunk: 1, WaitPollCap: 15 * time.Millisecond, MaxUnitRetries: 1})
+			manager.Start(t.Context())
+			t.Cleanup(manager.Stop)
+			job, apiErr := manager.Submit(t.Context(), []string{"https://example.test/cooling"}, []string{"baidu"})
+			if apiErr != nil {
+				t.Fatal(apiErr)
+			}
+			deadline := time.Now().Add(3 * time.Second)
+			for {
+				status, _ := manager.Get(job.ID, "")
+				if status != nil && status.Status == IndexJobWaiting {
+					if status.WaitSeconds < 2695 || status.WaitSeconds > 2700 {
+						t.Fatalf("status should show the upstream wait, got %d seconds", status.WaitSeconds)
+					}
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("job never reported waiting: %+v", status)
+				}
+				time.Sleep(time.Millisecond)
+			}
+			if until := rs.EngineCooldownStatus("baidu").Until; until.Sub(clock.Now()) != 45*time.Minute {
+				t.Fatalf("upstream wait not retained: %s", until.Sub(clock.Now()))
+			}
+			other, apiErr := manager.Submit(t.Context(), []string{"https://example.test/healthy"}, []string{"bing"})
+			if apiErr != nil {
+				t.Fatal(apiErr)
+			}
+			if done := waitForJob(t, manager, other.ID, 3*time.Second); done.Status != IndexJobDone {
+				t.Fatalf("healthy job could not run independently: %+v", done)
+			}
+			if got := len(baidu.calls()); got != 1 {
+				t.Fatalf("contacted limited engine during cooldown: %d", got)
+			}
+			if tc.cancel {
+				if !manager.Cancel(job.ID, "") {
+					t.Fatal("could not cancel waiting job")
+				}
+			}
+			clock.Advance(45 * time.Minute)
+			if tc.cancel {
+				manager.requeueWaitingJob(t.Context(), job.ID)
+			}
+			done := waitForJob(t, manager, job.ID, 3*time.Second)
+			if tc.cancel {
+				if done.Status != IndexJobCancelled || done.Completed != 0 {
+					t.Fatalf("cancelled job changed when wait expired: %+v", done)
+				}
+			} else if done.Status != IndexJobDone || done.Completed != 1 || done.Indexed != 1 || len(baidu.calls()) != 2 {
+				t.Fatalf("job did not finish after exactly one follow-up: %+v, calls=%v", done, baidu.calls())
+			}
+		})
 	}
 }
 

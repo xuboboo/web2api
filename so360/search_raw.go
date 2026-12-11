@@ -6,17 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/PuerkitoBio/goquery"
 	"github.com/xuboboo/web2api/core"
 )
-
-func classifySo360RawHTML(body []byte) error {
-	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	return classifySo360Document(doc)
-}
 
 // SearchRaw fetches a 360 SERP over plain HTTP and parses it. 360 gates
 // headless browsers by fingerprint long before it gates plain HTTP clients, so
@@ -40,19 +31,14 @@ func SearchRaw(ctx context.Context, query core.Query) ([]core.SearchResult, erro
 		return nil, err
 	}
 
-	htmlStatus := classifySo360RawHTML(body)
-	if htmlStatus != nil && !errors.Is(htmlStatus, core.ErrEmptyResult) {
-		return nil, htmlStatus
+	parsed, err := parseHTML(bytes.NewReader(body))
+	if errors.Is(err, core.ErrEmptyResult) {
+		return []core.SearchResult{}, nil
 	}
-
-	parsed, err := ParseHTML(bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	if len(parsed) == 0 {
-		if errors.Is(htmlStatus, core.ErrEmptyResult) {
-			return []core.SearchResult{}, nil
-		}
 		return nil, fmt.Errorf("%w: 360 raw search returned no parseable results", core.ErrParser)
 	}
 

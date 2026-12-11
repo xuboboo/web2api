@@ -12,14 +12,19 @@ import (
 // ParseHTML parses a Sogou SERP HTML document and returns search results.
 // No network I/O.
 func ParseHTML(r io.Reader) ([]core.SearchResult, error) {
+	results, err := parseHTML(r)
+	if errors.Is(err, core.ErrEmptyResult) {
+		return []core.SearchResult{}, nil
+	}
+	return results, err
+}
+
+func parseHTML(r io.Reader) ([]core.SearchResult, error) {
 	doc, err := goquery.NewDocumentFromReader(r)
 	if err != nil {
 		return nil, err
 	}
 	if pageStatus := classifySogouDocument(doc); pageStatus != nil {
-		if errors.Is(pageStatus, core.ErrEmptyResult) {
-			return []core.SearchResult{}, nil
-		}
 		return nil, pageStatus
 	}
 	return parseSogouDocument(doc), nil

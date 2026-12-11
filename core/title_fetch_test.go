@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -37,16 +38,30 @@ func TestNormalizePageTitle(t *testing.T) {
 
 func TestPageTitleCacheRespectsTTLAndNegatives(t *testing.T) {
 	ResetPageTitleCache()
-	storePageTitle("https://example.test/a", "标题甲", true, "")
-	if got, ok := cachedPageTitle("https://example.test/a"); !ok || !got.ok || got.title != "标题甲" {
-		t.Fatalf("positive cache miss: %+v found=%v", got, ok)
+	secure := pageTitleKey{url: "https://example.test/a"}
+	insecure := pageTitleKey{url: secure.url, insecure: true}
+	negative := pageTitleKey{url: "https://example.test/b"}
+	pageTitleCache.Lock()
+	storePageTitleLocked(secure, pageTitleEntry{title: "标题甲", ok: true, at: time.Now()})
+	storePageTitleLocked(negative, pageTitleEntry{at: time.Now(), reason: "probe failed"})
+	gotPositive, positiveFound := cachedPageTitleLocked(secure)
+	gotNegative, negativeFound := cachedPageTitleLocked(negative)
+	_, insecureFound := cachedPageTitleLocked(insecure)
+	pageTitleCache.Unlock()
+	if !positiveFound || !gotPositive.ok || gotPositive.title != "标题甲" {
+		t.Fatalf("positive cache miss: %+v found=%v", gotPositive, positiveFound)
 	}
-	storePageTitle("https://example.test/b", "", false, "probe failed")
-	if got, found := cachedPageTitle("https://example.test/b"); !found || got.ok {
+	if !negativeFound || gotNegative.ok {
 		t.Fatal("negative cache entry must be a cached miss")
 	}
+	if insecureFound {
+		t.Fatal("TLS modes should not share a title cache entry")
+	}
 	ResetPageTitleCache()
-	if _, ok := cachedPageTitle("https://example.test/a"); ok {
+	pageTitleCache.Lock()
+	_, stillCached := cachedPageTitleLocked(secure)
+	pageTitleCache.Unlock()
+	if stillCached {
 		t.Fatal("reset must clear the cache")
 	}
 }
@@ -73,13 +88,124 @@ func TestFetchPageTitleReusesNegativeResultUntilExpiry(t *testing.T) {
 		t.Fatalf("DNS lookups = %d, want %d", lookups, pageTitleProbeAttempts)
 	}
 	pageTitleCache.Lock()
-	entry := pageTitleCache.entries[target]
+	key := pageTitleKey{url: target}
+	entry := pageTitleCache.entries[key]
 	entry.at = time.Now().Add(-pageTitleNegativeTTL - time.Second)
-	pageTitleCache.entries[target] = entry
+	pageTitleCache.entries[key] = entry
 	pageTitleCache.Unlock()
 	FetchPageTitle(ctx, target, Query{})
 	if lookups != 2*pageTitleProbeAttempts {
 		t.Fatalf("DNS lookups after expiry = %d, want %d", lookups, 2*pageTitleProbeAttempts)
+	}
+}
+
+func TestFetchPageTitleSharesConcurrentProbeAndHonorsCallerCancellation(t *testing.T) {
+	ResetPageTitleCache()
+	t.Cleanup(ResetPageTitleCache)
+	firstLookup := make(chan struct{})
+	release := make(chan struct{})
+	var lookups atomic.Int32
+	ctx := context.WithValue(t.Context(), guardedNetworkHooksKey{}, guardedNetworkHooks{
+		resolver: testNetIPResolver(func(ctx context.Context, _, _ string) ([]netip.Addr, error) {
+			if lookups.Add(1) == 1 {
+				close(firstLookup)
+			}
+			select {
+			case <-release:
+				return nil, errors.New("upstream DNS unavailable")
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}),
+	})
+	const target = "https://parallel-title.web2api.test/article"
+	var probes sync.WaitGroup
+	probes.Go(func() { FetchPageTitle(ctx, target, Query{}) })
+	select {
+	case <-firstLookup:
+	case <-time.After(time.Second):
+		t.Fatal("expected the shared probe to start")
+	}
+	for range 12 {
+		probes.Go(func() { FetchPageTitle(ctx, target, Query{}) })
+	}
+	cancelled, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+	defer cancel()
+	if title, ok := FetchPageTitle(cancelled, target, Query{}); ok || title != "" {
+		t.Error("cancelled caller should stop waiting")
+	}
+	if got := lookups.Load(); got != 1 {
+		t.Errorf("while the first lookup is pending, got %d DNS lookups, want one", got)
+	}
+	close(release)
+	probes.Wait()
+	if got := lookups.Load(); got != pageTitleProbeAttempts {
+		t.Fatalf("all callers should share one retry budget, got %d DNS lookups", got)
+	}
+}
+
+func TestCancelledTitleProbeDoesNotCacheAMiss(t *testing.T) {
+	ResetPageTitleCache()
+	t.Cleanup(ResetPageTitleCache)
+	firstLookup := make(chan struct{})
+	var lookups atomic.Int32
+	ctx := context.WithValue(t.Context(), guardedNetworkHooksKey{}, guardedNetworkHooks{
+		resolver: testNetIPResolver(func(ctx context.Context, _, _ string) ([]netip.Addr, error) {
+			if lookups.Add(1) == 1 {
+				close(firstLookup)
+				<-ctx.Done()
+			}
+			return nil, errors.New("upstream DNS unavailable")
+		}),
+	})
+	const target = "https://cancelled-title.web2api.test/article"
+	ownerCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var probes sync.WaitGroup
+	probes.Go(func() { FetchPageTitle(ownerCtx, target, Query{}) })
+	select {
+	case <-firstLookup:
+	case <-time.After(time.Second):
+		t.Fatal("expected the shared probe to start")
+	}
+	probes.Go(func() { FetchPageTitle(ctx, target, Query{}) })
+	cancel()
+	probes.Wait()
+	if got := lookups.Load(); got != 1+pageTitleProbeAttempts {
+		t.Fatalf("surviving caller should get a fresh retry budget, got %d DNS lookups", got)
+	}
+}
+
+func TestFetchPageTitleStopsOnPublisherRateLimit(t *testing.T) {
+	ResetPageTitleCache()
+	t.Cleanup(ResetPageTitleCache)
+	var calls atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Retry-After", "180")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	t.Cleanup(upstream.Close)
+	ctx := context.WithValue(t.Context(), guardedNetworkHooksKey{}, guardedNetworkHooks{
+		resolver: testNetIPResolver(func(context.Context, string, string) ([]netip.Addr, error) {
+			return []netip.Addr{netip.MustParseAddr("1.1.1.1")}, nil
+		}),
+		dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, upstream.Listener.Addr().String())
+		},
+	})
+	target := "http://limited-title.web2api.test/article"
+	started := time.Now()
+	for range 2 {
+		if title, ok := FetchPageTitle(ctx, target, Query{}); ok || title != "" {
+			t.Fatalf("rate-limited page returned a title: %q, %v", title, ok)
+		}
+	}
+	pageTitleCache.Lock()
+	entry, found := cachedPageTitleLocked(pageTitleKey{url: target})
+	pageTitleCache.Unlock()
+	if !found || entry.ok || entry.until.Sub(started) < 3*time.Minute || calls.Load() != 1 {
+		t.Fatalf("expected one publisher request and a three-minute wait, got %+v, found=%v, calls=%d", entry, found, calls.Load())
 	}
 }
 
@@ -312,7 +438,10 @@ func TestFetchPageTitleRejectsPrivateTargets(t *testing.T) {
 
 	// A blocked probe must be remembered as a negative result, not retried on
 	// every unit of a batch.
-	if got, found := cachedPageTitle(srv.URL); !found || got.ok {
+	pageTitleCache.Lock()
+	got, found := cachedPageTitleLocked(pageTitleKey{url: srv.URL})
+	pageTitleCache.Unlock()
+	if !found || got.ok {
 		t.Fatal("blocked probe must cache a miss")
 	}
 }

@@ -13,14 +13,19 @@ import (
 // ParseHTML parses a 360 Search SERP HTML document and returns search results.
 // No network I/O.
 func ParseHTML(r io.Reader) ([]core.SearchResult, error) {
+	results, err := parseHTML(r)
+	if errors.Is(err, core.ErrEmptyResult) {
+		return []core.SearchResult{}, nil
+	}
+	return results, err
+}
+
+func parseHTML(r io.Reader) ([]core.SearchResult, error) {
 	doc, err := goquery.NewDocumentFromReader(r)
 	if err != nil {
 		return nil, err
 	}
 	if pageStatus := classifySo360Document(doc); pageStatus != nil {
-		if errors.Is(pageStatus, core.ErrEmptyResult) {
-			return []core.SearchResult{}, nil
-		}
 		return nil, pageStatus
 	}
 	return parseSo360Document(doc), nil

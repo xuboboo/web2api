@@ -3,6 +3,7 @@ package core
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"io"
@@ -21,6 +22,8 @@ import (
 
 const rawHTTPTimeout = 30 * time.Second
 const rawHTTPClientCacheMaxEntries = 64
+const maxRawSearchBodyBytes = 8 << 20
+const maxResponseDrainBytes = 64 << 10
 
 // fallbackRawUserAgent guards against tls-client's "Go-http-client" UA leaking.
 const fallbackRawUserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36"
@@ -92,13 +95,16 @@ type rawRequestProfile struct {
 	tlsProfile     profiles.ClientProfile
 }
 
-// DrainAndCloseResponse drains then closes the body so the connection can be reused.
+// DrainAndCloseResponse drains small bodies for connection reuse and closes
+// larger bodies without downloading the remainder.
 func DrainAndCloseResponse(resp *http.Response) {
 	if resp == nil || resp.Body == nil {
 		return
 	}
 
-	_, _ = io.Copy(io.Discard, resp.Body)
+	if resp.StatusCode != http.StatusTooManyRequests && resp.ContentLength <= maxResponseDrainBytes {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseDrainBytes))
+	}
 	_ = resp.Body.Close()
 }
 
@@ -228,9 +234,60 @@ func ReadRawSearchBody(resp *http.Response) ([]byte, error) {
 		return nil, fmt.Errorf("%w: search engine redirected to captcha", ErrCaptcha)
 	}
 	if err := ClassifySearchHTTPStatus(resp.StatusCode); err != nil {
+		if resp.StatusCode == http.StatusTooManyRequests {
+			if value := strings.TrimSpace(resp.Header.Get("Retry-After")); value != "" && len(value) <= 64 {
+				return nil, &upstreamRateLimitError{retryAfter: value}
+			}
+		}
 		return nil, err
 	}
-	return io.ReadAll(resp.Body)
+	if resp.Body == nil {
+		return nil, fmt.Errorf("%w: missing raw search body", ErrEngineInternal)
+	}
+	if resp.ContentLength > maxRawSearchBodyBytes {
+		return nil, rawSearchBodyTooLarge()
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxRawSearchBodyBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > maxRawSearchBodyBytes {
+		return nil, rawSearchBodyTooLarge()
+	}
+	return body, nil
+}
+
+func rawSearchBodyTooLarge() error {
+	return fmt.Errorf("%w: raw search body exceeds %d bytes", ErrParser, maxRawSearchBodyBytes)
+}
+
+type upstreamRateLimitError struct {
+	retryAfter string
+}
+
+func (e *upstreamRateLimitError) Error() string { return ErrRateLimited.Error() }
+func (e *upstreamRateLimitError) Unwrap() error { return ErrRateLimited }
+
+func upstreamRetryDelay(now time.Time, err error) time.Duration {
+	const maxRetryAfter = 24 * time.Hour
+	var rateLimit *upstreamRateLimitError
+	if !errors.As(err, &rateLimit) {
+		return 0
+	}
+	if seconds, err := strconv.ParseUint(rateLimit.retryAfter, 10, 64); err == nil {
+		if seconds > uint64(maxRetryAfter/time.Second) {
+			return maxRetryAfter
+		}
+		return time.Duration(seconds) * time.Second
+	}
+	if retryAt, err := http.ParseTime(rateLimit.retryAfter); err == nil {
+		if delay := retryAt.Sub(now); delay > maxRetryAfter {
+			return maxRetryAfter
+		} else if delay > 0 {
+			return delay
+		}
+	}
+	return 0
 }
 
 // LocationLooksLikeCaptcha reports whether a redirect Location targets a known

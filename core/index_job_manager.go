@@ -941,12 +941,16 @@ func (m *IndexJobManager) runJob(parent context.Context, id string) {
 	m.saveJobLocked(st)
 	engineNames := st.job.Engines
 	st.mu.Unlock()
+	var requeueAfter time.Duration
 	defer func() {
 		cancel()
 		st.mu.Lock()
 		st.running = false
 		st.cancel = nil
 		st.mu.Unlock()
+		if requeueAfter > 0 && parent.Err() == nil {
+			time.AfterFunc(requeueAfter, func() { m.requeueWaitingJob(parent, id) })
+		}
 	}()
 	selected, engineErr := SelectIndexCheckEngines(m.engines, engineNames)
 	if engineErr != nil {
@@ -973,14 +977,17 @@ func (m *IndexJobManager) runJob(parent context.Context, id string) {
 		}
 		if wait := m.waitForEngines(selected); wait > 0 {
 			st.job.Status = IndexJobWaiting
-			st.job.WaitSeconds = int(wait.Seconds())
+			st.job.WaitSeconds = int((wait + time.Second - 1) / time.Second)
 			st.job.UpdatedAt = time.Now().UTC()
 			st.waitRequeue = true
 			m.saveJobLocked(st)
 			st.mu.Unlock()
 			// Yield the single worker: a cooling engine must not block jobs
 			// whose engines are healthy. A timer requeues this job later.
-			time.AfterFunc(wait, func() { m.requeueWaitingJob(id) })
+			requeueAfter = wait
+			if requeueAfter > m.opts.WaitPollCap {
+				requeueAfter = m.opts.WaitPollCap
+			}
 			return
 		}
 		st.job.Status = IndexJobRunning
@@ -1043,31 +1050,33 @@ func (m *IndexJobManager) runJob(parent context.Context, id string) {
 }
 
 // requeueWaitingJob returns a cooled job to the queue after its wait.
-func (m *IndexJobManager) requeueWaitingJob(id string) {
+func (m *IndexJobManager) requeueWaitingJob(ctx context.Context, id string) {
 	m.mu.Lock()
+	if ctx.Err() != nil {
+		m.mu.Unlock()
+		return
+	}
 	st, ok := m.jobs[id]
+	queue := m.queue
 	m.mu.Unlock()
 	if !ok {
 		return
 	}
 	st.mu.Lock()
+	defer st.mu.Unlock()
 	if st.job.Status.Terminal() || st.running || !st.waitRequeue {
-		st.mu.Unlock()
 		return
 	}
 	st.job.Status = IndexJobQueued
 	st.job.WaitSeconds = 0
 	st.job.UpdatedAt = time.Now().UTC()
 	m.saveJobLocked(st)
-	st.mu.Unlock()
 	select {
-	case m.queue <- id:
-		st.mu.Lock()
+	case queue <- id:
 		st.waitRequeue = false
-		st.mu.Unlock()
 	default:
 		// Queue is unexpectedly full; retry shortly instead of blocking.
-		time.AfterFunc(time.Second, func() { m.requeueWaitingJob(id) })
+		time.AfterFunc(time.Second, func() { m.requeueWaitingJob(ctx, id) })
 	}
 }
 
@@ -1149,7 +1158,7 @@ func (m *IndexJobManager) selectedEngines(names []string) []SearchEngine {
 	return selected
 }
 
-// waitForEngines returns how long to pause before the next chunk: the longest
+// waitForEngines returns the full wait before the next chunk: the longest
 // remaining cooldown when ANY selected engine is cooling. Waiting on a single
 // cooling engine prevents mixed-engine jobs from fast-failing that engine's
 // units while other engines succeed.
@@ -1174,9 +1183,6 @@ func (m *IndexJobManager) waitForEngines(engines []SearchEngine) time.Duration {
 	}
 	if cooling == 0 || longest <= 0 {
 		return 0
-	}
-	if longest > m.opts.WaitPollCap {
-		return m.opts.WaitPollCap
 	}
 	return longest
 }

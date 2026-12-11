@@ -12,7 +12,7 @@ server:
   port: 7000 # API port to bind
   debug: false # Enable debug logs and force browser UI mode
   verbose: false # Enable debug-level request logs
-  raw_requests: false # true = 纯 HTTP 模式(无浏览器):结果不稳定、无 bing、收录判定一律 not_implemented(README「raw 模式」节),生产勿开
+  raw_requests: false # true = 百度、搜狗和 360 走纯 HTTP 搜索与收录查询。Bing 不可用。生产建议保留浏览器模式
   insecure: false # Verify outbound TLS certificates; set true only for controlled diagnostics
 
 app:

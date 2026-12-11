@@ -7,6 +7,7 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,7 +28,7 @@ func TestProfileCoherence(t *testing.T) {
 
 	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write([]byte(`<!doctype html><html><head><meta charset="utf-8"><title>coherence</title></head><body>ok</body></html>`))
+		_, _ = fmt.Fprintf(w, `<!doctype html><html><head><meta charset="utf-8"><meta name="request-ua" content="%s"><title>coherence</title></head><body>ok</body></html>`, html.EscapeString(r.UserAgent()))
 	}))
 	defer fixture.Close()
 
@@ -81,6 +82,13 @@ func TestProfileCoherence(t *testing.T) {
 			got, err := browserProfileSurface(page)
 			if err != nil {
 				t.Fatalf("collect profile surfaces: %v", err)
+			}
+			requestUA, err := page.Eval(`() => document.querySelector('meta[name="request-ua"]').content`)
+			if err != nil {
+				t.Fatalf("read fixture request UA: %v", err)
+			}
+			if actual := requestUA.Value.Str(); actual == "" || actual != got.UserAgent {
+				t.Fatalf("HTTP User-Agent %q differs from navigator.userAgent %q", actual, got.UserAgent)
 			}
 
 			expected := selectedProfileFromContext(t, ctx)

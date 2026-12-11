@@ -14,6 +14,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -52,13 +53,23 @@ type pageTitleEntry struct {
 	title  string
 	ok     bool
 	at     time.Time
+	until  time.Time
 	reason string
+}
+
+type pageTitleKey struct {
+	url      string
+	insecure bool
 }
 
 var pageTitleCache = struct {
 	sync.Mutex
-	entries map[string]pageTitleEntry
-}{entries: map[string]pageTitleEntry{}}
+	entries map[pageTitleKey]pageTitleEntry
+	pending map[pageTitleKey]chan struct{}
+}{
+	entries: make(map[pageTitleKey]pageTitleEntry),
+	pending: make(map[pageTitleKey]chan struct{}),
+}
 
 // FetchPageTitle returns the normalized <title> of targetURL, fetching it over
 // the plain-HTTP TLS channel when the cache has no fresh entry. It reports
@@ -69,16 +80,52 @@ func FetchPageTitle(ctx context.Context, targetURL string, q Query) (string, boo
 	if targetURL == "" {
 		return "", false
 	}
-	if entry, found := cachedPageTitle(targetURL); found {
-		return entry.title, entry.ok
-	}
-
 	ctx = EnsureContext(ctx)
+	key := pageTitleKey{url: targetURL, insecure: q.Insecure}
+	for ctx.Err() == nil {
+		pageTitleCache.Lock()
+		if entry, found := cachedPageTitleLocked(key); found {
+			pageTitleCache.Unlock()
+			return entry.title, entry.ok
+		}
+		if pending := pageTitleCache.pending[key]; pending != nil {
+			pageTitleCache.Unlock()
+			select {
+			case <-pending:
+				continue
+			case <-ctx.Done():
+				return "", false
+			}
+		}
+		done := make(chan struct{})
+		pageTitleCache.pending[key] = done
+		pageTitleCache.Unlock()
+		return resolvePageTitle(ctx, key, q, done)
+	}
+	return "", false
+}
+
+// The caller that starts the probe owns its network operation. If it cancels,
+// the next live caller may start a fresh probe instead of inheriting a miss.
+func resolvePageTitle(ctx context.Context, key pageTitleKey, q Query, done chan struct{}) (string, bool) {
+	var entry pageTitleEntry
+	defer func() {
+		pageTitleCache.Lock()
+		defer pageTitleCache.Unlock()
+		if pageTitleCache.pending[key] == done {
+			delete(pageTitleCache.pending, key)
+			if ctx.Err() == nil && !entry.at.IsZero() {
+				storePageTitleLocked(key, entry)
+			}
+		}
+		close(done)
+	}()
+
 	var title string
 	var err error
 	for attempt := 0; attempt < pageTitleProbeAttempts; attempt++ {
-		title, err = fetchPageTitle(ctx, targetURL, q)
-		if err == nil && title != "" {
+		title, err = fetchPageTitle(ctx, key.url, q)
+		if (err == nil && title != "") || errors.Is(err, ErrRateLimited) {
 			break
 		}
 		if ctx.Err() != nil {
@@ -100,10 +147,14 @@ func FetchPageTitle(ctx context.Context, targetURL string, q Query) (string, boo
 		if err != nil {
 			reason = err.Error()
 		}
-		storePageTitle(targetURL, "", false, reason)
+		now := time.Now()
+		entry = pageTitleEntry{at: now, reason: reason}
+		if retryDelay := upstreamRetryDelay(now, err); retryDelay > pageTitleNegativeTTL {
+			entry.until = now.Add(retryDelay)
+		}
 		return "", false
 	}
-	storePageTitle(targetURL, title, true, "")
+	entry = pageTitleEntry{at: time.Now(), title: title, ok: true}
 	return title, true
 }
 
@@ -111,13 +162,12 @@ func FetchPageTitle(ctx context.Context, targetURL string, q Query) (string, boo
 func ResetPageTitleCache() {
 	pageTitleCache.Lock()
 	defer pageTitleCache.Unlock()
-	pageTitleCache.entries = map[string]pageTitleEntry{}
+	clear(pageTitleCache.entries)
+	clear(pageTitleCache.pending)
 }
 
-func cachedPageTitle(targetURL string) (pageTitleEntry, bool) {
-	pageTitleCache.Lock()
-	defer pageTitleCache.Unlock()
-	entry, ok := pageTitleCache.entries[targetURL]
+func cachedPageTitleLocked(key pageTitleKey) (pageTitleEntry, bool) {
+	entry, ok := pageTitleCache.entries[key]
 	if !ok {
 		return pageTitleEntry{}, false
 	}
@@ -125,28 +175,30 @@ func cachedPageTitle(targetURL string) (pageTitleEntry, bool) {
 	if entry.ok {
 		ttl = pageTitleCacheTTL
 	}
-	if time.Since(entry.at) > ttl {
-		delete(pageTitleCache.entries, targetURL)
+	expiresAt := entry.at.Add(ttl)
+	if entry.until.After(expiresAt) {
+		expiresAt = entry.until
+	}
+	if !time.Now().Before(expiresAt) {
+		delete(pageTitleCache.entries, key)
 		return pageTitleEntry{}, false
 	}
 	return entry, true
 }
 
-func storePageTitle(targetURL, title string, ok bool, reason string) {
-	pageTitleCache.Lock()
-	defer pageTitleCache.Unlock()
+func storePageTitleLocked(key pageTitleKey, value pageTitleEntry) {
 	if len(pageTitleCache.entries) >= pageTitleMaxEntries {
 		// Drop the oldest entry; the cache only needs to span one batch.
-		var oldestKey string
+		var oldestKey pageTitleKey
 		var oldest time.Time
 		for key, entry := range pageTitleCache.entries {
-			if oldestKey == "" || entry.at.Before(oldest) {
+			if oldest.IsZero() || entry.at.Before(oldest) {
 				oldestKey, oldest = key, entry.at
 			}
 		}
 		delete(pageTitleCache.entries, oldestKey)
 	}
-	pageTitleCache.entries[targetURL] = pageTitleEntry{title: title, ok: ok, at: time.Now(), reason: reason}
+	pageTitleCache.entries[key] = value
 }
 
 // fetchPageTitle performs the single HTTP probe and extracts the title.
@@ -168,6 +220,10 @@ func fetchPageTitle(ctx context.Context, targetURL string, q Query) (string, err
 		return "", err
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusTooManyRequests {
+		_, err := ReadRawSearchBody(resp)
+		return "", err
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return "", &titleProbeError{status: resp.StatusCode}
 	}

@@ -57,6 +57,56 @@ func cooldownCfg() EngineCooldownConfig {
 	return EngineCooldownConfig{StepsMinutes: []int{10, 30, 120}, ResetAfterMinutes: 240}
 }
 
+func TestRawRateLimitRetryAfterSetsCooldown(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		want  time.Duration
+	}{
+		{"", 10 * time.Minute},
+		{"5", 10 * time.Minute},
+		{"garbage", 10 * time.Minute},
+		{"Thu, 01 Jan 2026 00:45:00 GMT", 45 * time.Minute},
+		{"Wed, 31 Dec 2025 23:45:00 GMT", 10 * time.Minute},
+		{"2700", 45 * time.Minute},
+		{"10000000", 24 * time.Hour},
+	} {
+		t.Run(tc.value, func(t *testing.T) {
+			m, clock := newTestCooldownManager(cooldownCfg())
+			header := make(http.Header)
+			header.Set("Retry-After", tc.value)
+			_, err := ReadRawSearchBody(&http.Response{StatusCode: http.StatusTooManyRequests, Header: header})
+			if !errors.Is(err, ErrRateLimited) {
+				t.Fatalf("raw response should preserve ErrRateLimited, got %v", err)
+			}
+			m.RecordBlock("baidu", fmt.Errorf("lookup: %w", err))
+			if got := m.Status("baidu").Until.Sub(clock.Now()); got != tc.want {
+				t.Fatalf("cooldown = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestShorterConcurrentCooldownAndSuccessfulProbePreserveRetryAfter(t *testing.T) {
+	m, clock := newTestCooldownManager(cooldownCfg())
+	m.RecordBlock("baidu", ErrRateLimited)
+	clock.Advance(10 * time.Minute)
+	gate, err := m.Gate(t.Context(), "baidu", nil)
+	if err != nil || !gate.IsProbe() {
+		t.Fatalf("expected probe after cooldown, got %+v, %v", gate, err)
+	}
+	m.RecordBlock("baidu", &upstreamRateLimitError{retryAfter: "14400"})
+	wantUntil := clock.Now().Add(4 * time.Hour)
+	m.RecordBlock("baidu", ErrRateLimited)
+	gate.FinishProbe(nil)
+	if got := m.Status("baidu").Until; !got.Equal(wantUntil) {
+		t.Fatalf("cooldown = %v, want %v", got, wantUntil)
+	}
+	m.ResetCooldown("baidu")
+	if m.Status("baidu").InCooldown {
+		t.Fatal("manual reset should clear the upstream wait")
+	}
+}
+
 // TestCooldownTierProgression: consecutive interceptions walk 10 → 30 → 120
 // minutes and stay at 120 for further blocks.
 func TestCooldownTierProgression(t *testing.T) {
@@ -643,6 +693,20 @@ func TestCooldownDedicatedSearchTriggeredByInterception(t *testing.T) {
 	}
 	if got := baidu.searchCalls; got != 1 {
 		t.Fatalf("engine touched during cooldown: calls=%d", got)
+	}
+}
+
+func TestRawRetryAfterReachesTriggeringResponseAndCooldownGate(t *testing.T) {
+	srv, engine, _ := newCooldownTestServer(t, &upstreamRateLimitError{retryAfter: "3600"})
+	for _, status := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {
+		resp := request(t, srv, "/baidu/search?text=golang")
+		if got := resp.Header.Get("Retry-After"); resp.StatusCode != status || got != "3600" {
+			t.Errorf("got status=%d Retry-After=%q, want status=%d and 3600 seconds", resp.StatusCode, got, status)
+		}
+		closeTestResource(t, resp.Body)
+	}
+	if engine.searchCalls != 1 {
+		t.Fatalf("engine calls = %d, want 1", engine.searchCalls)
 	}
 }
 

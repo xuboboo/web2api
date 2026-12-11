@@ -161,6 +161,8 @@ func (sog *Sogou) Search(ctx context.Context, query core.Query) ([]core.SearchRe
 	if sog.gate.Blocked() {
 		if raw, rawErr := SearchRaw(ctx, rawQuery); rawErr == nil && len(raw) > 0 {
 			return raw, nil
+		} else if errors.Is(rawErr, core.ErrRateLimited) {
+			return nil, rawErr
 		}
 	}
 
@@ -174,6 +176,8 @@ func (sog *Sogou) Search(ctx context.Context, query core.Query) ([]core.SearchRe
 		if raw, rawErr := SearchRaw(ctx, rawQuery); rawErr == nil && len(raw) > 0 {
 			sog.logger.WithRequest(ctx).Info("sogou browser path failed (%v); served %d results over HTTP", err, len(raw))
 			return raw, nil
+		} else if errors.Is(rawErr, core.ErrRateLimited) {
+			return nil, rawErr
 		}
 		sog.logger.WithRequest(ctx).Debug("sogou raw fallback failed")
 	}

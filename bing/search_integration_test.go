@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +23,59 @@ func TestSearchBing(t *testing.T) {
 	ithelper.RunEngineTests(t, func(b *core.Browser) core.SearchEngine {
 		return New(*b, ithelper.EngineOptions())
 	})
+}
+
+func TestBingBrowserParsePageMatchesOfflineClassification(t *testing.T) {
+	testutil.RequireIntegration(t)
+	const ad = `<li class="b_ad"><h2><a href="https://ads.example/">Sponsored</a></h2></li>`
+	const organic = `<li class="b_algo"><h2><a href="https://example.org/article/42">Article</a></h2></li>`
+	const broken = `<li class="b_algo"><h2><a href="#">Broken article</a></h2></li>`
+	cases := []struct {
+		path, html string
+		wantErr    error
+		wantRows   int
+	}{
+		{"/organic", `<ol id="b_results">` + ad + organic + `</ol>`, nil, 2},
+		{"/broken", `<ol id="b_results">` + ad + broken + `</ol>`, core.ErrParser, 0},
+		{"/ads", `<ol id="b_results">` + ad + `</ol>`, nil, 1},
+		{"/empty", `There are no results for this search.`, nil, 0},
+		{"/captcha", `<div class="captcha">Enter the characters you see</div>`, core.ErrCaptcha, 0},
+	}
+	mux := http.NewServeMux()
+	for _, tc := range cases {
+		mux.HandleFunc(tc.path, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			fmt.Fprint(w, tc.html)
+		})
+	}
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	engine := New(*ithelper.CreateBrowser(t), core.SearchEngineOptions{SelectorTimeout: 1})
+	for _, tc := range cases {
+		t.Run(tc.path[1:], func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			page, err := engine.Navigate(ctx, server.URL+tc.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer core.DeferClosePage(ctx, page, &engine.Browser)()
+			rows, err := engine.parsePage(ctx, page, server.URL+tc.path, false, core.NewRankState(0))
+			if !errors.Is(err, tc.wantErr) || len(rows) != tc.wantRows {
+				t.Fatalf("browser returned %d rows, %v; want %d rows, %v", len(rows), err, tc.wantRows, tc.wantErr)
+			}
+			offline, err := ParseHTML(strings.NewReader(tc.html))
+			if !errors.Is(err, tc.wantErr) || len(offline) != len(rows) {
+				t.Fatalf("offline returned %d rows, %v; want %d rows, %v", len(offline), err, len(rows), tc.wantErr)
+			}
+			for i, row := range offline {
+				browserRow := rows[i]
+				if row.URL != browserRow.URL || row.Title != browserRow.Title || row.Ad != browserRow.Ad || row.Rank != browserRow.Rank || row.AbsoluteRank != browserRow.AbsoluteRank {
+					t.Fatalf("row %d differs: offline %+v, browser %+v", i, row, browserRow)
+				}
+			}
+		})
+	}
 }
 
 // TestBingSearchForm runs typeInTab against a local page: the stale text is

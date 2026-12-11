@@ -38,8 +38,11 @@ func (bing *Bing) CheckIndexed(ctx context.Context, targetURL string, runtime co
 		return nil, fmt.Errorf("%w: index check target URL is empty", core.ErrEngineInternal)
 	}
 
-	results, err := checkIndexVariants(ctx, targetURL, runtime, bing.Search)
-	return verifyIndexByTitle(ctx, targetURL, runtime, results, err, core.FetchPageTitle, bing.Search)
+	search := func(ctx context.Context, query core.Query) ([]core.SearchResult, error) {
+		return bing.search(ctx, query, true)
+	}
+	results, err := checkIndexVariants(ctx, targetURL, runtime, search)
+	return verifyIndexByTitle(ctx, targetURL, runtime, results, err, core.FetchPageTitle, search)
 }
 
 // verifyIndexByTitle runs targeted headline probes within one deadline.
@@ -69,6 +72,9 @@ func verifyIndexByTitle(ctx context.Context, targetURL string, runtime core.Quer
 			return results, err
 		}
 		candidates, err := core.SearchIndexVariant(probeCtx, query, search)
+		if _, found := bingIndexHit(probeCtx, targetURL, candidates, err); found {
+			return candidates, nil
+		}
 		if err != nil {
 			// An incomplete title search can still be recovered by a later
 			// exact hit. Without one it cannot confirm a miss.
@@ -77,9 +83,6 @@ func verifyIndexByTitle(ctx context.Context, targetURL string, runtime core.Quer
 				continue
 			}
 			return results, lookupErr
-		}
-		if _, found := core.IndexSERPContains(targetURL, candidates); found {
-			return candidates, nil
 		}
 	}
 	return results, lookupErr
@@ -115,19 +118,19 @@ func checkIndexVariants(ctx context.Context, targetURL string, runtime core.Quer
 	var incomplete error
 	for i, queryText := range queries {
 		results, err := core.SearchIndexVariant(ctx, core.IndexCheckQuery(queryText, runtime), search)
+		if candidate, found := bingIndexHit(ctx, targetURL, results, err); found {
+			logrus.WithFields(logrus.Fields{"engine": "bing", "query_variant": i, "candidate": candidate}).Debug("index check hit")
+			return results, nil
+		}
 		if err != nil {
 			// An organic-results timeout can affect just one query form. Let
 			// another form prove a hit while the request still has time.
-			if ctx.Err() != nil || core.IsContextDone(err) || (i == 0 && !errors.Is(err, core.ErrSearchTimeout)) {
+			if ctx.Err() != nil || core.IsContextDone(err) || core.IsProxyChallengeError(err) || (i == 0 && !errors.Is(err, core.ErrSearchTimeout)) {
 				return nil, err
 			}
 			incomplete = err
 			logrus.WithField("engine", "bing").WithError(err).Debug("index check query variant failed")
 			continue
-		}
-		if candidate, found := core.IndexSERPContains(targetURL, results); found {
-			logrus.WithFields(logrus.Fields{"engine": "bing", "query_variant": i, "candidate": candidate}).Debug("index check hit")
-			return results, nil
 		}
 		union = append(union, results...)
 	}
@@ -137,6 +140,15 @@ func checkIndexVariants(ctx context.Context, targetURL string, runtime core.Quer
 	// No form produced a direct hit. Return the union so core's pass 2 (opaque
 	// redirect resolution) and total_results still see every candidate observed.
 	return core.DeduplicateResults(union), nil
+}
+
+// Partial pages can prove a hit if a later page timed out or failed to parse.
+// An upstream challenge or cancellation still takes precedence.
+func bingIndexHit(ctx context.Context, targetURL string, results []core.SearchResult, err error) (string, bool) {
+	if ctx.Err() != nil || (err != nil && !errors.Is(err, core.ErrSearchTimeout) && !errors.Is(err, core.ErrParser)) {
+		return "", false
+	}
+	return core.IndexSERPContains(targetURL, results)
 }
 
 // bingIndexQueries returns the SERP query forms to try, most reliable first.

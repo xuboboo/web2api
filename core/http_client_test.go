@@ -1,6 +1,8 @@
 package core
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"io"
@@ -37,6 +39,81 @@ func TestDrainAndCloseResponseDrainsAndCloses(t *testing.T) {
 	n, err := body.Read(make([]byte, 1))
 	if err != io.EOF || n != 0 {
 		t.Fatalf("expected body drained to EOF, got n=%d err=%v", n, err)
+	}
+}
+
+func TestDrainAndCloseResponseStopsAtBudgetOrRateLimit(t *testing.T) {
+	for _, tc := range []struct {
+		status        int
+		contentLength int64
+		wantRead      int
+	}{
+		{http.StatusOK, -1, maxResponseDrainBytes},
+		{http.StatusOK, maxResponseDrainBytes + 1024, 0},
+		{http.StatusTooManyRequests, -1, 0},
+	} {
+		reader := strings.NewReader(strings.Repeat("x", maxResponseDrainBytes+1024))
+		body := &trackingBody{Reader: reader}
+		DrainAndCloseResponse(&http.Response{Body: body, StatusCode: tc.status, ContentLength: tc.contentLength})
+		if got := int(reader.Size()) - reader.Len(); got != tc.wantRead || !body.closed {
+			t.Errorf("status=%d length=%d read=%d (want %d), closed=%t", tc.status, tc.contentLength, got, tc.wantRead, body.closed)
+		}
+	}
+}
+
+func TestReadRawSearchBodyRejectsOversizeWithoutReturningPartialHTML(t *testing.T) {
+	payload := strings.Repeat("x", maxRawSearchBodyBytes+2)
+	for _, tc := range []struct {
+		name          string
+		contentLength int64
+		payload       string
+		wantRead      int
+		wantErr       error
+	}{
+		{"declared oversize", int64(len(payload)), payload, 0, ErrParser},
+		{"streamed oversize", -1, payload, maxRawSearchBodyBytes + 1, ErrParser},
+		{"decompressed oversize", 256, payload, maxRawSearchBodyBytes + 1, ErrParser},
+		{"at limit", -1, payload[:maxRawSearchBodyBytes], maxRawSearchBodyBytes, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reader := strings.NewReader(tc.payload)
+			body, err := ReadRawSearchBody(&http.Response{Body: io.NopCloser(reader), StatusCode: http.StatusOK, ContentLength: tc.contentLength})
+			if !errors.Is(err, tc.wantErr) || int(reader.Size())-reader.Len() != tc.wantRead {
+				t.Fatalf("got %d bytes and error %v, want %d bytes and error %v", int(reader.Size())-reader.Len(), err, tc.wantRead, tc.wantErr)
+			}
+			if err != nil && len(body) != 0 {
+				t.Fatalf("oversize response leaked %d bytes of partial HTML", len(body))
+			}
+			if err == nil && len(body) != tc.wantRead {
+				t.Fatalf("received %d bytes of body, want %d", len(body), tc.wantRead)
+			}
+		})
+	}
+}
+
+func TestRawSearchRequestBoundsDecodedHTTPBody(t *testing.T) {
+	var compressed bytes.Buffer
+	zip := gzip.NewWriter(&compressed)
+	if _, err := io.WriteString(zip, strings.Repeat("x", maxRawSearchBodyBytes+1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := zip.Close(); err != nil {
+		t.Fatal(err)
+	}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Set("Content-Length", strconv.Itoa(compressed.Len()))
+		_, _ = w.Write(compressed.Bytes())
+	}))
+	t.Cleanup(upstream.Close)
+	resp, err := RawSearchRequest(t.Context(), upstream.URL, Query{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer DrainAndCloseResponse(resp)
+	body, err := ReadRawSearchBody(resp)
+	if !errors.Is(err, ErrParser) || len(body) != 0 {
+		t.Fatalf("decoded body should exceed the search limit: received %d bytes, err=%v", len(body), err)
 	}
 }
 

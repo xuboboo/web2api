@@ -1248,7 +1248,7 @@ curl -s -X DELETE "$BASE/api/api-calls/01a22a27-adeb-70b4-a37d-98ec429ca351" -H 
 | `parser_failure` | 502 | SERP 解析失败 |
 | `engine_internal` | 502 | 引擎内部错误（未分类兜底） |
 | `all_engines_failed` | 502 | 多引擎全失败（endpoint fallback 场景） |
-| `not_implemented` | 501 | 该引擎不支持该能力（例：`raw_requests=true` 时所有引擎不支持收录判定——每个单元返回此错误） |
+| `not_implemented` | 501 | 所选引擎不支持此能力。raw 模式提供百度、搜狗和 360 的收录查询，显式选择未注册的 Bing 属于参数错误。 |
 | `request_timeout` | 504 | 请求级超时（context deadline） |
 | `engine_queue_exceeded` | 504 | 该单元在引擎限流队列中等待超出请求预算，**未发起真实查询**即失败（批量限流排队时间随单元数线性增长，如百度 5 次/分钟 → 每令牌 12 秒；服务端会按批量规模动态放宽请求预算，上限 12 分钟，见 §2.1） |
 | `request_canceled` | 503 | 客户端取消 |
