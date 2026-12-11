@@ -29,6 +29,19 @@ python3 /opt/web2api/tools/changelog-from-git.py --since-commit bc73aff --insert
 
 标题会去掉 Conventional Commits 前缀（如 `feat(seo): ...` → `...`），正文取 commit body 的第一段。
 
+## 中文输出
+
+脚本保证生成的条目是中文：
+
+1. 先在 `tools/changelog-zh-map.json` 里按完整 subject 查找人工维护的中文标题/描述；
+2. 找不到时，如果 commit subject 本身含中文，就直接用它；
+3. 否则输出中文占位「功能更新（提交 xxxxxxx）」+「请为该提交补充中文说明。」，**不会把英文提交信息直接写到页面**。
+
+所以新增功能后，推荐二选一：
+
+- 用中文写 commit subject/body；
+- 或把英文 subject 对应的中文标题/描述加到 `tools/changelog-zh-map.json`。
+
 ## 建议
 
 - **先生成草稿再人工润色**，尤其是英文提交信息，建议改成中文标题/描述后再 `--insert`。写 commit 时把 body 第一段写成一句中文，生成质量最好。

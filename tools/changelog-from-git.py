@@ -20,6 +20,16 @@ def git(repo, args):
     return subprocess.run(["git", "-C", repo] + args, check=True,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.decode("utf-8", "replace")
 
+def load_zh_map(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+def chinese_text(s):
+    return bool(re.search(r"[\u4e00-\u9fff]", s))
+
 def classify(subject):
     for pattern, cls, label in RULES:
         if re.match(pattern, subject, re.I):
@@ -53,7 +63,7 @@ def save_state(path, commit):
         json.dump({"last_commit": commit}, f, ensure_ascii=False, indent=2)
         f.write("\n")
 
-def collect(repo, since):
+def collect(repo, since, zh_map):
     fmt = "%ad%x1f%h%x1f%s%x1f%b%x1e"
     out = git(repo, ["log", "--reverse", "--date=format:%Y-%m-%d %H:%M",
                      "--pretty=format:" + fmt, since + "..HEAD"])
@@ -68,8 +78,18 @@ def collect(repo, since):
         body = parts[3] if len(parts) > 3 else ""
         date, weekday, time = date_group(raw_date)
         cls, label = classify(subject)
-        title = clean_title(subject)
-        desc = clean_desc(body, title)
+        if subject in zh_map:
+            title = zh_map[subject]["title"]
+            desc = zh_map[subject]["desc"]
+        elif chinese_text(subject):
+            title = clean_title(subject)
+            desc = clean_desc(body, title)
+            if not chinese_text(desc):
+                desc = "本次更新：" + title + "。"
+        else:
+            # 无中文映射时只输出中文占位，不把英文提交信息直接写到首页
+            title = "功能更新（提交 " + sha[:7] + "）"
+            desc = "请为该提交补充中文说明。"
         groups.setdefault(date, {"weekday": weekday, "items": []})["items"].append((time, cls, label, title, desc))
     return groups
 
@@ -88,18 +108,20 @@ def main():
     ap.add_argument("--state", default=None, help="状态文件，默认 <repo>/tools/changelog-state.json")
     ap.add_argument("--html", default=None, help="更新日志 HTML，默认 <repo>/web/site/changelog/index.html")
     ap.add_argument("--since-commit", default=None, help="从这个提交之后开始（不含该提交）")
+    ap.add_argument("--zh-map", default=None, help="英文提交到中文条目的映射文件，默认 <repo>/tools/changelog-zh-map.json")
     ap.add_argument("--insert", action="store_true", help="把草稿写入 HTML 并更新状态；默认只打印草稿")
     args = ap.parse_args()
 
     state_path = args.state or os.path.join(args.repo, "tools", "changelog-state.json")
     html_path = args.html or os.path.join(args.repo, "web", "site", "changelog", "index.html")
     state = load_state(state_path)
+    zh_map = load_zh_map(args.zh_map or os.path.join(args.repo, "tools", "changelog-zh-map.json"))
     since = args.since_commit or state.get("last_commit")
     if not since:
         print("未记录 last_commit，请用 --since-commit 指定起点", file=sys.stderr)
         return 2
 
-    groups = collect(args.repo, since)
+    groups = collect(args.repo, since, zh_map)
     draft = render(groups)
     if not draft.strip():
         print("没有新提交可生成")

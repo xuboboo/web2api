@@ -1,0 +1,58 @@
+{
+  "style(changelog): drop the explanatory callout card": {
+    "title": "移除更新日志页的说明卡片",
+    "desc": "去掉顶部略显生硬的提示卡片，让日期与条目本身更清爽。"
+  },
+  "feat(tools): generate changelog drafts from git commits": {
+    "title": "新增从提交记录生成更新日志草稿的脚本",
+    "desc": "按日期和分类自动整理提交记录，支持先预览草稿、确认后再写入页面。"
+  },
+  "docs: clarify client pacing does not replace server-side rate limits": {
+    "title": "补充客户端节奏与服务端限流的关系说明",
+    "desc": "明确两者职责：客户端间隔保护自身链路，服务端全局限流保护整台机器的出口 IP。"
+  },
+  "feat(seo): make /web-tool site discoverable and understandable by search engines": {
+    "title": "官网 SEO 基础设施上线",
+    "desc": "新增 canonical、社交卡片与 JSON-LD 结构化数据，发布 sitemap 并优化 robots.txt。"
+  },
+  "Improve console notices and validate playground URLs": {
+    "title": "优化控制台通知并增加在线调试网址校验",
+    "desc": "通知支持逐条确认；在线调试提交前校验网址格式，无效链接直接提示。"
+  },
+  "Preserve Bing errors from incomplete title lookups": {
+    "title": "修复必应标题探测失败时错误被吞掉的问题",
+    "desc": "标题探测未完成时保留原始错误，便于定位真实失败原因。"
+  },
+  "Verify Baidu MIP redirects before reporting an index miss": {
+    "title": "百度 MIP 跳转先核验再判定未收录",
+    "desc": "避免把 MIP 跳转误判为未收录，减少漏报。"
+  },
+  "Restore loading animation for pending playground jobs": {
+    "title": "恢复在线调试等待期间的加载动画",
+    "desc": "后台任务等待时保留骨架屏与状态文案，结果返回后平滑替换。"
+  },
+  "Expose index evidence and retry failed engine checks": {
+    "title": "收录结果新增证据状态并支持失败单元重试",
+    "desc": "结果增加证据状态字段，失败的引擎单元可按规则重试。"
+  },
+  "docs: add beginner-friendly MCP guide to API docs": {
+    "title": "新增 MCP 小白入门文档",
+    "desc": "从握手到工具调用、客户端配置与常见错误，提供完整可照抄示例。"
+  },
+  "docs: add client pacing guide to avoid engine cooldowns": {
+    "title": "新增防冷却调用规范文档",
+    "desc": "给出小批量、随机间隔、串行与退避的客户端调用策略。"
+  },
+  "fix: fail closed on randomness errors and harden URL normalization": {
+    "title": "随机数失败即关闭并加固网址规范化",
+    "desc": "敏感随机值生成失败时直接失败关闭；网址解析失败不再替换原值。"
+  },
+  "docs(tools): clarify batch script is optional for already-paced callers": {
+    "title": "说明批量脚本对已控节奏的调用方可选",
+    "desc": "服务端已有节奏控制时无需重复叠加脚本。"
+  },
+  "chore(deploy): adapt image build and compose for radar.ydsdoa.cn /web-tool": {
+    "title": "适配当前主机的镜像构建与部署编排",
+    "desc": "调整构建代理、探活方式、绑定地址与资源上限，适配服务器环境。"
+  }
+}
