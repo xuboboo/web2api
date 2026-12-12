@@ -54,5 +54,21 @@
   "chore(deploy): adapt image build and compose for radar.ydsdoa.cn /web-tool": {
     "title": "适配当前主机的镜像构建与部署编排",
     "desc": "调整构建代理、探活方式、绑定地址与资源上限，适配服务器环境。"
+  },
+  "Improve search engine reliability and raw HTTP handling": {
+    "title": "提升搜索引擎稳定性与纯 HTTP 通道处理",
+    "desc": "改进搜索重试、页面抓取与纯 HTTP 模式的错误处理，减少偶发解析失败。"
+  },
+  "Honor raw engine rate limits and add a Baidu comparison study": {
+    "title": "纯 HTTP 通道遵守引擎限速并补充百度对照研究",
+    "desc": "纯 HTTP 模式与浏览器模式共用同一引擎限速，避免绕过令牌桶；新增百度对照实测记录。"
+  },
+  "Honor browser cooldowns and reduce page parsing work": {
+    "title": "浏览器通道遵守冷却并减少页面解析开销",
+    "desc": "冷却期内不再复用浏览器会话发起请求，同时精简页面解析步骤，降低单次查询开销。"
+  },
+  "Improve index verification, isolate caches and resume multi-engine jobs with partial results": {
+    "title": "改进收录核验、隔离缓存并支持多引擎任务断点续跑",
+    "desc": "多引擎任务在中途失败后可带着已有结果继续，不必整条重跑；各引擎缓存相互隔离，收录核验更准确。"
   }
 }

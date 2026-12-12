@@ -48,6 +48,12 @@
 <li class="entry"><time class="time">22:22</time><span class="tag fix">修复</span><div class="entry-body"><h3>随机数失败即关闭与 URL 规范化加固</h3><p>API Key、会话 ID 等敏感随机值在 crypto/rand 失败时直接失败关闭，不再静默生成全零值；URL 规范化仅在解析成功时替换结果。</p></div></li>
 </ul></section>
 </div><aside class="changelog-aside"><div class="aside-card"><h2>本页导航</h2><nav><a href="#d2026-12-11">12-11 月</a><a href="#d2026-12-10">12-10 月</a><a href="#d2026-12-08">12-08 月</a><a href="#d2026-12-01">12-01 月</a><a href="#d2026-11-30">11-30 月</a><a href="#d2026-11-29">11-29 月</a></nav></div><div class="aside-card"><h2>分类说明</h2><ul class="legend"><li><i class="dot new"></i>新增功能</li><li><i class="dot improve"></i>体验优化 / 更新</li><li><i class="dot fix"></i>问题修复</li><li><i class="dot notice"></i>使用公告</li></ul></div></aside></div>
+<section class="day" id="d2026-12-12"><div class="day-head"><h2>2026 年 12 月 12 日</h2><span class="weekday">周六</span></div><ul class="entries">
+<li class="entry"><time class="time">04:05</time><span class="tag improve">更新</span><div class="entry-body"><h3>提升搜索引擎稳定性与纯 HTTP 通道处理</h3><p>改进搜索重试、页面抓取与纯 HTTP 模式的错误处理，减少偶发解析失败。</p></div></li>
+<li class="entry"><time class="time">18:30</time><span class="tag improve">更新</span><div class="entry-body"><h3>纯 HTTP 通道遵守引擎限速并补充百度对照研究</h3><p>纯 HTTP 模式与浏览器模式共用同一引擎限速，避免绕过令牌桶；新增百度对照实测记录。</p></div></li>
+<li class="entry"><time class="time">18:54</time><span class="tag improve">更新</span><div class="entry-body"><h3>浏览器通道遵守冷却并减少页面解析开销</h3><p>冷却期内不再复用浏览器会话发起请求，同时精简页面解析步骤，降低单次查询开销。</p></div></li>
+<li class="entry"><time class="time">23:03</time><span class="tag improve">更新</span><div class="entry-body"><h3>改进收录核验、隔离缓存并支持多引擎任务断点续跑</h3><p>多引擎任务在中途失败后可带着已有结果继续，不必整条重跑；各引擎缓存相互隔离，收录核验更准确。</p></div></li>
+</ul></section>
 </main>
 <footer class="foot"><div class="wrap">Web2API · 网站收录查询开放平台
 <nav aria-label="页脚导航"><a href="../">官网首页</a><a href="../status/">服务状态</a><a href="../console/docs.html">API 文档</a><a href="./">更新日志</a><a href="https://github.com/xuboboo/web2api" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
