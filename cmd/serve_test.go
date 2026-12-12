@@ -108,14 +108,47 @@ func TestListenFailureClosesResources(t *testing.T) {
 	}
 }
 
-func TestRawEngineCachesRateLimiter(t *testing.T) {
-	engine := &rawEngine{name: "baidu"}
-	first := engine.GetRateLimiter()
-	if first == nil {
-		t.Fatal("expected limiter")
+func TestRawEngineCachesConfiguredRateLimiter(t *testing.T) {
+	previous := config
+	t.Cleanup(func() { config = previous })
+	for _, tt := range []struct {
+		name     string
+		requests int
+		seconds  int64
+		burst    int
+		interval time.Duration
+	}{
+		{"baidu", 5, 60, 1, 12 * time.Second},
+		{"sogou", 1, 60, 1, time.Minute},
+		{"so360", 3, 30, 2, 10 * time.Second},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			spec, ok := resolveEngineSpec(tt.name)
+			if !ok {
+				t.Fatalf("unknown engine %q", tt.name)
+			}
+			spec.cfg.SearchEngineOptions = core.SearchEngineOptions{
+				RateRequests: tt.requests, RateTime: tt.seconds, RateBurst: tt.burst,
+			}
+			engine := &rawEngine{name: tt.name}
+			limiter := engine.GetRateLimiter()
+			if got := float64(limiter.Limit()); got != 1/tt.interval.Seconds() || limiter.Burst() != tt.burst {
+				t.Fatalf("limiter: got rate %v, burst %d, want rate %v, burst %d", got, limiter.Burst(), 1/tt.interval.Seconds(), tt.burst)
+			}
+			if engine.GetRateLimiter() != limiter {
+				t.Fatal("raw engine replaced the configured limiter")
+			}
+		})
 	}
-	if second := engine.GetRateLimiter(); second != first {
-		t.Fatal("expected rawEngine to return the cached limiter")
+}
+
+func TestRawEngineRejectsTrafficWithInvalidRate(t *testing.T) {
+	previous := config
+	t.Cleanup(func() { config = previous })
+	config.BaiduConfig.SearchEngineOptions = core.SearchEngineOptions{RateRequests: -1}
+	engine := &rawEngine{name: "baidu"}
+	if engine.GetRateLimiter().Allow() {
+		t.Fatal("invalid rate must not allow unbounded traffic")
 	}
 }
 

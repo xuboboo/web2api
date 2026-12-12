@@ -210,6 +210,8 @@ serve 收到首个停止信号后进入排水（30 秒上限），随后关闭�
 | `cookie_rotate_every` | `8`（baidu 内置 `8`，sogou 内置 `1`；so360/bing 内置 `0`） | 每 N 次导航清一次 Cookie 罐并可选预热首页，`0`=不轮换 |
 | `homepage_warm_on_rotate` | `true`（baidu/sogou 内置 `true`；so360/bing 内置 `false`） | 轮换后访问引擎首页，模拟回访用户 |
 
+启用 `server.raw_requests` 时，每个已注册的纯 HTTP 引擎也按自己的 `rate_requests`、`rate_seconds` 和 `rate_burst` 限速。
+
 > 注：`默认值` 列指代码内置默认（cmd/root.go 的 setConfigDefaults）。四个引擎都实现了 `cookie_rotate_every`/`homepage_warm_on_rotate`：baidu 为 `8/true`，sogou 因风控更严为 `1/true`，so360/bing 因实测节奏已安全而保持 `0/false`，出口 IP 被标记时可手动设为 `8/true`。历史键 `captcha` / `captcha.solver_enabled` / `2captcha.apikey` 已随打码功能下架移除，启动会明确告警。
 
 ### 百度收录查询（index_title_probe / 节奏）

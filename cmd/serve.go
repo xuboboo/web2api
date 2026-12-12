@@ -87,8 +87,19 @@ func (r *rawEngine) GetRateLimiter() *rate.Limiter {
 	r.limiterMu.Lock()
 	defer r.limiterMu.Unlock()
 	if r.limiter == nil {
-		// Use default rate limiter for raw requests.
-		r.limiter = rate.NewLimiter(rate.Every(time.Second), 5)
+		var opts core.SearchEngineOptions
+		if spec, ok := resolveEngineSpec(r.name); ok {
+			opts = spec.opts()
+		}
+		opts.Init()
+		interval := opts.GetRatelimit()
+		if interval <= 0 || opts.RateRequests < 1 || opts.RateTime < 1 || opts.RateBurst < 1 {
+			// rate.Every treats a nonpositive interval as unlimited. Keep bad
+			// configuration from accidentally bypassing the engine budget.
+			r.limiter = rate.NewLimiter(0, 0)
+		} else {
+			r.limiter = rate.NewLimiter(rate.Every(interval), opts.RateBurst)
+		}
 	}
 	return r.limiter
 }

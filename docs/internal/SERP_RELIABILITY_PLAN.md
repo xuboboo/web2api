@@ -64,6 +64,19 @@ go run ./tools/serp-replay -engine bing bing/testdata/search_results.html tools/
 
 后两条的真实收录状态记为未知。原始 URL 查询各返回零条自然结果，标题查询各返回八条，但没有提供目标 URL 证据。先导未检出收录收益，生产 raw 继续使用 URL 词。完整对照仍需可复核的正例和独立负例。复跑可设置 `WEB2API_INTEGRATION_TESTS=1` 和 `WEB2API_BAIDU_RAW_PILOT_URL` 后执行 `go test -tags=integration ./baidu -run '^TestBaiduRawIndexQueryPilot$' -v`。先导测试遇到验证码或上游限流会停止。 [先导测试](../../baidu/search_integration_test.go)
 
+完整对照使用 `TestBaiduRawIndexStudy`。它逐 URL 串行跑三个策略，共用每分钟 5 次、burst 1 的搜索节奏。遇到百度验证码、限流或冷却后结束，保留已完成的观测。各组用生产的 `RunIndexCheckUnits` 判定目标 URL，包括百度 MIP 跳转验证。浏览器组使用生产浏览器解析路径，遇到挑战时不走纯 HTTP 回退。标题只抓取一组，单独计时并归入标题组的端到端用时。错误和拿不到标题的记录不视为未收录。 [配对测试](../../baidu/raw_study_integration_test.go)
+
+样本清单是一个 JSON 数组，每项包含 `url`、`label`、`verified_at` 和 `source`。`positive` 和 `negative` 必须有独立核验的 RFC3339 日期与来源。历史候选可用 `unknown` 记录探索结果，统计准确率时排除。2026-11-25 的六条人工核验可用来挑选待复核 URL，同批另一条候选在约 30 分钟后翻转。 [历史核验证据](../audit/EVIDENCE.md)
+
+在 PowerShell 将 `WEB2API_BAIDU_RAW_STUDY_MANIFEST` 指向实测样本文件后运行：
+
+```powershell
+$env:WEB2API_INTEGRATION_TESTS = '1'
+go test -tags=integration ./baidu -run '^TestBaiduRawIndexStudy$' -v -count=1 -timeout 60m
+```
+
+报告在 `study_report=` 行输出 JSON。每六条样本轮换一次三种策略的六种排列，每个策略在每个位置出现两次，以减少请求顺序和会话预热造成的偏差。`planned_order` 记录每条样本的预计顺序。`serp_queries` 是实际进入引擎搜索入口的次数，`elapsed_ms` 不含限速等待和预取标题，`title_ms` 单列。标题组的标题不可用、浏览器组回退成 URL 词，以及提前终止时尚未运行的组均可在报告中区分。`summary` 统计成对正例恢复与丢失、新增假阳性、未知标签和不可比较的样本，并列出各组搜索及含标题探测成本的 P50/P95。
+
 ## P3 · 让 raw 429 的上游等待进入冷却
 
 本阶段可在 P0 合并后独立验证。`ReadRawSearchBody` 当前把 HTTP 429 映射为 `ErrRateLimited`。在 raw 429 保留可选的上游等待元数据，并保持 `errors.Is(err, ErrRateLimited)` 兼容。使用 Go 标准库解析 HTTP-date，并支持整数秒。空值、非法值和过去时间走本地档位。冷却截止时间取当前有效截止、当前档位和可接受的上游等待中最晚的一项。建议先用 24 小时作为极端输入的影响上限，通过隔离测试验证并记录截断。客户端看到的 `Retry-After` 仍由 Web2API 的实际冷却截止时间生成。
