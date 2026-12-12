@@ -246,6 +246,7 @@ func (eng *So360) classifyBlockPage(page *rod.Page, searchURL string) error {
 }
 
 func (eng *So360) waitForParsedSearchResults(ctx context.Context, page *rod.Page, searchURL string, limit int) ([]core.SearchResult, error) {
+	defer core.TraceStage(ctx, "wait_and_parse")()
 	timeout := eng.GetSelectorTimeout()
 	if timeout < minDomWait {
 		// These SERPs hydrate result cards after first paint; a 5s ceiling under

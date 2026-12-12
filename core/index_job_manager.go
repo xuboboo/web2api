@@ -95,12 +95,13 @@ func (o IndexJobOptions) normalized() IndexJobOptions {
 
 // jobState is the in-memory half of a job (meta + scheduling bookkeeping).
 type jobState struct {
-	mu       sync.Mutex
-	job      IndexJob
-	pending  []string
-	attempts map[string]int
-	cancel   context.CancelFunc
-	running  bool
+	mu           sync.Mutex
+	job          IndexJob
+	pending      []string
+	attempts     map[string]int
+	laneAttempts map[string]map[string]int
+	cancel       context.CancelFunc
+	running      bool
 	// waitRequeue marks a job that yielded the single worker while cooling.
 	waitRequeue bool
 	urlBytes    int64
@@ -129,6 +130,7 @@ func (s *jobState) clearURLsLocked() (int64, int64) {
 	s.job.URLs = nil
 	s.pending = nil
 	s.attempts = nil
+	s.laneAttempts = nil
 	s.urlBytes, s.urlCount = 0, 0
 	s.lazyLoad = false
 	return bytes, count
@@ -453,6 +455,10 @@ func (m *IndexJobManager) hydrateRestoredJob(st *jobState) error {
 	if err != nil {
 		return err
 	}
+	retried, err := m.store.loadRows(id, retryJobRows, 0, 0)
+	if err != nil {
+		return err
+	}
 	done := make(map[string]bool, len(rows))
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -475,6 +481,19 @@ func (m *IndexJobManager) hydrateRestoredJob(st *jobState) error {
 		}
 	}
 	st.attempts = map[string]int{}
+	st.laneAttempts = make(map[string]map[string]int)
+	for _, row := range retried {
+		if done[row.URL] {
+			continue
+		}
+		st.attempts[row.URL]++
+		for name := range row.Engines {
+			if st.laneAttempts[name] == nil {
+				st.laneAttempts[name] = make(map[string]int)
+			}
+			st.laneAttempts[name][row.URL]++
+		}
+	}
 	st.lazyLoad = false
 	st.job.Status = IndexJobQueued
 	st.job.WaitSeconds, st.job.Retrying = 0, 0
@@ -934,6 +953,7 @@ func (m *IndexJobManager) runJob(parent context.Context, id string) {
 		return
 	}
 	jobCtx, cancel := context.WithCancel(parent)
+	jobCtx = WithJobUser(WithJobOwner(jobCtx, st.job.OwnerKeyID), st.job.OwnerUserID)
 	st.cancel = cancel
 	st.running = true
 	st.job.Status = IndexJobRunning
@@ -957,7 +977,12 @@ func (m *IndexJobManager) runJob(parent context.Context, id string) {
 		m.finish(st, IndexJobFailed, engineErr.Message)
 		return
 	}
+	if len(selected) > 1 {
+		requeueAfter = m.runMixedJob(jobCtx, st, id, selected)
+		return
+	}
 	minChunk, maxChunk := m.jobChunkRange(selected)
+	var adaptive time.Duration
 
 	for {
 		if jobCtx.Err() != nil {
@@ -1005,7 +1030,17 @@ func (m *IndexJobManager) runJob(parent context.Context, id string) {
 		st.pending = append([]string(nil), st.pending[take:]...)
 		st.mu.Unlock()
 
-		rows := RunIndexCheckUnits(jobCtx, m.rs, selected, chunk)
+		sample := &engineTiming{}
+		rows := RunIndexCheckUnits(context.WithValue(jobCtx, engineTimingKey{}, sample), m.rs, selected, chunk)
+		if len(selected) == 1 && len(rows) > 0 {
+			healthy := true
+			for _, row := range rows {
+				if row.Engines[selected[0].Name()].success == nil {
+					healthy = false
+				}
+			}
+			adaptive = sample.delay(selected[0], adaptive, healthy)
+		}
 
 		var retry []string
 		st.mu.Lock()
@@ -1016,6 +1051,11 @@ func (m *IndexJobManager) runJob(parent context.Context, id string) {
 		}
 		for _, row := range rows {
 			if m.shouldRetry(row) && st.attempts[row.URL] < m.opts.MaxUnitRetries {
+				if err := m.store.appendRow(id, retryJobRows, row); err != nil {
+					st.mu.Unlock()
+					m.finish(st, IndexJobFailed, "cannot persist retry budget")
+					return
+				}
 				st.attempts[row.URL]++
 				retry = append(retry, row.URL)
 				continue
@@ -1039,14 +1079,31 @@ func (m *IndexJobManager) runJob(parent context.Context, id string) {
 		// on top of the engine token bucket already awaited by the search.
 		// Skipped when the job is finished or cancelled so no needless wait.
 		if hasPending && jobCtx.Err() == nil {
-			if pace := m.jobPaceFor(selected); pace > 0 {
+			if pace := max(adaptive, m.jobPaceFor(selected)); pace > 0 && m.waitForEngines(selected) == 0 {
+				WithRequestEngine(jobCtx, selected[0].Name()).WithField("delay_ms", pace.Milliseconds()).WithField("adaptive_ms", adaptive.Milliseconds()).Debug("Waiting between index chunks")
 				if err := SleepContext(jobCtx, pace); err != nil {
 					m.suspend(st)
 					return
 				}
 			}
+			if len(m.queue) > 0 {
+				requeueAfter = m.yieldJob(st)
+				return
+			}
 		}
 	}
+}
+
+func (m *IndexJobManager) yieldJob(st *jobState) time.Duration {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.job.Status.Terminal() {
+		return 0
+	}
+	st.job.Status = IndexJobQueued
+	st.waitRequeue = true
+	m.saveJobLocked(st)
+	return time.Millisecond
 }
 
 // requeueWaitingJob returns a cooled job to the queue after its wait.

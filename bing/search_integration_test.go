@@ -60,7 +60,14 @@ func TestBingBrowserParsePageMatchesOfflineClassification(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer core.DeferClosePage(ctx, page, &engine.Browser)()
-			rows, err := engine.parsePage(ctx, page, server.URL+tc.path, false, core.NewRankState(0))
+			hit := snapshotIndexHit(ctx, page, "https://example.org/article/42", 10)
+			if (len(hit) > 0) != (tc.path == "/organic") {
+				t.Fatalf("unexpected snapshot verdict: %v", hit)
+			}
+			if hit := snapshotIndexHit(ctx, page, "https://ads.example/", 10); len(hit) != 0 {
+				t.Fatal("snapshot accepted an ad")
+			}
+			rows, err := engine.parsePage(ctx, page, server.URL+tc.path, false, core.NewRankState(0), "")
 			if !errors.Is(err, tc.wantErr) || len(rows) != tc.wantRows {
 				t.Fatalf("browser returned %d rows, %v; want %d rows, %v", len(rows), err, tc.wantRows, tc.wantErr)
 			}

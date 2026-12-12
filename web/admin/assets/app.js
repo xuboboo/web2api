@@ -1053,6 +1053,7 @@
     var detail = null;
     var detailJob = null;
     var selected = '';
+    var partialView = false;
     var offset = 0;
     var pageSize = 50;
     var requestSeq = 0;
@@ -1332,6 +1333,7 @@
       if (!id) return;
       if (detailModal) detailModal.close();
       selected = id;
+      partialView = false;
       offset = 0;
       detail = el('div', { class: 'modal-body job-detail-body' },
         el('p', { class: 'job-detail-id td-mono', text: id }), loadingNode('正在读取任务详情…'));
@@ -1376,11 +1378,14 @@
       var pageOffset = offset;
       var path = '/api/index/check/jobs/' + encodeURIComponent(id);
       detail.setAttribute('aria-busy', 'true');
-      return Promise.all([api('GET', path), api('GET', path + '/results?offset=' + pageOffset + '&limit=' + pageSize)]).then(function (data) {
+      var resultPath = path + '/results?offset=' + pageOffset + '&limit=' + pageSize;
+      if (partialView) resultPath += '&partial=true';
+      return Promise.all([api('GET', path), api('GET', resultPath)]).then(function (data) {
         if (!alive() || selected !== id || seq !== detailSeq) return;
         var job = data[0] || {};
         var rows = data[1] && Array.isArray(data[1].results) ? data[1].results : [];
-        var snapshot = JSON.stringify([job, pageOffset, rows]);
+        var counts = data[1].partial_counts || {};
+        var snapshot = JSON.stringify([job, pageOffset, rows, partialView, counts]);
         var previousError = detail.querySelector('.job-detail-error');
         if (previousError) previousError.remove();
         if (snapshot === detail.dataset.snapshot) return;
@@ -1391,6 +1396,16 @@
         detailJob = job;
         detail.replaceChildren(el('p', { class: 'job-detail-id td-mono', text: id }));
         var actions = [el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: '下载 CSV', onclick: function () { downloadCSV(id); } })];
+        if (partialView || (job.engines && job.engines.length > 1 && job.completed < job.total)) {
+          actions.unshift(el('button', { class: 'btn btn-ghost btn-sm', type: 'button',
+            text: partialView ? '查看完整结果' : '查看部分结果',
+            onclick: function () {
+              partialView = !partialView;
+              offset = 0;
+              loadDetail();
+            }
+          }));
+        }
         var pageHasErrors = rows.some(function (row) {
           return Object.values(row.engines || {}).some(function (result) { return result && result.error; });
         });
@@ -1429,8 +1444,15 @@
           job.last_error ? el('p', { class: 'form-hint', text: '原因：' + job.last_error }) : null));
         updateJobElapsed();
         detail.appendChild(el('div', { class: 'row-actions job-detail-actions' }, actions));
+        if (partialView) {
+          var progressByEngine = (job.engines || []).map(function (name) {
+            return (ENGINE_LABEL[name] || name) + ' 已处理 ' + Math.min(total, completed + (counts[name] || 0)) + '/' + total;
+          });
+          detail.appendChild(el('p', { class: 'form-hint', text: progressByEngine.join(' · ') }));
+          detail.appendChild(el('p', { class: 'form-hint', text: '这里只显示部分引擎已返回的 URL。全部引擎返回后，该行移入完整结果和 CSV。' }));
+        }
         if (!rows.length && pageOffset === 0) {
-          detail.appendChild(emptyNode('暂无结果', '任务执行后可在这里查看。'));
+          detail.appendChild(emptyNode(partialView ? '暂无部分结果' : '暂无完整结果', partialView ? '可切换到完整结果查看已完成的行。' : '每行的引擎全部返回后显示在这里。'));
           restoreDetailFocus(focused);
           return;
         }
@@ -1440,6 +1462,8 @@
             var result = row.engines[name] || {};
             var value = result.error ? ('失败：' + (result.error.code || '未知错误')) :
               ({ true: '已收录', false: '本次未命中' }[result.indexed] || '无判定');
+            if (result.error && result.error.code === 'verification_incomplete') value = '目标链接未核实，可重试';
+            if (result.error && result.error.retry_after_seconds > 0) value += '，请等待约 ' + fmtRemaining(result.error.retry_after_seconds * 1000);
             return (ENGINE_LABEL[name] || name) + '：' + value;
           }).join(' · ');
           tbody.appendChild(el('tr', null, el('td', { text: row.url || '—' }), el('td', { text: outcomes || '—' })));
@@ -1453,7 +1477,7 @@
         var previous = el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: '上一页', onclick: function () { offset = Math.max(0, pageOffset - pageSize); loadDetail(); } });
         var next = el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: '下一页', onclick: function () { offset = pageOffset + pageSize; loadDetail(); } });
         previous.disabled = pageOffset === 0;
-        next.disabled = rows.length < pageSize || pageOffset + rows.length >= Number(job.completed || 0);
+        next.disabled = rows.length < pageSize || (!partialView && pageOffset + rows.length >= Number(job.completed || 0));
         detail.appendChild(el('div', { class: 'row-actions job-detail-pagination' }, previous, el('span', { text: rows.length ? '第 ' + (pageOffset + 1) + '–' + (pageOffset + rows.length) + ' 条' : '此页暂无结果' }), next));
         restoreDetailFocus(focused);
       }).catch(function (err) {
@@ -4162,6 +4186,7 @@
           if (errObj) {
             var code = String(errObj.code || '');
             var msg = String(errObj.message || '');
+            if (code === 'verification_incomplete') msg = '未能核实搜索结果的目标地址，请稍后重试。';
             if (code === 'engine_cooldown') {
               statusTd = el('td', null, el('div', { class: 'cell-cd' },
                 el('div', null, el('span', { class: 'ecode', text: '引擎冷却中' })),

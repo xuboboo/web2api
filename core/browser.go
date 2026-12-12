@@ -1331,6 +1331,7 @@ func toProtoBrandVersions(values []browserprofile.BrandVersion) []*proto.Emulati
 // proxy auth, then navigates to URL. It returns an initialized page ready for
 // selector queries, or an error when browser setup/navigation fails.
 func (b *Browser) Navigate(ctx context.Context, URL string) (*rod.Page, error) {
+	defer TraceStage(ctx, "navigation")()
 	ctx = EnsureContext(ctx)
 	if err := ctx.Err(); err != nil {
 		return nil, err

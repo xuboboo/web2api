@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
@@ -20,15 +21,16 @@ import (
 )
 
 type report struct {
-	File              string   `json:"file"`
-	Engine            string   `json:"engine"`
-	Status            string   `json:"status"`
-	Organic           int      `json:"organic"`
-	Ads               int      `json:"ads"`
-	RecognizedRows    int      `json:"recognized_rows,omitempty"`
-	CandidateCount    int      `json:"candidate_count,omitempty"`
-	Ambiguous         bool     `json:"ambiguous,omitempty"`
-	UnverifiedRegions []string `json:"unverified_regions,omitempty"`
+	File               string   `json:"file"`
+	Engine             string   `json:"engine"`
+	Status             string   `json:"status"`
+	Organic            int      `json:"organic"`
+	Ads                int      `json:"ads"`
+	RecognizedRows     int      `json:"recognized_rows,omitempty"`
+	CandidateCount     int      `json:"candidate_count,omitempty"`
+	Ambiguous          bool     `json:"ambiguous,omitempty"`
+	UnverifiedRegions  []string `json:"unverified_regions,omitempty"`
+	SuggestedSelectors []string `json:"suggested_selectors,omitempty"`
 }
 
 func main() {
@@ -103,8 +105,10 @@ func inspectBing(sample []byte, result *report) error {
 	}
 	// These are locations to inspect. Unfamiliar card markup cannot prove that
 	// a link is an organic result, even if the card resembles one.
+	const excluded = `li.b_ad, [data-kind="sponsored"], [data-kind="recommendation"], [role="complementary"]`
+	groups := map[string]int{}
 	doc.Find("#b_results h2").Each(func(_ int, heading *goquery.Selection) {
-		if heading.Closest(`li.b_ad, [data-kind="sponsored"], [data-kind="recommendation"], [role="complementary"]`).Length() > 0 {
+		if heading.Closest(excluded).Length() > 0 {
 			return
 		}
 		link := heading.Find("a[href]").First()
@@ -113,11 +117,31 @@ func inspectBing(sample []byte, result *report) error {
 			return
 		}
 		result.CandidateCount++
+		// Only suggest repeated structures. Check every match against the
+		// same exclusions; never use these hints to change a live verdict.
+		parent := goquery.NodeName(heading.Parent())
+		switch parent {
+		case "article", "section", "li", "div":
+			selector := "#b_results " + parent + `:not([data-kind]):not(.b_ad) > h2 a[href]`
+			if link.Is(selector) {
+				groups[selector]++
+			}
+		}
 		if len(result.UnverifiedRegions) < 8 {
 			result.UnverifiedRegions = append(result.UnverifiedRegions, regionPath(heading))
 		}
 	})
 	result.Ambiguous = result.CandidateCount > 1
+	for selector, count := range groups {
+		if count < 2 {
+			continue
+		}
+		matches := doc.Find(selector)
+		if matches.Length() == count && matches.Closest(excluded).Length() == 0 {
+			result.SuggestedSelectors = append(result.SuggestedSelectors, selector)
+		}
+	}
+	slices.Sort(result.SuggestedSelectors)
 	return nil
 }
 

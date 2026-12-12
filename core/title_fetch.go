@@ -76,6 +76,7 @@ var pageTitleCache = struct {
 // false when the page cannot be fetched or carries no usable title; callers
 // must then fall back to the URL-as-phrase lookup.
 func FetchPageTitle(ctx context.Context, targetURL string, q Query) (string, bool) {
+	defer TraceStage(ctx, "title_probe")()
 	targetURL = strings.TrimSpace(targetURL)
 	if targetURL == "" {
 		return "", false

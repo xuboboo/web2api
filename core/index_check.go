@@ -15,6 +15,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -219,6 +220,9 @@ type IndexResolveOptions struct {
 	Title string
 	// verifyMIPRedirect enables verification of Baidu's MIP result URLs.
 	verifyMIPRedirect bool
+	// Capture incomplete evidence for API callers while preserving the
+	// standalone evaluator's value-only contract.
+	resolveErr *error
 }
 
 // TitleProbeEngine is implemented by engines whose index check searches the
@@ -260,11 +264,25 @@ func EvaluateIndexSERP(ctx context.Context, targetURL string, results []SearchRe
 		fetch = indexRedirectFetch
 	}
 	resolvedCache := map[string]string{}
+	var stopped bool
 	resolve := func(lookupCtx context.Context, candidate string, q Query) string {
+		if stopped || lookupCtx.Err() != nil {
+			if !stopped && opts.resolveErr != nil {
+				*opts.resolveErr = lookupCtx.Err()
+			}
+			return ""
+		}
 		resolved, ok := resolvedCache[candidate]
 		if !ok {
 			if dest, err := resolveIndexRedirect(lookupCtx, candidate, q, fetch); err == nil {
 				resolved = dest
+			} else if isOpaqueWrappedIndexURL(candidate) {
+				stopped = errors.Is(err, ErrRateLimited) || errors.Is(err, ErrBlocked)
+				if opts.resolveErr != nil {
+					*opts.resolveErr = err
+				}
+			} else if opts.resolveErr != nil && (errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)) {
+				*opts.resolveErr = err
 			}
 			resolvedCache[candidate] = resolved
 		}
@@ -651,7 +669,10 @@ func resolveIndexRedirect(ctx context.Context, candidate string, q Query, fetch 
 		return "", err
 	}
 	defer DrainAndCloseResponse(resp)
-	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return "", rateLimitError(resp.Header.Get("Retry-After"))
+	}
+	if resp.StatusCode == http.StatusForbidden {
 		return "", fmt.Errorf("%w: wrapped link resolve HTTP %d", ErrBlocked, resp.StatusCode)
 	}
 	location, ok := redirectLocation(resp)
@@ -849,12 +870,12 @@ func RunIndexCheckUnits(ctx context.Context, rs *ResilientSearcher, engines []Se
 	return out
 }
 
-// runIndexCheckUnit evaluates one (URL × engine) unit. The recover here is the
+// executeIndexUnit evaluates one (URL × engine) unit. The recover here is the
 // per-unit safety net for parsing/evaluation of untrusted remote SERP HTML and
 // fetched titles (goquery, normalization): these worker goroutines run outside
 // the fiber recover middleware, so without it one parse panic would kill the
 // whole process on both the synchronous and the async job path.
-func runIndexCheckUnit(ctx context.Context, rs *ResilientSearcher, engine SearchEngine, titleMatch bool, url string) (outcome IndexCheckEngineOutcome) {
+func executeIndexUnit(ctx context.Context, rs *ResilientSearcher, engine SearchEngine, titleMatch bool, url string) (outcome IndexCheckEngineOutcome) {
 	startedAt := time.Now()
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -885,13 +906,26 @@ func runIndexCheckUnit(ctx context.Context, rs *ResilientSearcher, engine Search
 			outcome = indexCheckErrorOutcome(ctx, err)
 			outcome.err.RetryAfterSeconds = rs.upstreamCooldownRetryAfter(engine.Name(), err)
 		} else {
+			defer TraceStage(ctx, "evaluate_serp")()
+			var resolveErr error
 			success := EvaluateIndexSERP(ctx, url, serp, IndexResolveOptions{
+				resolveErr:        &resolveErr,
 				Query:             runtimeQ,
 				TitleMatch:        titleMatch && runtimeQ.indexProbeTitle != "",
 				Title:             runtimeQ.indexProbeTitle,
 				verifyMIPRedirect: engine.Name() == "baidu",
 			})
-			outcome = IndexCheckEngineOutcome{success: &success}
+			if !success.Indexed && resolveErr != nil {
+				if IsProxyChallengeError(resolveErr) {
+					rs.cdManager.RecordBlock(engine.Name(), resolveErr)
+					outcome = indexCheckErrorOutcome(ctx, resolveErr)
+					outcome.err.RetryAfterSeconds = rs.upstreamCooldownRetryAfter(engine.Name(), resolveErr)
+				} else {
+					outcome.err = &IndexCheckEngineError{Code: "verification_incomplete", Message: "could not verify the result destination"}
+				}
+			} else {
+				outcome = IndexCheckEngineOutcome{success: &success}
+			}
 		}
 	}
 	return outcome

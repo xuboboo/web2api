@@ -209,6 +209,7 @@ func (baid *Baidu) searchBrowser(ctx context.Context, query core.Query) (results
 }
 
 func (baid *Baidu) waitForParsedSearchResults(ctx context.Context, page *rod.Page, url string) ([]core.SearchResult, error) {
+	defer core.TraceStage(ctx, "wait_and_parse")()
 	timeout := baid.GetSelectorTimeout()
 	if timeout <= 0 {
 		timeout = 5 * time.Second

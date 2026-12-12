@@ -39,7 +39,7 @@ func (bing *Bing) CheckIndexed(ctx context.Context, targetURL string, runtime co
 	}
 
 	search := func(ctx context.Context, query core.Query) ([]core.SearchResult, error) {
-		return bing.search(ctx, query, true)
+		return bing.search(ctx, query, targetURL)
 	}
 	results, err := checkIndexVariants(ctx, targetURL, runtime, search)
 	return verifyIndexByTitle(ctx, targetURL, runtime, results, err, core.FetchPageTitle, search)
@@ -67,11 +67,14 @@ func verifyIndexByTitle(ctx context.Context, targetURL string, runtime core.Quer
 	if !ok || probeCtx.Err() != nil {
 		return results, lookupErr
 	}
-	for _, query := range bingIndexTitleQueries(target, title, runtime) {
+	for i, query := range bingIndexTitleQueries(target, title, runtime) {
 		if err := probeCtx.Err(); err != nil {
 			return results, err
 		}
+		stop := core.TraceStage(probeCtx, "bing_title_variant")
 		candidates, err := core.SearchIndexVariant(probeCtx, query, search)
+		stop()
+		core.WithRequest(probeCtx).WithField("variant", i).WithField("rows", len(candidates)).WithError(err).Debug("Bing title lookup")
 		if _, found := bingIndexHit(probeCtx, targetURL, candidates, err); found {
 			return candidates, nil
 		}
@@ -117,7 +120,10 @@ func checkIndexVariants(ctx context.Context, targetURL string, runtime core.Quer
 	var union []core.SearchResult
 	var incomplete error
 	for i, queryText := range queries {
+		stop := core.TraceStage(ctx, "bing_url_variant")
 		results, err := core.SearchIndexVariant(ctx, core.IndexCheckQuery(queryText, runtime), search)
+		stop()
+		core.WithRequest(ctx).WithField("variant", i).WithField("rows", len(results)).WithError(err).Debug("Bing URL lookup")
 		if candidate, found := bingIndexHit(ctx, targetURL, results, err); found {
 			logrus.WithFields(logrus.Fields{"engine": "bing", "query_variant": i, "candidate": candidate}).Debug("index check hit")
 			return results, nil

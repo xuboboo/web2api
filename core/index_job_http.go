@@ -128,6 +128,13 @@ func (s *Server) IndexJobResultsHandler(c *fiber.Ctx) error {
 		return err
 	}
 	offset, limit := pageParams(c)
+	if c.Query("partial") == "true" {
+		rows, counts, readErr := s.jobs.Store().partialPage(job.ID, offset, limit)
+		if readErr != nil {
+			return &APIError{HTTPStatus: 500, ErrorCode: "internal_error", Reason: "INTERNAL", Message: "cannot read partial results"}
+		}
+		return c.JSON(fiber.Map{"job_id": job.ID, "status": job.Status, "partial": true, "partial_counts": counts, "offset": offset, "count": len(rows), "results": rows})
+	}
 	if strings.EqualFold(strings.TrimSpace(c.Query("format")), "csv") {
 		f, size, err := s.jobs.Store().OpenResultsSnapshot(job.ID)
 		if err != nil {

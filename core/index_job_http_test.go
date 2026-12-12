@@ -56,6 +56,19 @@ func TestConsoleJobHTTPIsolation(t *testing.T) {
 	}
 	app.Get("/api/index/check/jobs", principal, srv.IndexJobListHandler)
 	app.Get("/api/index/check/jobs/:id", principal, srv.IndexJobStatusHandler)
+	app.Get("/api/index/check/jobs/:id/results", principal, srv.IndexJobResultsHandler)
+	for _, user := range []string{"alice", "bob"} {
+		req := httptest.NewRequest(http.MethodGet, "/api/index/check/jobs/"+job.ID+"/results?partial=true", nil)
+		req.Header.Set("X-Test-User", user)
+		resp, err := app.Test(req, -1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if (user == "alice" && resp.StatusCode != 200) || (user == "bob" && resp.StatusCode != 404) {
+			t.Fatalf("partial result scope %s: %d", user, resp.StatusCode)
+		}
+	}
 	for _, tc := range []struct {
 		user, admin string
 		status      int
@@ -340,11 +353,4 @@ func readAll(t *testing.T, resp *http.Response) string {
 		}
 	}
 	return b.String()
-}
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
 }

@@ -127,6 +127,7 @@ type IndexJobStore struct {
 	// With thousands of retained jobs a full scan cost ~750ms; the cache turns
 	// repeated list calls into stat calls. SaveMeta/Delete keep it coherent.
 	summaries map[string]jobSummaryEntry
+	partial   *partialIndex
 }
 
 type jobSummaryEntry struct {
@@ -223,6 +224,10 @@ func (s *IndexJobStore) SaveMeta(job *IndexJob) error {
 
 // AppendResult appends one finished row.
 func (s *IndexJobStore) AppendResult(jobID string, row IndexCheckURLResult) error {
+	return s.appendRow(jobID, "results.jsonl", row)
+}
+
+func (s *IndexJobStore) appendRow(jobID, file string, row IndexCheckURLResult) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	dir := s.jobDir(jobID)
@@ -233,7 +238,7 @@ func (s *IndexJobStore) AppendResult(jobID string, row IndexCheckURLResult) erro
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(filepath.Join(dir, "results.jsonl"), os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o600)
+	f, err := os.OpenFile(filepath.Join(dir, file), os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o600)
 	if err != nil {
 		return err
 	}
@@ -257,7 +262,13 @@ func (s *IndexJobStore) AppendResult(jobID string, row IndexCheckURLResult) erro
 	if err := f.Sync(); err != nil {
 		return errors.Join(err, f.Close())
 	}
-	return f.Close()
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if s.partial != nil && s.partial.id == jobID {
+		s.partial.record(file, row)
+	}
+	return nil
 }
 
 // LoadResults returns every finished row in completion order.
@@ -268,9 +279,17 @@ func (s *IndexJobStore) LoadResults(jobID string) ([]IndexCheckURLResult, error)
 // LoadResultsPage reads only the requested valid rows in completion order.
 // A zero limit retains the existing unbounded result contract.
 func (s *IndexJobStore) LoadResultsPage(jobID string, offset, limit int) ([]IndexCheckURLResult, error) {
+	return s.loadRows(jobID, "results.jsonl", offset, limit)
+}
+
+func (s *IndexJobStore) loadRows(jobID, file string, offset, limit int) ([]IndexCheckURLResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	f, err := os.Open(filepath.Join(s.jobDir(jobID), "results.jsonl"))
+	return s.loadRowsLocked(jobID, file, offset, limit)
+}
+
+func (s *IndexJobStore) loadRowsLocked(jobID, file string, offset, limit int) ([]IndexCheckURLResult, error) {
+	f, err := os.Open(filepath.Join(s.jobDir(jobID), file))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return []IndexCheckURLResult{}, nil
@@ -477,6 +496,9 @@ func (s *IndexJobStore) Delete(jobID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.summaries, sanitizeJobID(jobID))
+	if s.partial != nil && s.partial.id == jobID {
+		s.partial = nil
+	}
 	return os.RemoveAll(s.jobDir(jobID))
 }
 

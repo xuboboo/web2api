@@ -95,6 +95,7 @@ func (bing *Bing) checkNoResults(page *rod.Page) bool {
 // loadInTab navigates the already open tab, keeping its Bing session. Navigate
 // would open a fresh browser context instead.
 func (bing *Bing) loadInTab(page *rod.Page, url string) error {
+	defer core.TraceStage(page.GetContext(), "tab_navigation")()
 	ctx, cancel := context.WithTimeout(page.GetContext(), bing.Timeout)
 	defer cancel()
 	timed := page.Context(ctx)
@@ -118,6 +119,7 @@ func (bing *Bing) loadInTab(page *rod.Page, url string) error {
 // form. The box is a textarea, and Enter only adds a newline until Bing's
 // scripts attach, so the form is submitted directly.
 func (bing *Bing) typeInTab(page *rod.Page, text string) error {
+	defer core.TraceStage(page.GetContext(), "form_submit")()
 	box, err := page.Timeout(bing.GetSelectorTimeout()).Element(Selectors.SearchBox)
 	if err != nil {
 		return err
@@ -234,10 +236,10 @@ func (bing *Bing) parseResultElement(el *rod.Element, isAd bool, rank *core.Rank
 // Search executes a Bing web search and returns normalized search results.
 // It may return core.ErrCaptcha or core.ErrSearchTimeout.
 func (bing *Bing) Search(ctx context.Context, query core.Query) (results []core.SearchResult, err error) {
-	return bing.search(ctx, query, false)
+	return bing.search(ctx, query, "")
 }
 
-func (bing *Bing) search(ctx context.Context, query core.Query, requireComplete bool) ([]core.SearchResult, error) {
+func (bing *Bing) search(ctx context.Context, query core.Query, indexTarget string) ([]core.SearchResult, error) {
 	bing.maybeRotateSession(ctx)
 	ctx = core.PrepareEngineContext(ctx, query, bing.Name())
 	scoped := *bing
@@ -300,7 +302,7 @@ func (bing *Bing) search(ctx context.Context, query core.Query, requireComplete 
 				return nil, err
 			}
 		}
-		pageResults, err := bing.parsePage(ctx, page, url, url != landing, rank)
+		pageResults, err := bing.parsePage(ctx, page, url, url != landing, rank, indexTarget)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
@@ -309,7 +311,7 @@ func (bing *Bing) search(ctx context.Context, query core.Query, requireComplete 
 			if len(searchResults) == 0 {
 				return nil, err
 			}
-			if requireComplete {
+			if indexTarget != "" {
 				incomplete = err
 				break
 			}
@@ -336,14 +338,33 @@ func (bing *Bing) search(ctx context.Context, query core.Query, requireComplete 
 	return core.AttachFeaturesToFirstResult(deduped, features), incomplete
 }
 
+func snapshotIndexHit(ctx context.Context, page *rod.Page, target string, limit int) []core.SearchResult {
+	defer core.TraceStage(ctx, "bing_snapshot")()
+	doc, err := core.DocumentFromPage(page)
+	if err != nil || classifyBingDocument(doc) != nil {
+		return nil
+	}
+	rows, err := parseBingDocument(doc)
+	if err != nil || ctx.Err() != nil {
+		return nil
+	}
+	rows = core.LimitOrganicResults(core.StripResultFeatures(rows, false), limit)
+	if _, hit := core.IndexSERPContains(target, rows); hit {
+		core.WithRequest(ctx).Debug("Bing snapshot matched index target")
+		return rows
+	}
+	return nil
+}
+
 // parsePage optionally loads url in the session tab, then waits for result rows
 // and parses them. An empty slice means Bing has no (more) results.
-func (bing *Bing) parsePage(ctx context.Context, page *rod.Page, url string, load bool, rank *core.RankState) ([]core.SearchResult, error) {
+func (bing *Bing) parsePage(ctx context.Context, page *rod.Page, url string, load bool, rank *core.RankState, indexTarget string) ([]core.SearchResult, error) {
 	if load {
 		if err := bing.loadInTab(page, url); err != nil {
 			return nil, err
 		}
 	}
+	defer core.TraceStage(ctx, "wait_and_parse")()
 	resultElements, _, err := core.WaitForElements(ctx, page, []string{Selectors.ResultItems, Selectors.Results}, bing.GetSelectorTimeout())
 	if err != nil {
 		if ctx.Err() != nil {
@@ -362,6 +383,14 @@ func (bing *Bing) parsePage(ctx context.Context, page *rod.Page, url string, loa
 		return nil, core.ErrSearchTimeout
 	}
 	bing.logger.Info("Found %d result containers", len(resultElements))
+	// Once cards exist a snapshot can prove a direct hit without a CDP
+	// round trip per field. A miss still requires the live parser.
+	if indexTarget != "" {
+		if rows := snapshotIndexHit(ctx, page, indexTarget, core.IndexCheckLimit); rows != nil {
+			return rows, nil
+		}
+	}
+	defer core.TraceStage(ctx, "bing_live_rows")()
 
 	results := []core.SearchResult{}
 	sawOrganic := false

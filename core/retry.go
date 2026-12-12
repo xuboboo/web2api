@@ -60,7 +60,10 @@ func RetryableSearch(ctx context.Context, cfg RetryConfig, engineName string, se
 				"attempt": attempt,
 				"backoff": backoff.String(),
 			}).Warnf("Retry %d/%d after %s", attempt, cfg.MaxRetries, backoff)
-			if err := SleepContext(ctx, backoff); err != nil {
+			stop := TraceStage(ctx, "retry_backoff")
+			err := SleepContext(ctx, backoff)
+			stop()
+			if err != nil {
 				return RetryResult{
 					Err:      err,
 					Attempts: attempt,

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sirupsen/logrus"
@@ -12,9 +13,10 @@ import (
 
 // ResilientSearcher wraps engines with retry and circuit breaker protection.
 type ResilientSearcher struct {
-	engines   []SearchEngine
-	cbManager *CircuitBreakerManager
-	retryCfg  RetryConfig
+	indexFlights sync.Map
+	engines      []SearchEngine
+	cbManager    *CircuitBreakerManager
+	retryCfg     RetryConfig
 	// indexRetryCfg bounds index-check retries (see ResilientConfig.IndexRetry).
 	indexRetryCfg RetryConfig
 
@@ -220,7 +222,10 @@ func (rs *ResilientSearcher) searchWithProtectionCfg(ctx context.Context, engine
 			limiter := engine.GetRateLimiter()
 			if limiter != nil {
 				waitingSince := time.Now()
-				if err := limiter.Wait(callCtx); err != nil {
+				stop := TraceStage(callCtx, "rate_wait")
+				err := limiter.Wait(callCtx)
+				stop()
+				if err != nil {
 					return nil, normalizeLimiterWaitErr(callCtx, err)
 				}
 				limiterWait = time.Since(waitingSince)
@@ -253,6 +258,10 @@ func (rs *ResilientSearcher) searchWithProtectionCfg(ctx context.Context, engine
 			requestCtx := proxyRequestContext(callCtx, engine.Name(), attemptQuery)
 			engineStarted := time.Now()
 			results, err := invokeEngine(requestCtx, engine, attemptQuery)
+			if timing, ok := requestCtx.Value(engineTimingKey{}).(*engineTiming); ok {
+				timing.nanos.Add(time.Since(engineStarted).Nanoseconds())
+				timing.attempts.Add(1)
+			}
 			if logrus.IsLevelEnabled(logrus.DebugLevel) {
 				WithRequest(requestCtx).WithFields(logrus.Fields{
 					"rate_wait_ms":  limiterWait.Milliseconds(),

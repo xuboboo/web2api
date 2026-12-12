@@ -1197,7 +1197,8 @@ func (s *Server) CheckIndexBatch(ctx context.Context, urls []string, engines []s
 	// 契约 A batch semantics: only when EVERY selected engine is cooling does
 	// the whole request 503 (fail fast, zero engine contact). Otherwise units
 	// of cooling engines answer engine_cooldown while the rest still judge.
-	if cooling := s.coolingEntriesFor(selected); len(selected) > 0 && len(cooling) == len(selected) {
+	cooling := s.coolingEntriesFor(selected)
+	if len(selected) > 0 && len(cooling) == len(selected) {
 		err := errCooldownBatchAsAPIError(&engineCooldownBatchError{
 			RetryAfterSeconds: retryAfterSecondsFor(cooling, time.Now()),
 			Cooldowns:         cooling,
@@ -1212,8 +1213,10 @@ func (s *Server) CheckIndexBatch(ctx context.Context, urls []string, engines []s
 	// (urls × engines) set within the TTL answers from memory with
 	// meta.cache="hit" (additive). Responses with any unit error / cooldown
 	// verdict are never cached, so recovery is never masked beyond the TTL.
-	if s.indexCache != nil {
-		key := buildIndexCheckCacheKey(urls, selected)
+	cacheable := s.indexCache != nil && len(cooling) == 0 && JobOwner(requestCtx) != ""
+	var key string
+	if cacheable {
+		key = buildIndexCheckCacheKey(requestCtx, urls, selected)
 		if cached, ok := s.indexCache.Get(key); ok {
 			var hit IndexCheckResponse
 			if err := json.Unmarshal(cached, &hit); err == nil {
@@ -1243,9 +1246,9 @@ func (s *Server) CheckIndexBatch(ctx context.Context, urls []string, engines []s
 			EnginesCooldown: s.enginesCooldownMeta(),
 		},
 	}
-	if s.indexCache != nil && !indexCheckHasUnitError(results) {
+	if cacheable && !indexCheckHasUnitError(results) {
 		if data, err := json.Marshal(resp); err == nil {
-			s.indexCache.Set(buildIndexCheckCacheKey(urls, selected), data)
+			s.indexCache.Set(key, data)
 		}
 	}
 	return resp, nil
@@ -1254,9 +1257,9 @@ func (s *Server) CheckIndexBatch(ctx context.Context, urls []string, engines []s
 // buildIndexCheckCacheKey derives the index-check cache key from the cleaned
 // URL list and the selected engine names (order-sensitive on URLs, because
 // the response rows follow the request order).
-func buildIndexCheckCacheKey(urls []string, engines []SearchEngine) string {
-	raw := "ic|" + strings.Join(urls, "\x1f") + "|" + strings.Join(IndexCheckEngineNames(engines), ",")
-	sum := sha256.Sum256([]byte(raw))
+func buildIndexCheckCacheKey(ctx context.Context, urls []string, engines []SearchEngine) string {
+	raw, _ := json.Marshal([][]string{{JobOwner(ctx), jobUser(ctx), TenantFromContext(ctx)}, urls, IndexCheckEngineNames(engines)})
+	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }
 

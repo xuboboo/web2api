@@ -18,6 +18,9 @@ func TestBingReplayReportsUnknownLayoutWithoutPromotingCards(t *testing.T) {
 	if got.Status != "no_rows" || got.Organic != 0 || !got.Ambiguous || got.CandidateCount != 2 {
 		t.Fatalf("unexpected replay report: %+v", got)
 	}
+	if len(got.SuggestedSelectors) != 1 || got.SuggestedSelectors[0] != "#b_results article:not([data-kind]):not(.b_ad) > h2 a[href]" {
+		t.Fatalf("unexpected selector suggestions: %v", got.SuggestedSelectors)
+	}
 	if len(got.UnverifiedRegions) != 2 || got.UnverifiedRegions[0] != "#b_results > section:nth-child(1) > article:nth-child(2) > h2:nth-child(1)" {
 		t.Fatalf("unexpected candidate locations: %v", got.UnverifiedRegions)
 	}
