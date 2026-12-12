@@ -271,8 +271,8 @@ func (eng *So360) waitForParsedSearchResults(ctx context.Context, page *rod.Page
 	}
 
 	for {
-		html, err := page.HTML()
-		if err == nil {
+		html, err := core.ReadChangedPageHTML(page)
+		if err == nil && html != "" {
 			results, parseErr := ParseHTML(strings.NewReader(html))
 			if parseErr == nil {
 				if organic := countOrganic(results); organic > bestOrganic {
@@ -287,7 +287,7 @@ func (eng *So360) waitForParsedSearchResults(ctx context.Context, page *rod.Page
 			} else {
 				lastErr = parseErr
 			}
-		} else {
+		} else if err != nil {
 			lastErr = err
 			if blockErr := eng.classifyBlockPage(page, searchURL); blockErr != nil {
 				return nil, blockErr

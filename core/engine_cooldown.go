@@ -198,9 +198,10 @@ type EngineCooldownStatus struct {
 
 // engineCooldownManager owns one engineCooldownState per engine.
 type engineCooldownManager struct {
-	mu     sync.Mutex
-	cfg    EngineCooldownConfig
-	states map[string]*engineCooldownState
+	mu        sync.Mutex
+	cfg       EngineCooldownConfig
+	states    map[string]*engineCooldownState
+	statePath string
 	// nowFn is the wall-clock source; nil means time.Now. Tests swap in a
 	// controllable clock — injection point only, never set in production.
 	nowFn func() time.Time
@@ -295,6 +296,7 @@ func (m *engineCooldownManager) RecordBlock(engine string, cause error) {
 	if cause != nil {
 		st.lastErrorAt = now
 	}
+	m.persistLocked(now)
 }
 
 // ResetCooldown force-recovers engine: cooldown cleared and the consecutive
@@ -315,6 +317,7 @@ func (m *engineCooldownManager) ResetCooldown(engine string) {
 	st.consecutiveBlocks = 0
 	st.lastBlockAt = time.Time{}
 	st.stepDuration = 0
+	m.persistLocked(m.now())
 }
 
 // ForceCooldown puts engine into a maintenance-window cooldown for minutes
@@ -342,6 +345,7 @@ func (m *engineCooldownManager) ForceCooldown(engine string, minutes int) {
 	st.reason = CooldownReasonForced
 	st.stepDuration = duration
 	st.generation++
+	m.persistLocked(now)
 }
 
 // Status returns the cooldown state of engine.
@@ -467,6 +471,7 @@ func (p *engineProbe) finish(err error) {
 	p.releaseLocked()
 
 	now := mgr.now()
+	previousUntil := st.until
 	st.normalizeLocked(now, mgr.resetAfter(p.engine))
 	switch {
 	case err == nil:
@@ -495,6 +500,9 @@ func (p *engineProbe) finish(err error) {
 		if st.reason == "" {
 			st.reason = CooldownReasonNatural
 		}
+	}
+	if !st.until.Equal(previousUntil) {
+		mgr.persistLocked(now)
 	}
 }
 
@@ -575,6 +583,7 @@ func (m *engineCooldownManager) Gate(ctx context.Context, engine string, circuit
 			if st.reason == "" {
 				st.reason = CooldownReasonNatural
 			}
+			m.persistLocked(now)
 			gate := EngineGate{
 				decision:     gateBlocked,
 				until:        st.until,

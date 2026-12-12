@@ -238,8 +238,8 @@ func (baid *Baidu) waitForParsedSearchResults(ctx context.Context, page *rod.Pag
 			return []core.SearchResult{}, nil
 		}
 
-		html, err := page.HTML()
-		if err == nil {
+		html, err := core.ReadChangedPageHTML(page)
+		if err == nil && html != "" {
 			results, parseErr := ParseHTML(strings.NewReader(html))
 			if parseErr == nil && len(results) > 0 {
 				return results, nil
@@ -249,7 +249,7 @@ func (baid *Baidu) waitForParsedSearchResults(ctx context.Context, page *rod.Pag
 				return nil, parseErr
 			}
 			lastErr = parseErr
-		} else {
+		} else if err != nil {
 			lastErr = err
 			if blockErr := baid.classifyBlockPage(page, url); blockErr != nil {
 				return nil, blockErr

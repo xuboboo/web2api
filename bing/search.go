@@ -95,7 +95,23 @@ func (bing *Bing) checkNoResults(page *rod.Page) bool {
 // loadInTab navigates the already open tab, keeping its Bing session. Navigate
 // would open a fresh browser context instead.
 func (bing *Bing) loadInTab(page *rod.Page, url string) error {
-	return bing.waitInTab(page, func(p *rod.Page) error { return p.Navigate(url) })
+	ctx, cancel := context.WithTimeout(page.GetContext(), bing.Timeout)
+	defer cancel()
+	timed := page.Context(ctx)
+	status := core.WatchMainDocumentStatus(ctx, page)
+	defer status.Stop()
+	err := timed.Navigate(url)
+	if statusErr := status.Err(); statusErr != nil {
+		return statusErr
+	}
+	if err != nil {
+		return err
+	}
+	loadErr := timed.Wait(rod.Eval(`() => document.readyState !== "loading"`))
+	if statusErr := status.Err(); statusErr != nil {
+		return statusErr
+	}
+	return loadErr
 }
 
 // typeInTab enters text in the search box of the open tab and submits its
@@ -118,7 +134,12 @@ func (bing *Bing) typeInTab(page *rod.Page, text string) error {
 	}
 	ctx, cancel := context.WithTimeout(page.GetContext(), bing.Timeout)
 	defer cancel()
+	status := core.WatchMainDocumentStatus(ctx, page)
+	defer status.Stop()
 	if _, err := box.Context(ctx).Eval(`() => this.form.requestSubmit()`); err != nil {
+		if statusErr := status.Err(); statusErr != nil {
+			return statusErr
+		}
 		return err
 	}
 	// Bing can update the results within the existing document, so a
@@ -126,6 +147,9 @@ func (bing *Bing) typeInTab(page *rod.Page, text string) error {
 	// the search page before the parser starts waiting for result rows.
 	for {
 		info, err := page.Context(ctx).Info()
+		if statusErr := status.Err(); statusErr != nil {
+			return statusErr
+		}
 		if err == nil && info.URL != previous.URL {
 			if search, parseErr := url.Parse(info.URL); parseErr == nil && search.Path == "/search" && search.Query().Get("q") == text {
 				return nil
@@ -138,21 +162,6 @@ func (bing *Bing) typeInTab(page *rod.Page, text string) error {
 			return err
 		}
 	}
-}
-
-// waitInTab runs act and waits for the navigation it starts.
-func (bing *Bing) waitInTab(page *rod.Page, act func(*rod.Page) error) error {
-	ctx, cancel := context.WithTimeout(page.GetContext(), bing.Timeout)
-	defer cancel()
-	timed := page.Context(ctx)
-	wait := timed.WaitNavigation(proto.PageLifecycleEventNameDOMContentLoaded)
-	if err := act(timed); err != nil {
-		cancel()
-		wait()
-		return err
-	}
-	wait()
-	return ctx.Err()
 }
 
 func (bing *Bing) acceptCookies(ctx context.Context, page *rod.Page) error {
@@ -265,6 +274,9 @@ func (bing *Bing) search(ctx context.Context, query core.Query, requireComplete 
 	}
 	if bing.SearchBox {
 		if err := bing.typeInTab(page, text); err != nil {
+			if errors.Is(err, core.ErrRateLimited) || errors.Is(err, core.ErrBlocked) {
+				return nil, err
+			}
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}

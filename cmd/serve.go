@@ -738,6 +738,11 @@ func buildServerOptions(corsCfg core.CORSConfig, proxyCfg core.ProxyConfig) core
 			}
 		}
 	}
+	if dataDir := strings.TrimSpace(config.Platform.DataDir); config.Platform.Enabled && dataDir != "" {
+		opts.Resilience.CooldownStatePath = filepath.Join(dataDir, "engine-cooldown.json")
+	} else if opts.IndexJobDir != "" {
+		opts.Resilience.CooldownStatePath = filepath.Join(opts.IndexJobDir, "engine-cooldown.json")
+	}
 	return opts
 }
 

@@ -22,7 +22,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/PuerkitoBio/goquery"
+	"golang.org/x/net/html"
 	"golang.org/x/net/html/charset"
 )
 
@@ -232,11 +232,33 @@ func fetchPageTitle(ctx context.Context, targetURL string, q Query) (string, err
 	if err != nil {
 		return "", err
 	}
-	doc, err := goquery.NewDocumentFromReader(reader)
-	if err != nil {
-		return "", err
+	return readPageTitle(reader)
+}
+
+func readPageTitle(reader io.Reader) (string, error) {
+	tokens := html.NewTokenizer(reader)
+	var title strings.Builder
+	inTitle := false
+	for {
+		switch tokens.Next() {
+		case html.StartTagToken, html.SelfClosingTagToken:
+			name, _ := tokens.TagName()
+			inTitle = string(name) == "title"
+		case html.TextToken:
+			if inTitle {
+				title.Write(tokens.Text())
+			}
+		case html.EndTagToken:
+			if inTitle {
+				return normalizePageTitle(title.String()), nil
+			}
+		case html.ErrorToken:
+			if err := tokens.Err(); !errors.Is(err, io.EOF) {
+				return "", err
+			}
+			return normalizePageTitle(title.String()), nil
+		}
 	}
-	return normalizePageTitle(doc.Find("title").First().Text()), nil
 }
 
 func guardedTitleProbeQuery(q Query) Query {

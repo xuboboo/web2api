@@ -17,6 +17,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -55,6 +57,49 @@ func newTestCooldownManager(cfg EngineCooldownConfig) (*engineCooldownManager, *
 
 func cooldownCfg() EngineCooldownConfig {
 	return EngineCooldownConfig{StepsMinutes: []int{10, 30, 120}, ResetAfterMinutes: 240}
+}
+
+func TestActiveCooldownCheckpoint(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "engine-cooldown.json")
+	clock := newFakeClock()
+	engines := []SearchEngine{&indexEngineMock{name: "baidu"}, &indexEngineMock{name: "bing"}}
+	open := func() *engineCooldownManager {
+		m := newEngineCooldownManager(cooldownCfg())
+		m.nowFn = clock.Now
+		m.restore(path, engines)
+		return m
+	}
+
+	before := open()
+	before.RecordBlock("baidu", rateLimitError("2700"))
+	before.ForceCooldown("bing", 17)
+	clock.Advance(5 * time.Minute)
+	after := open()
+	for name, want := range map[string]EngineCooldownStatus{
+		"baidu": {Until: clock.Now().Add(40 * time.Minute), Reason: CooldownReasonNatural, ConsecutiveBlocks: 1},
+		"bing":  {Until: clock.Now().Add(12 * time.Minute), Reason: CooldownReasonForced},
+	} {
+		status := after.Status(name)
+		gate, err := after.Gate(t.Context(), name, nil)
+		if err != nil || !gate.Blocked() || !status.Until.Equal(want.Until) || status.Reason != want.Reason || status.ConsecutiveBlocks != want.ConsecutiveBlocks {
+			t.Fatalf("restored %s: status=%+v, blocked=%v, err=%v", name, status, gate.Blocked(), err)
+		}
+	}
+
+	after.ResetCooldown("baidu")
+	if gate, err := open().Gate(t.Context(), "baidu", nil); err != nil || gate.Blocked() || gate.IsProbe() {
+		t.Fatalf("reset should allow search after restart: %+v, %v", gate, err)
+	}
+	clock.Advance(15 * time.Minute)
+	if gate, err := open().Gate(t.Context(), "bing", nil); err != nil || gate.Blocked() || gate.IsProbe() {
+		t.Fatalf("expired checkpoint should allow search: %+v, %v", gate, err)
+	}
+	if err := os.WriteFile(path, []byte("{corrupt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := open().Status("bing"); got.InCooldown {
+		t.Fatalf("corrupt checkpoint should start with an empty state: %+v", got)
+	}
 }
 
 func TestRawRateLimitRetryAfterSetsCooldown(t *testing.T) {

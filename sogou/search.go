@@ -283,8 +283,8 @@ func (sog *Sogou) waitForParsedSearchResults(ctx context.Context, page *rod.Page
 	}
 
 	for {
-		html, err := page.HTML()
-		if err == nil {
+		html, err := core.ReadChangedPageHTML(page)
+		if err == nil && html != "" {
 			results, parseErr := ParseHTML(strings.NewReader(html))
 			if parseErr == nil {
 				if organic := countOrganic(results); organic > bestOrganic {
@@ -299,7 +299,7 @@ func (sog *Sogou) waitForParsedSearchResults(ctx context.Context, page *rod.Page
 			} else {
 				lastErr = parseErr
 			}
-		} else {
+		} else if err != nil {
 			lastErr = err
 			if blockErr := sog.classifyBlockPage(page, searchURL); blockErr != nil {
 				return nil, blockErr

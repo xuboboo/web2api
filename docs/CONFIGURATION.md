@@ -168,6 +168,8 @@ app.log_max_mb/log_backups 同轮转机制)。
 
 冷却期内该引擎所有 search/check 快速失败（503 `engine_cooldown` 信封 + `Retry-After`），不发真实请求；到期放行一个探测请求——成功即恢复，再次被拦截进下一档，其他失败（如超时）按当前档时长顺延重试。运维干预：`POST /web-tool/api/engines/{name}/cooldown/reset` 强制恢复、`cooldown/force {"minutes":N}` 强制冷却（维护窗口）。
 
+`serve` 将生效中的冷却写入 `<platform.data_dir>/engine-cooldown.json`，重启时先恢复冷却，再恢复收录任务。关闭平台但启用异步任务时，文件位于任务目录。进程独占其数据目录，部署时保留该目录即可延续冷却。文件损坏或读写失败时，服务记录告警并继续运行。
+
 ## app 日志轮转（S4 新增键）
 
 | 键 | 默认值 | 本仓库 | 说明 |

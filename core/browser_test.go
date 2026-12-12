@@ -230,16 +230,30 @@ func TestNavigateClassifiesMainDocumentStatus(t *testing.T) {
 		name   string
 		status int
 		want   error
+		retry  string
+		delay  time.Duration
 	}{
 		{name: "blocked", status: http.StatusForbidden, want: ErrBlocked},
-		{name: "rate limited", status: http.StatusTooManyRequests, want: ErrRateLimited},
+		{name: "retry seconds", status: http.StatusTooManyRequests, want: ErrRateLimited, retry: "2700", delay: 45 * time.Minute},
+		{name: "retry date", status: http.StatusTooManyRequests, want: ErrRateLimited, retry: "Thu, 01 Jan 2026 00:45:00 GMT", delay: 45 * time.Minute},
+		{name: "iframe rate limited", status: http.StatusOK},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/html")
+				if r.URL.Path == "/embedded" {
+					w.Header().Set("Retry-After", "2700")
+					w.WriteHeader(http.StatusTooManyRequests)
+					_, _ = w.Write([]byte("embedded limit"))
+					return
+				}
+				if tt.retry != "" {
+					w.Header().Set("Retry-After", tt.retry)
+				}
 				w.WriteHeader(tt.status)
-				_, _ = w.Write([]byte("classified"))
+				_, _ = w.Write([]byte(`<iframe src="/embedded"></iframe>`))
 			}))
 			defer srv.Close()
 
@@ -256,8 +270,61 @@ func TestNavigateClassifiesMainDocumentStatus(t *testing.T) {
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("expected %v, got %v", tt.want, err)
 			}
+			if got := upstreamRetryDelay(newFakeClock().Now(), err); got != tt.delay {
+				t.Fatalf("Retry-After = %v, want %v", got, tt.delay)
+			}
 		})
 	}
+}
+
+func TestReadChangedPageHTML(t *testing.T) {
+	testutil.RequireIntegration(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		if r.URL.Path == "/next" {
+			_, _ = fmt.Fprint(w, `<p id="next">new document</p>`)
+			return
+		}
+		_, _ = fmt.Fprint(w, `<a id="result" href="#">pending</a>`)
+	}))
+	defer srv.Close()
+	browser, err := NewBrowser(BrowserOpts{IsHeadless: true, IsLeakless: false, Timeout: 15 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeTestBrowser(t, browser)
+	page, err := browser.Navigate(t.Context(), srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer DeferClosePage(t.Context(), page, browser)()
+	check := func(want string) {
+		t.Helper()
+		got, err := ReadChangedPageHTML(page)
+		if err != nil || (want == "" && got != "") || (want != "" && !strings.Contains(got, want)) {
+			t.Fatalf("snapshot = %q, %v, want %q", got, err, want)
+		}
+	}
+	check(`href="#">pending`)
+	check("")
+	_, err = page.Eval(`() => {
+		const link = document.querySelector("#result");
+		link.setAttribute("href", "/article");
+		link.firstChild.data = "hydrated";
+	}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(`href="/article">hydrated`)
+	check("")
+	if err := page.Navigate(srv.URL + "/next"); err != nil {
+		t.Fatal(err)
+	}
+	if err := page.WaitLoad(); err != nil {
+		t.Fatal(err)
+	}
+	check("new document")
+	check("")
 }
 
 func TestFingerprintDetectors(t *testing.T) {

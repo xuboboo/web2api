@@ -1107,11 +1107,12 @@ func (b *Browser) saveLaneCookies(ctx context.Context, page *rod.Page, pageURL s
 	b.ProxyLaneStore.SaveCookies(laneKey, res.Cookies)
 }
 
-type mainDocumentStatusWatcher struct {
+// MainDocumentStatusWatcher observes the HTTP result of a top-frame navigation.
+type MainDocumentStatusWatcher struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 	mu     sync.Mutex
-	status int
+	err    error
 }
 
 type networkUsageWatcher struct {
@@ -1121,19 +1122,39 @@ type networkUsageWatcher struct {
 
 var pageNetworkUsageWatchers sync.Map
 
-func startMainDocumentStatusWatcher(ctx context.Context, page *rod.Page) *mainDocumentStatusWatcher {
+// WatchMainDocumentStatus starts observing before the caller initiates navigation.
+func WatchMainDocumentStatus(ctx context.Context, page *rod.Page) *MainDocumentStatusWatcher {
 	watchCtx, cancel := context.WithCancel(EnsureContext(ctx))
-	watcher := &mainDocumentStatusWatcher{
+	watcher := &MainDocumentStatusWatcher{
 		cancel: cancel,
 		done:   make(chan struct{}),
 	}
 
+	// Keep Network enabled for this page's lifetime. Rod's automatic domain
+	// restore uses the canceled listener context and can leave later listeners
+	// with stale domain state when the same tab navigates again.
+	network := proto.NetworkEnable{}
+	if !page.Browser().LoadState(page.SessionID, &network) {
+		if err := network.Call(page.Context(watchCtx)); err != nil {
+			WithRequest(ctx).WithError(err).Debug("Enable main document status tracking failed")
+			close(watcher.done)
+			return watcher
+		}
+	}
 	wait := page.Context(watchCtx).EachEvent(func(e *proto.NetworkResponseReceived) bool {
-		if e == nil || e.Response == nil || e.Type != proto.NetworkResourceTypeDocument {
+		if e == nil || e.Response == nil || e.Type != proto.NetworkResourceTypeDocument || e.FrameID != page.FrameID {
 			return false
 		}
 		watcher.mu.Lock()
-		watcher.status = e.Response.Status
+		watcher.err = classifyMainDocumentStatus(e.Response.Status)
+		if e.Response.Status == http.StatusTooManyRequests {
+			for name, value := range e.Response.Headers {
+				if strings.EqualFold(name, "Retry-After") {
+					watcher.err = rateLimitError(value.Str())
+					break
+				}
+			}
+		}
 		watcher.mu.Unlock()
 		return false
 	})
@@ -1146,7 +1167,7 @@ func startMainDocumentStatusWatcher(ctx context.Context, page *rod.Page) *mainDo
 	return watcher
 }
 
-func (w *mainDocumentStatusWatcher) Stop() {
+func (w *MainDocumentStatusWatcher) Stop() {
 	if w == nil {
 		return
 	}
@@ -1218,13 +1239,11 @@ func (w *networkUsageWatcher) Stop() {
 	}
 }
 
-func (w *mainDocumentStatusWatcher) Status() int {
-	if w == nil {
-		return 0
-	}
+// Err returns the classified status of the most recent top-frame response.
+func (w *MainDocumentStatusWatcher) Err() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.status
+	return w.err
 }
 
 func classifyMainDocumentStatus(status int) error {
@@ -1392,12 +1411,15 @@ func (b *Browser) Navigate(ctx context.Context, URL string) (*rod.Page, error) {
 	} else {
 		rememberNetworkUsageWatcher(page, networkUsageWatcher)
 	}
-	statusWatcher := startMainDocumentStatusWatcher(ctx, page)
+	statusWatcher := WatchMainDocumentStatus(ctx, page)
 	defer statusWatcher.Stop()
 	timedPage := page.Timeout(b.Timeout)
 
 	if err := timedPage.Navigate(URL); err != nil {
 		stopWatchersOnErr()
+		if statusErr := statusWatcher.Err(); statusErr != nil {
+			return nil, statusErr
+		}
 		return nil, classifyProxyNetworkError(err)
 	}
 
@@ -1422,7 +1444,7 @@ func (b *Browser) Navigate(ctx context.Context, URL string) (*rod.Page, error) {
 		wait()
 	}
 
-	if err := classifyMainDocumentStatus(statusWatcher.Status()); err != nil {
+	if err := statusWatcher.Err(); err != nil {
 		stopWatchersOnErr()
 		return nil, err
 	}

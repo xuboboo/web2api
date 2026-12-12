@@ -4,16 +4,57 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"golang.org/x/net/html/charset"
+	"golang.org/x/text/encoding/simplifiedchinese"
 )
+
+func TestReadPageTitle(t *testing.T) {
+	for _, tc := range []struct{ html, want string }{
+		{`<!-- <title>ignore</title> --><script>const fake = "<title>ignore</title>";</script><TITLE> A &amp; B </TITLE><title>later</title>`, "A & B"},
+		{`<title>raw <b>tag</b></title>`, "raw <b>tag</b>"},
+		{`<title>partial title`, "partial title"},
+		{`<title/>self-closing title</title>`, "self-closing title"},
+		{`<p>No title</p>`, ""},
+	} {
+		title, err := readPageTitle(strings.NewReader(tc.html))
+		if err != nil || title != tc.want {
+			t.Errorf("title for %q = %q, %v, want %q", tc.html, title, err, tc.want)
+		}
+	}
+}
+
+func TestReadPageTitleStopsBeforeResponseTail(t *testing.T) {
+	prefix, err := simplifiedchinese.GBK.NewEncoder().String(`<meta charset="gbk"><title>网页标题 &amp; 测试</title>`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := strings.NewReader(prefix + strings.Repeat(" ", 128<<10))
+	reader, err := charset.NewReader(io.LimitReader(input, pageTitleMaxBytes), "text/html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	title, err := readPageTitle(reader)
+	if err != nil || title != "网页标题 & 测试" {
+		t.Fatalf("title = %q, %v", title, err)
+	}
+	bytesRead := int(input.Size()) - input.Len()
+	t.Logf("read %d of %d response bytes", bytesRead, input.Size())
+	if bytesRead >= 8<<10 {
+		t.Fatalf("read %d bytes for a title at the start of a %d-byte response", bytesRead, input.Size())
+	}
+}
 
 type testNetIPResolver func(context.Context, string, string) ([]netip.Addr, error)
 

@@ -13,6 +13,32 @@ import (
 // page hydrates. Short enough to feel snappy, long enough not to hammer CDP.
 const pollInterval = 120 * time.Millisecond
 
+// ReadChangedPageHTML returns a snapshot on the first read in a document and
+// after mutations. An unchanged document returns an empty string and nil.
+func ReadChangedPageHTML(page *rod.Page) (string, error) {
+	result, err := page.Eval(`() => {
+		const key = Symbol.for("web2api.pageHTML");
+		let snapshot = document[key];
+		if (!snapshot) {
+			snapshot = { dirty: true };
+			snapshot.observer = new MutationObserver(() => { snapshot.dirty = true; });
+			snapshot.observer.observe(document, {
+				childList: true, subtree: true, attributes: true, characterData: true
+			});
+			document[key] = snapshot;
+		}
+		if (snapshot.observer.takeRecords().length) snapshot.dirty = true;
+		if (!snapshot.dirty) return "";
+		const html = document.documentElement.outerHTML;
+		snapshot.dirty = false;
+		return html;
+	}`)
+	if err != nil {
+		return page.HTML()
+	}
+	return result.Value.Str(), nil
+}
+
 // WaitForElements probes the supplied CSS selectors until one returns at least
 // one matching element or timeout elapses. It exists because rod's
 // page.Search/Elements and the surrounding WaitLoad/WaitStable do not wait for

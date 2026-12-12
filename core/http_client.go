@@ -235,9 +235,7 @@ func ReadRawSearchBody(resp *http.Response) ([]byte, error) {
 	}
 	if err := ClassifySearchHTTPStatus(resp.StatusCode); err != nil {
 		if resp.StatusCode == http.StatusTooManyRequests {
-			if value := strings.TrimSpace(resp.Header.Get("Retry-After")); value != "" && len(value) <= 64 {
-				return nil, &upstreamRateLimitError{retryAfter: value}
-			}
+			return nil, rateLimitError(resp.Header.Get("Retry-After"))
 		}
 		return nil, err
 	}
@@ -263,6 +261,14 @@ func rawSearchBodyTooLarge() error {
 
 type upstreamRateLimitError struct {
 	retryAfter string
+}
+
+func rateLimitError(retryAfter string) error {
+	value := strings.TrimSpace(retryAfter)
+	if value == "" || len(value) > 64 {
+		return ErrRateLimited
+	}
+	return &upstreamRateLimitError{retryAfter: value}
 }
 
 func (e *upstreamRateLimitError) Error() string { return ErrRateLimited.Error() }

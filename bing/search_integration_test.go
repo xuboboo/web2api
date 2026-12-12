@@ -90,6 +90,10 @@ func TestBingSearchForm(t *testing.T) {
 			if cookie, err := r.Cookie("session"); err != nil || cookie.Value != "kept" {
 				t.Error("form navigation lost the session")
 			}
+			if r.URL.Query().Get("q") == "upstream limit" || r.URL.Query().Has("limited") {
+				w.Header().Set("Retry-After", "2700")
+				w.WriteHeader(http.StatusTooManyRequests)
+			}
 			_, _ = fmt.Fprint(w, "results")
 			return
 		}
@@ -120,6 +124,15 @@ func TestBingSearchForm(t *testing.T) {
 	}
 	if err := engine.loadInTab(page, server.URL+"/search?first=11"); err != nil {
 		t.Fatalf("same-tab paging: %v", err)
+	}
+	if err := engine.loadInTab(page, server.URL+"/search?limited=1"); !errors.Is(err, core.ErrRateLimited) {
+		t.Fatalf("same-tab pagination upstream limit: %v", err)
+	}
+	if err := engine.loadInTab(page, server.URL); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.typeInTab(page, "upstream limit"); !errors.Is(err, core.ErrRateLimited) {
+		t.Fatalf("form submission upstream limit: %v", err)
 	}
 
 	if _, err := page.Eval(`() => {

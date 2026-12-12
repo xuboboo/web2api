@@ -252,11 +252,13 @@ func TestIndexJobWaitingEngineDoesNotBlockOtherJobs(t *testing.T) {
 
 func TestIndexJobHonorsRawRetryAfterAndCanResumeOrCancel(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		cancel bool
+		name    string
+		cancel  bool
+		restart bool
 	}{
 		{name: "resume"},
 		{name: "cancel", cancel: true},
+		{name: "restart", restart: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, limited := ReadRawSearchBody(&http.Response{
@@ -272,29 +274,45 @@ func TestIndexJobHonorsRawRetryAfterAndCanResumeOrCancel(t *testing.T) {
 			}
 			bing := &indexEngineMock{name: "bing", initialized: true}
 			engines := []SearchEngine{baidu, bing}
-			rs := NewResilientSearcher(engines, DefaultResilientConfig())
+			dir := t.TempDir()
+			cfg := DefaultResilientConfig()
+			cfg.CooldownStatePath = filepath.Join(dir, "engine-cooldown.json")
 			clock := &fakeClock{now: time.Now()}
-			rs.cdManager.nowFn = clock.Now
-			manager := NewIndexJobManager(t.TempDir(), engines, rs, IndexJobOptions{Chunk: 1, WaitPollCap: 15 * time.Millisecond, MaxUnitRetries: 1})
-			manager.Start(t.Context())
-			t.Cleanup(manager.Stop)
+			start := func() (*IndexJobManager, *ResilientSearcher) {
+				rs := NewResilientSearcher(engines, cfg)
+				rs.cdManager.nowFn = clock.Now
+				manager := NewIndexJobManager(dir, engines, rs, IndexJobOptions{Chunk: 1, WaitPollCap: 15 * time.Millisecond, MaxUnitRetries: 1})
+				manager.Start(t.Context())
+				t.Cleanup(manager.Stop)
+				return manager, rs
+			}
+			manager, rs := start()
 			job, apiErr := manager.Submit(t.Context(), []string{"https://example.test/cooling"}, []string{"baidu"})
 			if apiErr != nil {
 				t.Fatal(apiErr)
 			}
-			deadline := time.Now().Add(3 * time.Second)
-			for {
-				status, _ := manager.Get(job.ID, "")
-				if status != nil && status.Status == IndexJobWaiting {
-					if status.WaitSeconds < 2695 || status.WaitSeconds > 2700 {
-						t.Fatalf("status should show the upstream wait, got %d seconds", status.WaitSeconds)
+			assertWaiting := func() {
+				t.Helper()
+				deadline := time.Now().Add(3 * time.Second)
+				for {
+					status, _ := manager.Get(job.ID, "")
+					if status != nil && status.Status == IndexJobWaiting {
+						if status.WaitSeconds < 2695 || status.WaitSeconds > 2700 {
+							t.Fatalf("status should show the upstream wait, got %d seconds", status.WaitSeconds)
+						}
+						return
 					}
-					break
+					if time.Now().After(deadline) {
+						t.Fatalf("job never reported waiting: %+v", status)
+					}
+					time.Sleep(time.Millisecond)
 				}
-				if time.Now().After(deadline) {
-					t.Fatalf("job never reported waiting: %+v", status)
-				}
-				time.Sleep(time.Millisecond)
+			}
+			assertWaiting()
+			if tc.restart {
+				manager.Stop()
+				manager, rs = start()
+				assertWaiting()
 			}
 			if until := rs.EngineCooldownStatus("baidu").Until; until.Sub(clock.Now()) != 45*time.Minute {
 				t.Fatalf("upstream wait not retained: %s", until.Sub(clock.Now()))

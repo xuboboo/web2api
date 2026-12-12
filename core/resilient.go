@@ -48,6 +48,9 @@ type ResilientConfig struct {
 	// Cooldown configures the per-engine IP cooldown state machine (契约 A);
 	// zero values fall back to DefaultEngineCooldownConfig.
 	Cooldown EngineCooldownConfig
+	// CooldownStatePath preserves active cooldowns across server restarts.
+	// An empty path keeps the state in memory.
+	CooldownStatePath string
 	// IndexRetry bounds retries for index-check units. It defaults to a single
 	// retry: a failed index lookup is usually "the engine blocked us", and a
 	// 4-attempt cycle only feeds the challenge rate limiter.
@@ -101,6 +104,7 @@ func NewResilientSearcher(engines []SearchEngine, cfg ResilientConfig) *Resilien
 		effective := ResolveEffectiveProxyPolicy(proxyCfg.Proxies.Global, override)
 		rs.effectivePolicies[engineName] = effective
 	}
+	rs.cdManager.restore(cfg.CooldownStatePath, engines)
 
 	return rs
 }
