@@ -208,6 +208,15 @@ func (p *Platform) handleLogin(c *fiber.Ctx) error {
 		return errUnauthorized(c)
 	}
 	p.clearLoginFailures(loginName)
+	// 记录最后登录时间，供控制台"最后登录"列展示。写失败不应阻断已通过
+	// 凭据校验的登录，因此只告警。legacy 用户（空 bucket 下的临时管理员）
+	// 没有持久化 ID，跳过写回。
+	if u.ID != "" {
+		u.LastLoginAt = &now
+		if err := p.store.PutUser(u); err != nil {
+			logrus.WithError(err).Warn("platform: 记录最后登录时间失败")
+		}
+	}
 	version, err := p.tokenVersion()
 	if err != nil {
 		return errInternal(c, err)

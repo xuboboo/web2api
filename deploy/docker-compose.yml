@@ -48,6 +48,10 @@ services:
       # Persist API keys / usage / JWT secret across container recreation.
       - web2api-data:/usr/src/app/data
     environment:
+      # Go 运行时与 shell 均按 TZ 解析本地时间；容器内已自带
+      # /usr/share/zoneinfo/Asia/Shanghai。不要挂载 /etc/localtime：容器内它是指向
+      # Etc/UTC 的软链，绑定挂载会跟随该软链并污染 zoneinfo 文件。
+      TZ: "Asia/Shanghai"
       WEB2API_SERVER_HOST: "0.0.0.0"
       WEB2API_SERVER_PORT: 7000
       # REQUIRED. The container must bind 0.0.0.0 to be reachable through the
