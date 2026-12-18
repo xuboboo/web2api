@@ -1311,7 +1311,7 @@ curl -s -X DELETE "$BASE/api/api-calls/01a22a27-adeb-70b4-a37d-98ec429ca351" -H 
 | 规则 | 具体要求 |
 | --- | --- |
 | 单次规模 | 一次请求 **1–2 条 URL**，且只带一个引擎（查百度就只写 `engines:["baidu"]`）。不要一次提交 20 条；20 条 × 百度会持续跑满约 4 分钟，实测其后很快触发验证码 |
-| 同引擎节奏 | 控制台在线调试对百度按 **1–2 条/请求、请求间随机 2–5 分钟**；后端批量任务对 so360 按随机 60–180 秒间隔。以下 Python 骨架给出通用请求策略，可按引擎调整等待区间 |
+| 同引擎节奏 | 含百度或超过 20 条的在线调试会转后台异步任务：百度每批 1–2 条、批间随机 **60–150 秒**（1–2.5 分钟）；360 / 必应 / 搜狗由前端按各自节奏串行（分别为 60–180 / 30–66 / 120–300 秒）。后端批量任务也按同一组 pace 执行。以下 Python 骨架给出通用请求策略，可按引擎调整等待区间 |
 | 并行 | 同一引擎严格单线程/单 worker，不并发；本仓库把全局 `app.max_concurrent_requests` 设为 `3` 以支持百度/360/必应跨引擎并行，单引擎仍由令牌桶串行（实测单引擎并发 2 会触发 360 `qcaptcha`）。360 的实测安全节奏也是 5 次/分钟、12 秒/条；8 次/分钟即被挑战且被 HTTP 兜底藏起来 |
 | 批量任务（360） | `>20` 条走异步 job；本仓库已为 so360 配置 `index_jobs.pace.so360` = **随机 60–180 秒**（1–3 分钟）间隔，取代固定 12 秒/条。实测固定 12 秒偏快、30s–2min 间隔 10 批触发 7 次验证码；1–3 分钟间隔 18 批零风控。ETA 按区间中值显示 |
 | 提交前检查 | `GET /web-tool/engines/status`（无需鉴权），目标引擎 `state != "ok"` 时不提交，等它恢复 |
@@ -1367,7 +1367,7 @@ for i in range(0, len(URLS), 2):
     status, payload = check(batch)
     if status == 200:
         consecutive_captcha = 0
-        time.sleep(random.uniform(120, 300))     # 百度 2–5 分钟随机间隔
+        time.sleep(random.uniform(60, 150))     # 百度 1–2.5 分钟随机间隔（与服务端 pace 一致）
     elif status == 503:                           # engine_cooldown
         time.sleep(int(payload.get("retry_after_seconds", 60)) + random.uniform(5, 30))
     elif status == 429 or payload.get("reason") == "captcha_detected":
